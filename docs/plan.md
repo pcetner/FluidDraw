@@ -1,39 +1,18 @@
 # FluidDraw plan
 
-Status: draft for Peter's review. No application code exists yet.
+Status: Peter answered the open decisions on 2026-12-13. Step 1 is in progress.
 
 FluidDraw is a browser tool and a code library for drawing fluid system schematics. A schematic contains parts (pumps, valves, gauges, filters) and the lines that connect the parts. A program or a large language model (LLM) can read and write the same schematic file that a person draws.
 
-Section 1 lists the three decisions that need Peter. Section 2 gives the build steps. Sections 3 to 8 describe the design in more detail.
+Peter's main goals are a visual tool, a clear view of the different states of a system, and possible simulation work later. Printed drawings for construction are a smaller goal.
 
-## 1. Three decisions for Peter
+Section 1 records the decisions that Peter made. Section 2 gives the build steps. Sections 3 to 8 describe the design in more detail.
 
-### Decision 1: the programming language
+## 1. Decisions made on 2026-12-13
 
-**Recommendation: use TypeScript for the whole project.** TypeScript is JavaScript with type checking.
-
-- The ThermoDraw behavior that Peter likes is written in JavaScript. FluidDraw can reuse the snapping, dragging, line bending, and endpoint code after changes. A Rust project would also need this JavaScript or TypeScript layer for the page.
-- ThermoDraw draws symbols in Python and handles the mouse in JavaScript. The editor therefore contains a second, approximate copy of the drawing code for use during a drag (`paintPreview` in `editor.js`). One language removes the need for the second copy.
-- The browser page, the command-line tool, and the LLM server can all import one TypeScript library.
-- Small steps are faster with one language and one build.
-
-Rust has two real advantages. A Rust command-line tool is one file that runs without Node.js, and Rust calculates faster. A schematic with a few hundred parts does not need the extra speed. A later simulation program could need the speed, and that program can be written in Rust because the FluidDraw file format does not depend on a language.
-
-The alternative is a Rust library for the data model, compiled to WebAssembly (a format that browsers run), plus a TypeScript page. The alternative costs a second language and a second build from the first day. Changing from TypeScript to Rust later means a rewrite of the library, but not of the saved files or the page.
-
-### Decision 2: the meaning of the valve fill color
-
-Peter asked for green on normally open (NO) valves and red on normally closed (NC) valves. Peter also asked for named states. The two requests meet in this example: valve WBV-03 is normally open, and the state "Drain mode" closes WBV-03. What color is WBV-03 in "Drain mode"?
-
-- **a) Red (recommended).** The fill shows the position in the state on the screen. A new valve starts in its normal position, so an NO valve starts green and an NC valve starts red. A small "NO" or "NC" label stays beside the valve in every state.
-- **b) Green.** The fill always shows the normal position, and a different mark shows the current position.
-
-### Decision 3: the number of values for one property
-
-A line can have a design pressure of 150 psig and a measured pressure of 142 psig. Does the schematic keep both values?
-
-- **a) Yes (recommended).** A property can hold more than one value, and each value has its own checkboxes ("design", "measured", "approximate"). The page shows one field until the user adds a second value.
-- **b) No.** A property holds one value, and the user replaces 150 psig with 142 psig.
+1. **The whole project uses TypeScript.** FluidDraw can reuse parts of the ThermoDraw dragging code, and the page, the command-line tool, and the LLM server share one library. A later simulation program can use another language, because the file format does not depend on a language.
+2. **The valve fill color shows the position of the valve in the state on the screen.** For example, valve WBV-03 is open and green in "Default State". The state "Drain mode" closes WBV-03, so WBV-03 is red in "Drain mode".
+3. **One property can hold several values, and each value has its own checkboxes.** For example, a line can keep a design pressure of 150 psig and a measured pressure of 142 psig. The page shows one field until the user adds a second value.
 
 ## 2. Build steps
 
@@ -138,7 +117,7 @@ Each schematic has a list of fluids. A fluid has a name, a letter for names, and
 
 ### Child schematics
 
-- Each use of a child in a parent has its own ID, position, area, display mode, and selected states. One skid can therefore appear twice with different names and states. FluidDraw refers to a part inside a child by the ID of the use plus the ID of the part.
+- Each use of a child in a parent has its own ID, position, area, display mode, and selected states. One skid can therefore appear twice with different names and states. FluidDraw refers to a part inside a child by the full chain of use IDs plus the ID of the part, so a child inside another child also stays unique.
 - A parent stores the child's ID, the revision number, a full copy of that revision, and a check code of the content. The copy makes the parent file complete on a new computer. The check code shows when someone changed the child without a new revision number.
 - The open line ends that the user marks as connections become the ports of the child's block. The ports have permanent IDs, so FluidDraw can tell a renamed port from a removed port.
 - If a user saves over an existing child revision, FluidDraw lists the schematics that use the revision and recommends a new revision. FluidDraw also lists the ports that were removed or renamed, because those changes can break a parent. Each parent keeps its old copy until the user accepts the changed copy.
@@ -221,7 +200,7 @@ DEXPI describes process plants and does not cover every hydraulic part. The expo
 
 [IPD Studio](https://github.com/dk009dk/IPD-Studio) is a browser editor for plant diagrams. Its description lists more than 195 symbols, fluid colors, automatic names, custom symbols, and DEXPI-style import and export. The program can run on a local computer without an account. I read the description and did not test the program. The current license allows free noncommercial use and requires payment for commercial use.
 
-The description does not mention named states such as "Drain mode", child schematics locked to a revision, visual comparison of revisions, or direct LLM access. These differences are the main reasons to build FluidDraw. I recommend that Peter spend ten minutes with IPD Studio before step 1 and write down what to copy and what to avoid.
+The description does not mention named states such as "Drain mode", child schematics locked to a revision, visual comparison of revisions, or direct LLM access. Peter's view is that IPD Studio is similar but focuses on drawings. FluidDraw focuses on the visual understanding of a system and its states, with simulation as a possible later step.
 
 ## 10. What is not in this plan
 

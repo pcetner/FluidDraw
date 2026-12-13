@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FluidDraw</title>
+  <link rel="stylesheet" href="/src/editor/style.css">
+</head>
+<body>
+  <header id="top">
+    <span class="wordmark">FluidDraw</span>
+    <span class="note">Step 1 test page - nothing is saved</span>
+    <div class="group">
+      <button type="button" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>Undo</button>
+      <button type="button" id="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo" disabled>Redo</button>
+    </div>
+    <div class="group">
+      <button type="button" id="turn" title="Turn the selected parts by 90 degrees ( ] )" aria-label="Turn the selected parts" disabled>Turn</button>
+      <button type="button" id="delete" title="Delete the selection (Delete)" aria-label="Delete the selection" disabled>Delete</button>
+    </div>
+    <div class="group">
+      <button type="button" id="fit" title="Show the whole drawing (F)" aria-label="Show the whole drawing">Fit</button>
+    </div>
+    <div class="group end">
+      <button type="button" id="shortcuts-button" title="Show or hide the shortcuts" aria-label="Show or hide the shortcuts" aria-expanded="true" aria-controls="shortcuts">Shortcuts</button>
+      <button type="button" id="theme" title="Use dark colours" aria-label="Use dark colours">Dark</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="The drawing">
+      <defs>
+        <pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse">
+          <path d="M10 0H0V10" fill="none"/>
+        </pattern>
+      </defs>
+      <rect id="paper" width="100%" height="100%" fill="url(#grid)"/>
+      <g id="world">
+        <g id="lines"></g>
+        <g id="parts"></g>
+        <g id="marks"></g>
+      </g>
+    </svg>
+    <p id="hint">Drag a part from the right onto the page.</p>
+    <section id="shortcuts" class="panel" aria-label="Shortcuts">
+      <header>
+        <h2>Shortcuts</h2>
+        <button type="button" id="shortcuts-close" title="Close the shortcuts" aria-label="Close the shortcuts">Close</button>
+      </header>
+      <dl>
+        <dt>Drag a part</dt><dd>Move it</dd>
+        <dt>Drag from a port</dt><dd>Draw a line</dd>
+        <dt>Drag a red dot</dt><dd>Connect a loose end</dd>
+        <dt>Drag a line</dt><dd>Move that segment</dd>
+        <dt>Double-click a line</dt><dd>Automatic route</dd>
+        <dt>Shift + click</dt><dd>Add to the selection</dd>
+        <dt>Shift + drag the page</dt><dd>Select with a box</dd>
+        <dt>Drag the page</dt><dd>Pan</dd>
+        <dt>Wheel</dt><dd>Zoom</dd>
+        <dt>Shift + wheel</dt><dd>Pan sideways</dd>
+        <dt>Hold Alt</dt><dd>No snapping</dd>
+        <dt>[ &nbsp; ]</dt><dd>Turn</dd>
+        <dt>Delete</dt><dd>Delete</dd>
+        <dt>Ctrl + Z</dt><dd>Undo</dd>
+        <dt>Ctrl + Shift + Z</dt><dd>Redo</dd>
+        <dt>Ctrl + A</dt><dd>Select all</dd>
+        <dt>F</dt><dd>Fit the drawing</dd>
+        <dt>Esc</dt><dd>Cancel</dd>
+      </dl>
+    </section>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+  </main>
+
+  <aside id="palette" aria-label="Parts">
+    <h2>Parts</h2>
+    <div id="cards"></div>
+    <p class="help">Drag a part onto the page. Or click a part, then click the page.</p>
+  </aside>
+
+  <script type="module" src="/src/editor/main.ts"></script>
+</body>
+</html>

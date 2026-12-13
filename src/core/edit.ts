@@ -1,0 +1,417 @@
+// Edits. Every function takes a document and returns a new document.
+// No function changes its input.
+
+import type { Angle, Document, End, Line, Part, Selection, Vec } from "./model";
+import { findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
+import { hasLineBetween, linesAt, partIsFree, portIsFree, sameEnd } from "./connect";
+import {
+  ANGLES, STUB, add, distance, dot, endPosition, lineRoute, nearestOnRoute, partPort,
+  resolveEnd, rotate, routeBetween, same, sameRoute, scale, simplify, snapToGrid, sub, turn,
+} from "./geometry";
+import type { RouteEnd } from "./geometry";
+import { partType } from "./parts";
+
+export type IdKind = "part" | "junction" | "line";
+/** Gives a new ID on every call. IDs are never used twice. */
+export type IdSource = (kind: IdKind) => string;
+
+export function idSource(): IdSource {
+  const count: Record<IdKind, number> = { part: 0, junction: 0, line: 0 };
+  const prefix: Record<IdKind, string> = { part: "p", junction: "j", line: "l" };
+  return (kind) => `${prefix[kind]}${++count[kind]}`;
+}
+
+/** The length of the line made when a port docks on a port or a gauge tees into a line. */
+export const LINK = 40;
+/** The least length of line left on each side of an inserted part. */
+const MARGIN = 10;
+
+export type Which = "from" | "to";
+export type Refusal = "same-end" | "duplicate" | "missing";
+export type EditResult = { readonly ok: true; readonly doc: Document } | { readonly ok: false; readonly reason: Refusal };
+
+const refuse = (reason: Refusal): EditResult => ({ ok: false, reason });
+const other = (which: Which): Which => (which === "from" ? "to" : "from");
+const withEnd = (line: Line, which: Which, end: End): Line =>
+  which === "from" ? { ...line, from: end } : { ...line, to: end };
+const replaceLine = (doc: Document, line: Line): Document =>
+  ({ ...doc, lines: doc.lines.map((l) => (l.id === line.id ? line : l)) });
+const replacePart = (doc: Document, part: Part): Document =>
+  ({ ...doc, parts: doc.parts.map((p) => (p.id === part.id ? part : p)) });
+
+/** The bends that make a line keep `route`. */
+const bendsOf = (route: readonly Vec[]): Vec[] => simplify(route).slice(1, -1);
+
+/** Return these lines to the automatic route where it draws the same route as their bends. */
+function relax(doc: Document, ids: readonly string[]): Document {
+  let d = doc;
+  for (const id of ids) {
+    const line = findLine(d, id);
+    if (!line || line.bends.length === 0) continue;
+    const auto: Line = { ...line, bends: [] };
+    const trial = replaceLine(d, auto);
+    if (sameRoute(lineRoute(trial, auto), lineRoute(d, line))) d = trial;
+  }
+  return d;
+}
+
+/** After an end moved: make every user route orthogonal again and store its real corners. */
+function normalise(doc: Document): Document {
+  let changed = false;
+  const lines = doc.lines.map((line) => {
+    if (line.bends.length === 0) return line;
+    const bends = routeBetween(doc, line.from, line.to, line.bends).slice(1, -1);
+    if (sameRoute(bends, line.bends)) return line;
+    changed = true;
+    return { ...line, bends };
+  });
+  return changed ? { ...doc, lines } : doc;
+}
+
+// ------------------------------------------------------------------ parts
+
+export function addPart(doc: Document, part: Part): Document {
+  return { ...doc, parts: [...doc.parts, part] };
+}
+
+/** Put a part at a position and an angle. Its lines follow. */
+export function placePart(doc: Document, id: string, at: Vec, angle?: Angle): Document {
+  const part = findPart(doc, id);
+  if (!part) return doc;
+  return normalise(replacePart(doc, { ...part, at, angle: angle ?? part.angle }));
+}
+
+export function turnParts(doc: Document, ids: readonly string[], by: 90 | -90): Document {
+  const chosen = new Set(ids);
+  if (!doc.parts.some((p) => chosen.has(p.id))) return doc;
+  return normalise({
+    ...doc,
+    parts: doc.parts.map((p) => (chosen.has(p.id) ? { ...p, angle: turn(p.angle, by) } : p)),
+  });
+}
+
+/**
+ * Move parts, junctions and lines by one offset. A free end moves with its
+ * line. The bends of a line move only if both ends of the line move.
+ */
+export function moveItems(doc: Document, sel: Selection, delta: Vec): Document {
+  if (delta[0] === 0 && delta[1] === 0) return doc;
+  const parts = new Set(sel.parts), junctions = new Set(sel.junctions), lines = new Set(sel.lines);
+  const moves = (end: End, line: Line): boolean =>
+    isPortEnd(end) ? parts.has(end.part) : isJunctionEnd(end) ? junctions.has(end.junction) : lines.has(line.id);
+  const shifted = (end: End): End => (isPointEnd(end) ? { point: add(end.point, delta) } : end);
+  return normalise({
+    parts: doc.parts.map((p) => (parts.has(p.id) ? { ...p, at: add(p.at, delta) } : p)),
+    junctions: doc.junctions.map((j) => (junctions.has(j.id) ? { ...j, at: add(j.at, delta) } : j)),
+    lines: doc.lines.map((line) => {
+      const f = moves(line.from, line), t = moves(line.to, line);
+      if (!f && !t) return line;
+      return {
+        ...line,
+        from: f ? shifted(line.from) : line.from,
+        to: t ? shifted(line.to) : line.to,
+        bends: f && t ? line.bends.map((b) => add(b, delta)) : line.bends,
+      };
+    }),
+  });
+}
+
+// ------------------------------------------------------------------ lines
+
+export function addLine(doc: Document, id: string, from: End, to: End, bends: readonly Vec[] = []): EditResult {
+  if (!resolveEnd(doc, from) || !resolveEnd(doc, to)) return refuse("missing");
+  if (sameEnd(from, to)) return refuse("same-end");
+  if (hasLineBetween(doc, from, to)) return refuse("duplicate");
+  return { ok: true, doc: normalise({ ...doc, lines: [...doc.lines, { id, from, to, bends }] }) };
+}
+
+/** Put one end of a line at a port, a junction or a free point. */
+export function setEnd(doc: Document, lineId: string, which: Which, end: End): EditResult {
+  const line = findLine(doc, lineId);
+  if (!line || !resolveEnd(doc, end)) return refuse("missing");
+  const far = line[other(which)];
+  if (sameEnd(end, far)) return refuse("same-end");
+  if (hasLineBetween(doc, end, far, line.id)) return refuse("duplicate");
+  return { ok: true, doc: normalise(replaceLine(doc, withEnd(line, which, end))) };
+}
+
+/** Return a user-routed line to the automatic route. */
+export function resetRoute(doc: Document, lineId: string): Document {
+  const line = findLine(doc, lineId);
+  if (!line || line.bends.length === 0) return doc;
+  return replaceLine(doc, { ...line, bends: [] });
+}
+
+const needsStub = (end: RouteEnd | undefined, along: Vec): boolean => !!end?.dir && dot(end.dir, along) > 0;
+
+/**
+ * Move one segment of a line across itself by `offset`. The line stays
+ * orthogonal. A free end moves with the segment. A junction gets a corner.
+ * A port keeps a short stub and gets two corners.
+ */
+export function moveSegment(doc: Document, lineId: string, index: number, offset: number): Document {
+  const line = findLine(doc, lineId);
+  if (!line || offset === 0) return doc;
+  const route = lineRoute(doc, line);
+  const p = route[index], q = route[index + 1];
+  if (!p || !q || same(p, q)) return doc;
+  const shift: Vec = p[1] === q[1] ? [0, offset] : [offset, 0];
+  const lastIndex = route.length - 2;
+  const a = resolveEnd(doc, line.from), b = resolveEnd(doc, line.to);
+  const stubA = index === 0 && needsStub(a, sub(q, p));
+  const stubB = index === lastIndex && needsStub(b, sub(p, q));
+  const stub = Math.min(STUB, distance(p, q) / (stubA && stubB ? 4 : 2));
+  let from = line.from, to = line.to;
+
+  const head: Vec[] = [];
+  if (index > 0) head.push(...route.slice(0, index), add(p, shift));
+  else if (isPointEnd(from)) { from = { point: add(p, shift) }; head.push(add(p, shift)); }
+  else if (stubA && a?.dir) { const c = add(p, scale(a.dir, stub)); head.push(p, c, add(c, shift)); }
+  else head.push(p, add(p, shift));
+
+  const tail: Vec[] = [];
+  if (index < lastIndex) tail.push(add(q, shift), ...route.slice(index + 2));
+  else if (isPointEnd(to)) { to = { point: add(q, shift) }; tail.push(add(q, shift)); }
+  else if (stubB && b?.dir) { const c = add(q, scale(b.dir, stub)); tail.push(add(c, shift), c, q); }
+  else tail.push(add(q, shift), q);
+
+  const bends = simplify([...head, ...tail]).slice(1, -1);
+  return replaceLine(doc, { ...line, from, to, bends });
+}
+
+/**
+ * Put a junction on a line and split the line there. Both halves keep the
+ * route. The first half keeps the ID of the line.
+ * If the point is an end of the line: a junction end is returned as it is, a
+ * free end becomes a junction, and a port end gives undefined.
+ */
+export function splitLine(
+  doc: Document, lineId: string, at: Vec, ids: IdSource,
+): { doc: Document; junction: string } | undefined {
+  const line = findLine(doc, lineId);
+  if (!line) return undefined;
+  const route = lineRoute(doc, line);
+  const hit = nearestOnRoute(route, at);
+  if (!hit) return undefined;
+  const point = hit.point;
+  const first = route[0]!, last = route[route.length - 1]!;
+  if (same(point, first) || same(point, last)) {
+    const which: Which = same(point, first) ? "from" : "to";
+    const end = line[which];
+    if (isJunctionEnd(end)) return { doc, junction: end.junction };
+    if (isPortEnd(end)) return undefined;
+    const junction = ids("junction");
+    const next = replaceLine(doc, withEnd(line, which, { junction }));
+    return { doc: { ...next, junctions: [...doc.junctions, { id: junction, at: point }] }, junction };
+  }
+  const junction = ids("junction");
+  const end: End = { junction };
+  const withJunction: Document = { ...doc, junctions: [...doc.junctions, { id: junction, at: point }] };
+  const before = route.slice(0, hit.segment + 1).filter((p) => !same(p, point));
+  const after = route.slice(hit.segment + 1).filter((p) => !same(p, point));
+  const half1: Line = { id: line.id, from: line.from, to: end, bends: bendsOf([...before, point]) };
+  const half2: Line = { id: ids("line"), from: end, to: line.to, bends: bendsOf([point, ...after]) };
+  const next = { ...withJunction, lines: doc.lines.flatMap((l) => (l.id === line.id ? [half1, half2] : [l])) };
+  return { doc: relax(next, [half1.id, half2.id]), junction };
+}
+
+/**
+ * Put a two-port part into a straight segment of a line. The part turns to
+ * the segment, the line splits, and both ports connect. The rest of the route
+ * is kept. Gives undefined if the part has connections or the segment is
+ * shorter than the part plus 20 units.
+ */
+export function insertPart(
+  doc: Document, partId: string, lineId: string, near: Vec, ids: IdSource,
+): Document | undefined {
+  const part = findPart(doc, partId), line = findLine(doc, lineId);
+  if (!part || !line || !partIsFree(doc, partId)) return undefined;
+  const ports = partType(part.type).ports;
+  const p0 = ports[0], p1 = ports[1];
+  if (ports.length !== 2 || !p0 || !p1) return undefined;
+  const axis = sub(p1.at, p0.at);
+  if (axis[0] !== 0 && axis[1] !== 0) return undefined;
+  const span = Math.hypot(axis[0], axis[1]);
+
+  const route = lineRoute(doc, line);
+  const hit = nearestOnRoute(route, near);
+  if (!hit) return undefined;
+  const s = route[hit.segment]!, e = route[hit.segment + 1]!;
+  const length = distance(s, e);
+  if (length < span + 2 * MARGIN) return undefined;
+  const k = s[1] === e[1] ? 0 : 1;                    // the axis the segment runs along
+  const sign = e[k] > s[k] ? 1 : -1;
+  const u: Vec = k === 0 ? [sign, 0] : [0, sign];
+
+  // Keep the angle if the part already lies along the segment. Else the first port faces the start.
+  const along = (angle: Angle): number => dot(rotate(axis, angle), u);
+  const angle = along(part.angle) !== 0 ? part.angle : ANGLES.find((a) => along(a) > 0) ?? part.angle;
+
+  // The middle of the two ports, on the grid if the grid point leaves room on both sides.
+  const lo = span / 2 + MARGIN, hi = length - span / 2 - MARGIN;
+  const t = Math.max(lo, Math.min(hi, (snapToGrid(hit.point[k]) - s[k]) * sign));
+  const mid = add(s, scale(u, t));
+  const localMid = scale(add(p0.at, p1.at), 0.5);
+  const placed: Part = { ...part, angle, at: sub(mid, rotate(localMid, angle)) };
+  const [first, second] = along(angle) > 0 ? [p0, p1] : [p1, p0];
+
+  const base = replacePart(doc, placed);
+  const end1: End = { part: part.id, port: first.name }, end2: End = { part: part.id, port: second.name };
+  const at1 = partPort(placed, first.name)!.at, at2 = partPort(placed, second.name)!.at;
+  const half1: Line = { id: line.id, from: line.from, to: end1, bends: bendsOf([...route.slice(0, hit.segment + 1), at1]) };
+  const half2: Line = { id: ids("line"), from: end2, to: line.to, bends: bendsOf([at2, ...route.slice(hit.segment + 1)]) };
+  const next = { ...base, lines: doc.lines.flatMap((l) => (l.id === line.id ? [half1, half2] : [l])) };
+  return relax(next, [half1.id, half2.id]);
+}
+
+/**
+ * Connect a one-port part to a line with a tee. A junction goes on the line.
+ * The part turns to face the line and moves so that its port is 40 units from
+ * the junction, straight across the line. A straight line joins the two.
+ */
+export function teePart(
+  doc: Document, partId: string, lineId: string, near: Vec, ids: IdSource,
+): Document | undefined {
+  const part = findPart(doc, partId), line = findLine(doc, lineId);
+  if (!part || !line) return undefined;
+  const ports = partType(part.type).ports;
+  const port = ports[0];
+  if (ports.length !== 1 || !port || !portIsFree(doc, partId, port.name)) return undefined;
+  const route = lineRoute(doc, line);
+  const hit = nearestOnRoute(route, near);
+  if (!hit) return undefined;
+  const s = route[hit.segment]!, e = route[hit.segment + 1]!;
+  const k = s[1] === e[1] ? 0 : 1;
+  const c = Math.max(Math.min(s[k], e[k]), Math.min(Math.max(s[k], e[k]), snapToGrid(hit.point[k])));
+  const at: Vec = k === 0 ? [c, s[1]] : [s[0], c];
+
+  // The part stays on the side of the line where it is. On the line itself: above, or left.
+  const side = part.at[1 - k]! - at[1 - k]! > 0 ? 1 : -1;
+  const normal: Vec = k === 0 ? [0, side] : [side, 0];
+  const angle = ANGLES.find((a) => same(rotate(port.direction, a), scale(normal, -1)));
+  if (angle === undefined) return undefined;
+
+  const split = splitLine(doc, lineId, at, ids);
+  if (!split) return undefined;
+  const junction = findJunction(split.doc, split.junction);
+  if (!junction) return undefined;
+  const placed: Part = { ...part, angle, at: sub(add(junction.at, scale(normal, LINK)), rotate(port.at, angle)) };
+  const linked = addLine(replacePart(split.doc, placed), ids("line"),
+    { part: partId, port: port.name }, { junction: split.junction });
+  return linked.ok ? linked.doc : undefined;
+}
+
+/**
+ * Join a free port to a free port of another part. The first part moves so
+ * that the ports are 40 units apart, and a line joins them.
+ */
+export function dockPorts(
+  doc: Document, partId: string, portName: string, targetPartId: string, targetPortName: string, ids: IdSource,
+): Document | undefined {
+  const part = findPart(doc, partId), target = findPart(doc, targetPartId);
+  if (!part || !target || partId === targetPartId) return undefined;
+  const port = partPort(part, portName), targetPort = partPort(target, targetPortName);
+  if (!port || !targetPort) return undefined;
+  if (!portIsFree(doc, partId, portName) || !portIsFree(doc, targetPartId, targetPortName)) return undefined;
+  const wanted = add(targetPort.at, scale(targetPort.direction, LINK));
+  const moved = moveItems(doc, { parts: [partId], junctions: [], lines: [] }, sub(wanted, port.at));
+  const linked = addLine(moved, ids("line"),
+    { part: targetPartId, port: targetPortName }, { part: partId, port: portName });
+  return linked.ok ? linked.doc : undefined;
+}
+
+/** Join two lines end to end into one line. The joined line keeps both routes and the ID of `a`. */
+function mergeLines(
+  doc: Document, a: Line, aWhich: Which, b: Line, bWhich: Which,
+): { doc: Document; from: End; to: End; merged: boolean } {
+  const ra = lineRoute(doc, a), rb = lineRoute(doc, b);
+  const head = aWhich === "to" ? ra : [...ra].reverse();
+  const tail = bWhich === "from" ? rb : [...rb].reverse();
+  const from = a[other(aWhich)], to = b[other(bWhich)];
+  const merged = !sameEnd(from, to);
+  const joined: Line = { id: a.id, from, to, bends: bendsOf([...head, ...tail]) };
+  const next = { ...doc, lines: doc.lines.flatMap((l) => (l.id === a.id ? (merged ? [joined] : []) : l.id === b.id ? [] : [l])) };
+  return { doc: relax(next, [a.id]), from, to, merged };
+}
+
+/** Join the free end of line `a` to the free end of line `b`. The two lines become one line. */
+export function joinLooseEnds(doc: Document, aId: string, aWhich: Which, bId: string, bWhich: Which): EditResult {
+  const b = findLine(doc, bId);
+  if (!b || aId === bId) return refuse("missing");
+  const target = b[bWhich];
+  if (!isPointEnd(target)) return refuse("missing");
+  const moved = setEnd(doc, aId, aWhich, { point: target.point });
+  if (!moved.ok) return moved;
+  const a = findLine(moved.doc, aId), b2 = findLine(moved.doc, bId);
+  if (!a || !b2 || !isPointEnd(a[aWhich])) return refuse("missing");
+  const from = a[other(aWhich)], to = b2[other(bWhich)];
+  if (sameEnd(from, to)) return refuse("same-end");
+  if (hasLineBetween(moved.doc, from, to)) return refuse("duplicate");
+  return { ok: true, doc: mergeLines(moved.doc, a, aWhich, b2, bWhich).doc };
+}
+
+// --------------------------------------------------------------- deletion
+
+/**
+ * After lines are deleted: a junction with two lines merges them into one
+ * line, a junction with one line becomes a free end, and a junction with no
+ * lines is removed.
+ */
+function cleanUpJunctions(doc: Document, ids: Iterable<string>): Document {
+  const queue = [...ids];
+  let d = doc;
+  for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+    const junction = findJunction(d, id);
+    if (!junction) continue;
+    const end: End = { junction: id };
+    const at = linesAt(d, end);
+    if (at.length > 2) continue;
+    const junctions = d.junctions.filter((j) => j.id !== id);
+    const a = at[0], b = at[1];
+    if (!a) {
+      d = { ...d, junctions };
+    } else if (!b) {
+      const which: Which = sameEnd(a.from, end) ? "from" : "to";
+      d = { ...replaceLine(d, withEnd(a, which, { point: junction.at })), junctions };
+    } else {
+      const merge = mergeLines(d, a, sameEnd(a.to, end) ? "to" : "from", b, sameEnd(b.from, end) ? "from" : "to");
+      d = { ...merge.doc, junctions };
+      // The two lines made a loop on one junction, and the loop is gone. Check that junction too.
+      if (!merge.merged && isJunctionEnd(merge.from)) queue.push(merge.from.junction);
+    }
+  }
+  return d;
+}
+
+/**
+ * Delete parts, junctions and lines. The lines of a deleted part or junction
+ * stay, with free ends at the old positions. Deleted lines clean up their junctions.
+ */
+export function deleteItems(doc: Document, sel: Selection): Document {
+  const parts = new Set(sel.parts), junctions = new Set(sel.junctions), lines = new Set(sel.lines);
+  const touched = new Set<string>();
+  for (const line of doc.lines) {
+    if (!lines.has(line.id)) continue;
+    for (const end of [line.from, line.to]) {
+      if (isJunctionEnd(end) && !junctions.has(end.junction)) touched.add(end.junction);
+    }
+  }
+  const loosen = (end: End): End => {
+    const gone = isPortEnd(end) ? parts.has(end.part) : isJunctionEnd(end) ? junctions.has(end.junction) : false;
+    const at = gone ? endPosition(doc, end) : undefined;
+    return at ? { point: at } : end;
+  };
+  const loosened: string[] = [];
+  const next: Document = {
+    parts: doc.parts.filter((p) => !parts.has(p.id)),
+    junctions: doc.junctions.filter((j) => !junctions.has(j.id)),
+    lines: doc.lines.filter((l) => !lines.has(l.id)).map((line) => {
+      const from = loosen(line.from), to = loosen(line.to);
+      if (from === line.from && to === line.to) return line;
+      // The line keeps the route that it had.
+      loosened.push(line.id);
+      return { ...line, from, to, bends: bendsOf(lineRoute(doc, line)) };
+    }),
+  };
+  return cleanUpJunctions(relax(next, loosened), touched);
+}
