@@ -1,0 +1,235 @@
+# FluidDraw plan
+
+Status: draft for Peter's review. No application code exists yet.
+
+FluidDraw is a browser tool and a code library for drawing fluid system schematics. A schematic contains parts (pumps, valves, gauges, filters) and the lines that connect the parts. A program or a large language model (LLM) can read and write the same schematic file that a person draws.
+
+Section 1 lists the three decisions that need Peter. Section 2 gives the build steps. Sections 3 to 8 describe the design in more detail.
+
+## 1. Three decisions for Peter
+
+### Decision 1: the programming language
+
+**Recommendation: use TypeScript for the whole project.** TypeScript is JavaScript with type checking.
+
+- The ThermoDraw behavior that Peter likes is written in JavaScript. FluidDraw can reuse the snapping, dragging, line bending, and endpoint code after changes. A Rust project would also need this JavaScript or TypeScript layer for the page.
+- ThermoDraw draws symbols in Python and handles the mouse in JavaScript. The editor therefore contains a second, approximate copy of the drawing code for use during a drag (`paintPreview` in `editor.js`). One language removes the need for the second copy.
+- The browser page, the command-line tool, and the LLM server can all import one TypeScript library.
+- Small steps are faster with one language and one build.
+
+Rust has two real advantages. A Rust command-line tool is one file that runs without Node.js, and Rust calculates faster. A schematic with a few hundred parts does not need the extra speed. A later simulation program could need the speed, and that program can be written in Rust because the FluidDraw file format does not depend on a language.
+
+The alternative is a Rust library for the data model, compiled to WebAssembly (a format that browsers run), plus a TypeScript page. The alternative costs a second language and a second build from the first day. Changing from TypeScript to Rust later means a rewrite of the library, but not of the saved files or the page.
+
+### Decision 2: the meaning of the valve fill color
+
+Peter asked for green on normally open (NO) valves and red on normally closed (NC) valves. Peter also asked for named states. The two requests meet in this example: valve WBV-03 is normally open, and the state "Drain mode" closes WBV-03. What color is WBV-03 in "Drain mode"?
+
+- **a) Red (recommended).** The fill shows the position in the state on the screen. A new valve starts in its normal position, so an NO valve starts green and an NC valve starts red. A small "NO" or "NC" label stays beside the valve in every state.
+- **b) Green.** The fill always shows the normal position, and a different mark shows the current position.
+
+### Decision 3: the number of values for one property
+
+A line can have a design pressure of 150 psig and a measured pressure of 142 psig. Does the schematic keep both values?
+
+- **a) Yes (recommended).** A property can hold more than one value, and each value has its own checkboxes ("design", "measured", "approximate"). The page shows one field until the user adds a second value.
+- **b) No.** A property holds one value, and the user replaces 150 psig with 142 psig.
+
+## 2. Build steps
+
+Each step is small enough for Peter to try in one sitting. After each step, Peter receives a way to run FluidDraw, a short list of actions to try, and a list of known problems. The next step starts only after Peter says what to change or says to continue. Peter can reorder the steps after step 2.
+
+| Step | What Peter can try at the end of the step | What Peter decides |
+|---|---|---|
+| 1. Drag and connect | One page with three simple parts: a pump, a ball valve, and a pressure gauge. Peter can drag, snap, turn, connect, move, and undo. Nothing is saved. | Does the movement feel as good as ThermoDraw? |
+| 2. File format | Save, reopen, download, and import a schematic. The file is readable text. | Is the file easy to read? |
+| 3. First ten symbols | A sheet that shows ten parts in each symbol style, side by side. | Which symbols need changes, and which parts come next? |
+| 4. Names and numbers | Parts receive names such as WFM-01. Peter can edit the abbreviation table and the numbering rule. | The default abbreviations and the default numbering rule. |
+| 5. Fluids, line data, and units | Lines have a fluid, size, material, pressure rating, and length. Peter can copy data between lines and switch units. | The list of fluids, colors, and value checkboxes. |
+| 6. Named states | Peter can add "Drain mode", switch states, and see which parts change. | The colors and the way that the page shows a change. |
+| 7. LLM access | Claude can create, check, describe, and edit a schematic file. | Are the checks useful, and is the result correct? |
+| 8. Symbol editor | Peter can draw or change a symbol, place its ports, and set its state colors. | Is the editor clear enough? |
+| 9. Revisions | Peter can save a revision and see the differences as colors on the page and as text. | Is saving a revision quick enough? |
+| 10. Child schematics | Peter can put a filter skid inside a larger schematic, show the skid as a block or in full, and jump between distant parts. | Is moving between schematics clear? |
+| 11. Automatic layout | A file without positions receives a readable layout. | Which layouts look wrong? |
+| 12. Exchange with other tools | Export to DEXPI and to one simulation format. | Which simulation tool comes first, and is DEXPI import also needed? |
+
+Step 1 is the first step because the movement is the main reason to base FluidDraw on ThermoDraw. If the movement feels wrong, no other step matters.
+
+Step 2 reserves a place in the file for states, revisions, child schematics, and custom symbols, even though later steps build the controls. The early reservation prevents a change to the file format that breaks old files. The file also contains a format version number, and FluidDraw will convert older versions.
+
+## 3. What FluidDraw takes from ThermoDraw
+
+I read the `main` branch of ThermoDraw at version 1.1.0 and opened the published editor.
+
+**Keep these behaviors and recheck the numbers in step 1:**
+
+- The grid is 10 units. Symbols and lines use a stroke width of 1.8 units.
+- A moving point aligns with other points within 12 screen pixels, and the alignment releases after 20 pixels. FluidDraw will apply the same rule to whole parts. A guide line shows the alignment. The Alt key turns snapping off.
+- A drag starts after 4 pixels of movement, so a click does not move a part.
+- A drag of a symbol along its line moves the symbol on the line. A drag of more than 40 pixels away from the line bends the line, and a return to less than 28 pixels straightens the line.
+- Dropping a part with two ends on a line inserts the part into the line.
+- Loose line ends are red, and the user drags or clicks a red dot to connect the end.
+- Crossing lines do not connect.
+- The `[` and `]` keys turn the selected part. Escape cancels a drag. One drag is one undo step.
+- Text stays horizontal when a part turns.
+
+**Keep the visual style:** the dark and light color sets, the IBM Plex Sans font, thin outlined symbols, the parts panel on the right, the files panel on the left, and the problem list at the bottom.
+
+**Keep the LLM approach:** a schematic is plain data, one document describes the whole format, and the `check` and `describe` commands report in text. ThermoDraw does not have an MCP server, so FluidDraw needs a new one. MCP (Model Context Protocol) is a standard way for an LLM to call a program.
+
+**Change these parts:**
+
+- ThermoDraw stores one unit for each quantity in most of a diagram, for example K/W for every resistance. Only the energy balance objects store their own units. FluidDraw must store a unit with each value so that psig and bar can exist in the same schematic. ThermoDraw's unit parser and its separation of actual temperatures from temperature differences are still useful models.
+- ThermoDraw connects components between points. A FluidDraw part has named ports, so the connection code needs new logic.
+- ThermoDraw loads about 10 MB of Python in the browser before it can draw. FluidDraw will not load Python.
+- ThermoDraw saves files in a small browser store (`localStorage`). FluidDraw will use the larger browser database (IndexedDB), because a FluidDraw file also contains symbols and revisions.
+- The ThermoDraw editor is one file of 4,625 lines. FluidDraw will separate the mouse behavior, the panels, and the file storage.
+
+## 4. The data model
+
+The schematic data is the source of truth, and the page is one view of the data.
+
+```mermaid
+flowchart LR
+  P[Person in the browser] --> L[FluidDraw library]
+  C[Command line] --> L
+  M[LLM through MCP] --> L
+  L <--> F[(Schematic file)]
+  L --> S[Page, SVG, DEXPI]
+```
+
+### Parts, ports, and lines
+
+- Every part has a permanent internal ID that the user does not see. The visible name, such as WFM-01, can change without breaking a connection, a state, or a revision comparison.
+- A part type lists the ports by name, for example `in` and `out`. A line end is at a port, at a junction, or at a free point on the page. A junction is a point where lines meet. A line also stores its bend points.
+- A part type also lists which ports share a fluid path. A ball valve has one path. A heat exchanger has two separate paths, so water and oil do not mix. The software uses the paths to trace flow and to suggest fluids.
+- All symbol styles for one part type use the same port names. A change from ISO symbols to ISA symbols therefore keeps every connection.
+
+### Fluids
+
+Each schematic has a list of fluids. A fluid has a name, a letter for names, and a color. Each line refers to one fluid. When the user sets the fluid on one line, FluidDraw offers to apply the fluid to the connected lines in the same path.
+
+### Values and units
+
+- FluidDraw stores the number and the unit as the user typed them. For example, `150 psig` stays `150 psig` in the file. A unit switch changes only the display.
+- A pressure also records its reference: gauge (psig), absolute (psia), difference (psid), or not stated (psi). FluidDraw does not guess the reference of a plain `psi` value. FluidDraw marks the value "reference not stated".
+- The same rule applies to `bar` and every other pressure unit. FluidDraw never converts a value without a stated reference between gauge and absolute pressure.
+- A conversion between gauge and absolute pressure needs the atmospheric pressure. The schematic stores the atmospheric pressure as a visible setting with a default of 14.696 psia.
+- Each value has optional checkboxes for "design", "measured", and "approximate". Users can add more checkboxes.
+- "Copy line data" copies the size, material, and pressure rating. The length is not copied by default, because two lines rarely have the same length. When a new part splits a line, both halves keep the size, material, and pressure rating. FluidDraw marks the length and the measured values for review.
+
+### Names and numbers
+
+- A name has a prefix, an area, and a number. A name that the user typed by hand is stored separately from the suggested name. In the FluidDraw style, the prefix is the fluid letter plus the type code: W + FM gives WFM, and A + PG gives APG.
+- The naming library is an editable table of type codes and a rule such as `{fluid}{type}-{area}{number}`. The ISA style uses a different table and rule, for example PI-101 for a pressure indicator. The ISO style follows ISO 1219-2. I must check both tables against the published standards before step 4 ends.
+- When the fluid changes, FluidDraw suggests the new prefix. A name that the user typed by hand never changes automatically. After a revision is saved, FluidDraw asks before it changes any name, because the old name can already be on a label in the real system.
+- The area digit is separate from the number. One filter skid can therefore appear twice in a parent schematic, as 100-series parts and as 200-series parts, without duplicate names.
+
+### Named states
+
+- Every new schematic has one state, "Default State". Default State stores the position of every part that has positions, for example open, closed, or running.
+- Each valve also stores its normal position (NO or NC). The normal position is a fact about the hardware, so a state does not change the normal position. For example, an NC drain valve can be open in Default State.
+- Every other state stores the positions that the user set in that state. A part that the user did not set follows Default State, so a new valve appears in all states.
+- A change to Default State can affect the other states. FluidDraw lists the affected states before the change, and the user can lock a position in any state.
+- The user defines the positions and the colors for each part type.
+- The transition view compares two states. The page highlights the parts that change, and a list shows each change, for example "WBV-03: open to closed".
+- A parent schematic selects one named state for each child schematic inside each parent state. States have permanent IDs, so a new name for a state does not break the selection.
+
+### Child schematics
+
+- Each use of a child in a parent has its own ID, position, area, display mode, and selected states. One skid can therefore appear twice with different names and states. FluidDraw refers to a part inside a child by the ID of the use plus the ID of the part.
+- A parent stores the child's ID, the revision number, a full copy of that revision, and a check code of the content. The copy makes the parent file complete on a new computer. The check code shows when someone changed the child without a new revision number.
+- The open line ends that the user marks as connections become the ports of the child's block. The ports have permanent IDs, so FluidDraw can tell a renamed port from a removed port.
+- If a user saves over an existing child revision, FluidDraw lists the schematics that use the revision and recommends a new revision. FluidDraw also lists the ports that were removed or renamed, because those changes can break a parent. Each parent keeps its old copy until the user accepts the changed copy.
+- The user can move through a large schematic in three ways: search for a part name, jump along a line to the next part, and use a path at the top of the page to return from a child to its parent. When a child opens in place, FluidDraw moves the surrounding parts to make space, and closing the child restores the old positions.
+- The warning list covers only schematics in the same browser. FluidDraw cannot see a file that was sent to another person, and the warning will say so.
+
+### Revisions
+
+- A saved revision contains a number, a date, a list of changes, and a full copy of the schematic at that time. FluidDraw writes the first draft of the change list from the actual differences, and the user can edit the draft.
+- The visual comparison shows added parts in green, removed parts in red, and changed parts in amber. Moved parts are a separate option, so that a layout cleanup does not hide a real change.
+- The copies do not contain older revisions, and identical content is stored once. These two rules keep files with many revisions and children small.
+- The file puts each part and line on its own text line in a fixed order. Git then shows a change to one part as a one-line change. Saving a revision adds one new block to the file and does not change the older blocks.
+
+### File example
+
+The names of the fields can still change in step 2. One `.fluid.json` file holds everything that the schematic needs, including the naming tables and every symbol in use. Built-in symbols are included, so a later FluidDraw version cannot change an old drawing. The example leaves the library empty to save space.
+
+```json
+{
+  "format": "fluiddraw",
+  "version": 1,
+  "title": "Cooling water loop",
+  "fluids": [
+    {"id": "water", "name": "Water", "letter": "W", "color": "#2b6cb0"}
+  ],
+  "parts": [
+    {"id": "a1", "type": "pump", "number": 1, "at": [200, 200]},
+    {"id": "a2", "type": "ball-valve", "number": 3, "at": [400, 200], "normal": "open"}
+  ],
+  "junctions": [],
+  "lines": [
+    {"id": "b1", "from": {"part": "a1", "port": "out"}, "to": {"part": "a2", "port": "in"}, "bends": [], "fluid": "water",
+     "data": {"pressure": [{"value": "150", "unit": "psig", "marks": ["design"]},
+                           {"value": "142", "unit": "psig", "marks": ["measured"]}]}}
+  ],
+  "states": [
+    {"id": "s1", "name": "Default State", "set": {"a1": "running", "a2": "open"}},
+    {"id": "s2", "name": "Drain mode", "set": {"a1": "stopped", "a2": "closed"}}
+  ],
+  "revisions": [],
+  "children": [],
+  "library": {"types": [], "symbols": [], "naming": {}}
+}
+```
+
+## 5. Symbols
+
+- FluidDraw offers three styles for each drawing: ISO 1219 for hydraulics and pneumatics, ISA-5.1 with ISO 10628 for process plants, and a custom style. Not every part exists in every standard. FluidDraw will show the custom symbol and a note where a standard has no symbol.
+- We will draw every symbol ourselves as simple shapes. ISO and ISA sell the standards as copyrighted documents, so the repository will not contain pages or pictures copied from them.
+- A correct symbol check needs the published standards. Peter could have access to them through a school or an employer. Without access, I will compare each symbol with at least two public sources and mark the symbol "not checked against the standard".
+- The symbol editor edits a copy of a built-in symbol, so a user can always return to the original.
+- An imported SVG file can contain a hidden script. FluidDraw will keep only the shapes and remove everything else.
+
+## 6. LLM and program access
+
+- The **library** is a JavaScript and TypeScript package that reads, changes, checks, and draws schematics.
+- The **format document** is one page that a person can paste into an LLM conversation.
+- The **command-line tool** has the commands `check`, `describe`, `render`, and `diff`.
+- The **MCP server** gives an LLM the same operations as direct tools, for example "add a part" and "connect two ports".
+
+Checks report real problems in plain text. The first checks will find a line that ends at nothing, two parts with the same name, two fluids joined in one path, and a check valve that points against the stated flow direction.
+
+A web page stores its schematics inside the browser, and an LLM tool on the computer cannot read browser storage. In step 7, the LLM and Peter will exchange a file. If the file exchange is too slow, a later step can add a small local program that connects the open page to the LLM, so that edits appear live.
+
+## 7. Storage
+
+The browser database holds the working schematics, and every schematic can be downloaded as one complete file. Chrome and Edge can save directly to a chosen file. [Firefox and Safari do not support direct saving](https://caniuse.com/mdn-api_window_showsavefilepicker), so those browsers will download a new copy. A browser can delete its stored data, for example when the user clears site data. FluidDraw will therefore show when a schematic was last downloaded.
+
+## 8. Exchange with professional tools
+
+[DEXPI](https://dexpi.org/specifications/) is an open format for process plant diagrams. The current version is 2.0.1. FluidDraw will need two kinds of DEXPI output, because [AVEVA P&ID documents the older form](https://docs.aveva.com/bundle/p-id/page/752159.html), which is called Proteus XML.
+
+Peter has no licenses for professional tools, and the export can still be tested. [DEXPI Studio](https://github.com/process-intelligence-research/DEXPI-Studio) is a free desktop program that opens and validates both forms. DEXPI Studio and its library pyDEXPI have the AGPL license, which places conditions on shared code. FluidDraw will use the two programs only as separate test tools and will not copy their code.
+
+A DEXPI test with free tools does not prove that AutoCAD Plant 3D or AVEVA opens the file correctly. That proof needs a person who has the software.
+
+DEXPI describes process plants and does not cover every hydraulic part. The export will list each part that became a general item. The simulation format is a choice for step 12. The FluidDraw data already contains the parts, connections, lengths, and sizes that a simulation tool needs.
+
+## 9. A similar tool already exists
+
+[IPD Studio](https://github.com/dk009dk/IPD-Studio) is a browser editor for plant diagrams. Its description lists more than 195 symbols, fluid colors, automatic names, custom symbols, and DEXPI-style import and export. The program can run on a local computer without an account. I read the description and did not test the program. The current license allows free noncommercial use and requires payment for commercial use.
+
+The description does not mention named states such as "Drain mode", child schematics locked to a revision, visual comparison of revisions, or direct LLM access. These differences are the main reasons to build FluidDraw. I recommend that Peter spend ten minutes with IPD Studio before step 1 and write down what to copy and what to avoid.
+
+## 10. What is not in this plan
+
+The plan leaves out pressure and flow calculation, live sensor data, shared cloud accounts, multi-user editing, and 3D pipe layout. The file format does not prevent any of these additions.
+
+## 11. How we know that a step is correct
+
+- Automated tests cover the data rules, such as unit conversion and state differences.
+- I operate the page in a real browser, with real mouse actions, before I ask Peter to try a step.
+- Peter's test of the step decides whether the step is finished.
+- Published standards decide symbols and names. DEXPI Studio decides whether an export is valid DEXPI.
