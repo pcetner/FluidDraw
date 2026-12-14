@@ -65,8 +65,8 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 
 /* menus */
 .menu{padding:5px;z-index:30;min-width:200px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);overflow-y:auto}
-.menu button[role=menuitem]{display:flex;width:100%;align-items:center;gap:10px;min-height:29px;padding:4px 9px;border-radius:6px;color:var(--ink)}
-.menu button[role=menuitem]:hover,.menu button[role=menuitem]:focus-visible{background:var(--raise)}
+.menu button[role=menuitem]:not(.btn){display:flex;width:100%;align-items:center;gap:10px;min-height:29px;padding:4px 9px;border-radius:6px;color:var(--ink)}
+.menu button[role=menuitem]:not(.btn):hover,.menu button[role=menuitem]:not(.btn):focus-visible{background:var(--raise)}
 .menu button:disabled{opacity:.4;cursor:default}
 .menu button:disabled:hover{background:none}
 .menu kbd{margin-left:auto;padding-left:22px;white-space:nowrap}
