@@ -351,6 +351,8 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   window.addEventListener("keyup", altKey);
 
   stage.addEventListener("wheel", (e) => {
+    // Over a list or a card, the wheel scrolls that panel and does not zoom the drawing.
+    if (!e.ctrlKey && e.target instanceof Element && e.target.closest(".panel")) return;
     e.preventDefault();
     const r = stage.getBoundingClientRect();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;
