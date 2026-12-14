@@ -3,28 +3,16 @@
 <head>
 <meta charset="utf-8">
 <title>FluidDraw interface</title>
-<meta name="claude:search" content="Clickable mockup of every menu, panel, bar and window in FluidDraw, a browser tool for fluid system schematics. A list at the side opens each menu in place on a sample cooling water drawing and says where the menu sits and how it opens and closes. Near-black grey with pale sand highlights. UI design, wireframe, prototype, menu inventory.">
+<meta name="claude:search" content="Clickable full-screen mockup of FluidDraw, a browser tool for fluid system schematics. The first view puts a labeled box around each part of the page. Next and Back then go through every menu, with a box around the menu and a short explanation beside it. Near-black grey with pale sand highlights. UI design, guided tour, wireframe, prototype.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="mock.css">
 </head>
 <body>
-<aside id="guide">
-  <h1>FluidDraw interface</h1>
-  <p>Every menu that the app needs. The drawing, names, and values are samples.</p>
-  <nav id="guide-list" aria-label="Menus"></nav>
-</aside>
-<section id="about" aria-live="polite">
-  <div id="about-head">
-    <button type="button" class="icon" data-do="step" data-arg="-1" title="Previous menu" aria-label="Previous menu"></button>
-    <select id="guide-select" aria-label="Choose a menu"></select>
-    <h2 id="about-name"></h2>
-    <button type="button" class="icon" data-do="step" data-arg="1" title="Next menu" aria-label="Next menu"></button>
-  </div>
-  <dl id="about-text"></dl>
-</section>
 <div id="app" data-ui="dark"></div>
+<div id="guide"></div>
 <script src="menus.js"></script>
 <script src="drawing.js"></script>
 <script src="mock.js"></script>
+<script src="guide.js"></script>
 </body>
 </html>

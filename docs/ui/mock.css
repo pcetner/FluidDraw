@@ -1,4 +1,4 @@
-/* The mockup of the FluidDraw interface. #guide and #about are the review frame. #app is the mockup.
+/* The mockup of the FluidDraw interface. #app is the mockup. #guide lies over it and explains it.
    Sand marks what is selected, under the pointer, or ready to connect. Nothing else is sand.
    Green and red mark the position of a part. In the revision comparison they mark added and removed. */
 
@@ -32,8 +32,7 @@
 [hidden]{display:none !important}
 html,body{height:100%}
 body{margin:0;background:#0b0b0a;color:var(--ink);font:13px/1.45 "FluidDraw Sans","IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
-  -webkit-font-smoothing:antialiased;display:grid;grid-template:auto minmax(0,1fr)/216px minmax(0,1fr);
-  grid-template-areas:"guide about" "guide app";overflow:hidden}
+  -webkit-font-smoothing:antialiased;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
 h1,h2,h3,p,dl,dd,ul,ol{margin:0;padding:0}
@@ -41,27 +40,8 @@ ul,ol{list-style:none}
 :focus-visible{outline:2px solid var(--sand);outline-offset:1px}
 svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;display:block}
 
-/* the review frame */
-#guide{grid-area:guide;overflow-y:auto;padding:16px 10px 24px;scrollbar-width:thin}
-#guide h1{font-size:15px;font-weight:600;padding:0 8px}
-#guide>p{color:var(--ink-3);padding:4px 8px 6px;font-size:12px}
-#guide h3{font-size:12px;font-weight:400;color:var(--ink-3);padding:14px 8px 4px}
-#guide nav button{display:block;width:100%;padding:4px 8px;border-radius:5px;color:var(--ink-2)}
-#guide nav button:hover{color:var(--ink);background:rgba(255,252,245,.05)}
-#guide nav button[aria-current]{color:var(--ink);background:rgba(255,252,245,.09)}
-#about{grid-area:about;padding:12px 18px 12px 6px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 26px;align-items:start}
-#about-head{display:flex;align-items:center;gap:4px}
-#about h2{font-size:15px;font-weight:600;width:176px;text-align:center}
-#guide-select{display:none}
-#about-text{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 22px;font-size:12px;line-height:1.42;height:104px;overflow-y:auto;scrollbar-width:none}
-#about-text dt{color:var(--ink-3)}
-#about-text dd{color:var(--ink-2)}
-/* the published copy has a Review button in the top left corner */
-html:has(meta[name=review-page]) #guide{padding-top:54px}
-
 /* the app */
-#app{grid-area:app;position:relative;overflow:hidden;background:var(--paper);color:var(--ink);
-  border-radius:10px 0 0 0;box-shadow:0 0 0 1px var(--line)}
+#app{position:relative;height:100%;overflow:hidden;background:var(--paper);color:var(--ink)}
 #canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .float{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
 
@@ -118,6 +98,7 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 #brand{font-weight:600;font-size:14px;color:var(--ink);padding:0 8px}
 #top .bar{width:1px;height:18px;background:var(--line-2);margin:0 8px}
 #title{font-weight:600;color:var(--ink)}
+#path{display:flex;align-items:center;flex:none}
 #saved{font-size:12px;color:var(--ink-3);margin-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* parts library */
@@ -257,20 +238,14 @@ td svg{width:34px;height:26px;display:block;overflow:visible}
 
 @media (prefers-reduced-motion:reduce){.flash{animation-duration:.01s}}
 
-/* a narrow frame, for example beside a chat */
-@media (max-width:1080px){
-  body{grid-template:auto minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"about" "app"}
-  #guide{display:none}
-  #about{grid-template-columns:minmax(0,1fr);padding:8px 12px 10px}
-  #about-head{justify-content:space-between}
-  #about h2{display:none}
-  #guide-select{display:block;flex:1;height:34px;border-radius:7px;background:#1c1c1b;border:1px solid var(--line-2);padding:0 9px;font-size:15px}
-  #about-text{height:auto}
-  #app{border-radius:0}
-  html:has(meta[name=review-page]) #about{padding-top:50px}
+/* a narrow window, for example beside a chat. The Guide button then sits in the bottom row, under the states bar. */
+@media (max-width:1000px){
+  #saved{display:none}
+  #states{bottom:56px}
+  #parts{bottom:112px}
+  #side{max-height:calc(100% - 166px)}
 }
 @media (max-width:760px){
-  #about-text{grid-template-columns:repeat(2,minmax(0,1fr))}
   #saved,#top .wide,#editor>header .wide{display:none}
   #parts{width:78px}
   #parts .tiles{grid-template-columns:1fr}
@@ -278,10 +253,7 @@ td svg{width:34px;height:26px;display:block;overflow:visible}
   #parts header{justify-content:flex-end}
   #view .units{display:none}
   #problems .w{display:none}
-  #states{bottom:56px}
-  #parts,#side{max-height:none}
-  #parts{bottom:112px}
-  #side{width:min(278px,calc(100% - 20px));max-height:calc(100% - 166px)}
+  #side{width:min(278px,calc(100% - 20px))}
   .settings{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .settings nav{border:0;border-bottom:1px solid var(--line);display:flex;overflow-x:auto;padding:8px}
   .settings nav p{display:none}.settings nav button{width:auto;flex:none}
@@ -289,8 +261,46 @@ td svg{width:34px;height:26px;display:block;overflow:visible}
   #editor>aside{grid-column:1/-1;border-top:1px solid var(--line);max-height:230px}
 }
 @media (max-width:520px){
-  #about-text div:nth-child(1),#about-text div:nth-child(4){display:none}
+  #view .icon{display:none}
   #top{overflow-x:auto;scrollbar-width:none}#top .grow,#top .bar,#top [title^=Redo]{display:none}#top .text{padding:0 6px}#brand svg{display:none}
   .settings td{white-space:nowrap}.settings .body{padding:2px 14px 16px}
   .tab{padding:0 9px}
 }
+
+/* the guide: white boxes and white cards, so that nobody takes them for a part of the app */
+#guide{--g:#fff;--t:#1b1a18;--t2:#5f5c56;--h:#ecebe8;position:absolute;inset:0;z-index:100;pointer-events:none;color:var(--t)}
+#app[data-ui=light]+#guide{--g:#1c1c1b;--t:#eceae6;--t2:#aeaba5;--h:#333331}
+#guide>svg{position:absolute;inset:0;width:100%;height:100%}
+#guide .box{fill:none;stroke:var(--g);stroke-width:2}
+#guide .dim{fill:rgba(0,0,0,.5)}
+#app[data-ui=light]+#guide .dim{fill:rgba(40,38,32,.3)}
+#guide button{pointer-events:auto}
+#guide button:focus-visible{outline-color:#6d8fff}
+.spot{position:absolute;border:2px solid var(--g);border-radius:12px;cursor:pointer}
+.spot.open{pointer-events:none!important;border-style:dashed;opacity:.75}
+.spot:not(.open):hover{background:rgba(255,255,255,.07)}
+.chip{position:absolute;background:var(--g);color:var(--t);border-radius:6px;padding:4px 9px;font-weight:600;white-space:nowrap}
+.card{position:absolute;pointer-events:auto;width:min(340px,calc(100% - 20px));background:var(--g);border-radius:12px;padding:14px 16px 12px;box-shadow:0 12px 40px rgba(0,0,0,.45);font-size:14px}
+.card h1{font-size:18px;line-height:1.25;padding-right:30px}
+.card p{margin-top:6px}
+.card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin-top:10px;font-size:13px}
+.card dt{color:var(--t2)}
+.card .go-row{display:flex;align-items:center;gap:6px;margin-top:13px}
+.card .count{font-size:12px;color:var(--t2)}
+.gb{height:32px;padding:0 12px;border-radius:7px;background:var(--h);color:var(--t);white-space:nowrap}
+.gb.main{background:var(--t);color:var(--g);font-weight:600}
+.gb:hover{opacity:.85}
+.gb:disabled{opacity:.4;pointer-events:none!important}
+.gx{position:absolute;top:9px;right:9px;width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:var(--t2)}
+.gx:hover{background:var(--h)}
+.card.all{width:min(820px,calc(100% - 20px));max-height:calc(100% - 20px);overflow-y:auto;left:50%;top:50%;transform:translate(-50%,-50%)}
+.all .cols{columns:4 170px;column-gap:18px;margin-top:10px}
+.all section{break-inside:avoid;padding-bottom:12px}
+.all h2{font-size:12px;font-weight:400;color:var(--t2);padding:0 7px 2px}
+.all section button{display:block;width:100%;padding:4px 7px;border-radius:5px}
+.all section button:hover,.all section button[aria-current]{background:var(--h)}
+#show-guide{position:absolute;top:6px;left:calc(50% - 98px);height:32px;padding:0 12px;border-radius:16px;background:var(--g);color:var(--t);font-weight:600}
+@media (max-width:1000px){#show-guide{top:auto;bottom:14px}}
+/* the Review button of the published copy */
+.rk-launch[data-style=pill]{left:calc(50% + 6px)!important;top:6px!important}
+@media (max-width:1000px){.rk-launch[data-style=pill]{top:auto!important;bottom:14px!important}}

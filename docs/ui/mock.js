@@ -1,4 +1,5 @@
 // The clickable mockup. One state object S, one render function. Nothing is saved.
+// scene(id) shows one menu of menus.js. guide.js calls it.
 {
 const app = document.getElementById("app");
 const ICON = {
@@ -18,7 +19,8 @@ const seg = (act, value, options) => `<div class="seg">${options.map(([id, label
 const item = (icon, label, act = "soon", arg = "", key = "", extra = "") => `<button type="button" role="menuitem" data-do="${act}" data-arg="${arg}" ${extra}>${icon ? i(icon) : ""}${label}${key ? `<kbd>${key}</kbd>` : ""}</button>`;
 
 const CLEAN = { sel: [], menu: null, win: null, panel: null, compare: false, diff: false, paste: null, value: null, editor: false, empty: false, inside: false, toast: null, flash: [], at: null };
-const S = { ...CLEAN, scene: "start", state: "s1", from: "s1", to: "s2", full: false, lib: true, units: "typed", hidden: false, moved: false, raw: false, theme: "dark", tab: "names", naming: "FluidDraw", area: "1", symbols: "ISA-5.1", edpos: "closed", got: [], query: "", gone: [] };
+const S = { ...CLEAN, scene: "start", state: "s1", from: "s1", to: "s2", full: false, lib: true, units: "typed", hidden: false, moved: false, raw: false, theme: "dark", tab: "names", naming: "FluidDraw", area: "1", symbols: "ISA-5.1", edpos: "closed", got: [], query: "", gone: [], room: 0 };
+// S.room: the height that the first card of the guide takes above the drawing.
 const marks = ["Design", "Measured", "Approximate"];
 
 const allParts = () => parts(S.full || S.inside);
@@ -51,7 +53,7 @@ function frame() {
   const W = app.clientWidth, Hh = app.clientHeight, small = W < 760, tight = W < 900;
   const wide = { l: S.lib ? (small ? 98 : 236) : 26, r: tight ? 20 : 304 };
   if (S.hidden) { wide.l = 40; wide.r = 40; }
-  const t = S.hidden ? 40 : 60, b = S.hidden ? 40 : small ? 116 : 66;
+  const t = (S.hidden ? 40 : 60) + S.room, b = (S.hidden ? 40 : W <= 1000 ? 116 : 66) + (S.room ? 20 : 0);
   const [x, y, w, h] = bounds();
   const k = Math.min((W - wide.l - wide.r) / w, (Hh - t - b) / h, 1.7);
   let ox = wide.l + (W - wide.l - wide.r - w * k) / 2 - x * k;
@@ -82,14 +84,14 @@ function canvas() {
   const g = 20 * k;
   return `<svg id="canvas" role="img" aria-label="Sample drawing of a cooling water loop" class="${S.diff ? "plain" : ""}" style="--fs:${Math.min(14, Math.max(11, 11.5 / k)).toFixed(1)}px">
     <defs><pattern id="dots" width="${g}" height="${g}" x="${ox % g}" y="${oy % g}" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--dot)"/></pattern></defs>
-    <rect width="100%" height="100%" fill="url(#dots)"/><g transform="translate(${ox} ${oy}) scale(${k})">${body}</g></svg>`;
+    <rect width="100%" height="100%" fill="url(#dots)"/><g id="world" transform="translate(${ox} ${oy}) scale(${k})">${body}</g></svg>`;
 }
 
 // ------------------------------------------------------------------- bars
 const ddown = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true" style="width:12px"><path d="M4 6l4 4 4-4"/></svg>';
 function top() {
   const path = S.inside
-    ? `<button type="button" class="text" data-do="leave" title="Return to the parent schematic">Cooling water loop</button><span class="muted">/</span><button type="button" class="text" id="title">Filter skid</button><span id="saved">Saved in this browser</span>`
+    ? `<span id="path"><button type="button" class="text" data-do="leave" title="Return to the parent schematic">Cooling water loop</button><span class="muted">/</span><button type="button" class="text" id="title">Filter skid</button></span><span id="saved">Saved in this browser</span>`
     : `<button type="button" class="text" id="title" data-do="menu" data-arg="drawings" aria-expanded="${S.menu === "drawings"}" title="Your drawings">${S.empty ? "Untitled" : "Cooling water loop"}${ddown}</button><span id="saved">Saved in this browser</span>`;
   return `<header id="top"><button type="button" class="text" id="brand" data-do="menu" data-arg="main" aria-expanded="${S.menu === "main"}" title="Main menu">FluidDraw${ddown}</button><i class="bar"></i>${path}<span class="grow"></span>
     ${ib("undo", "Undo (Ctrl+Z)", "soon")}${ib("redo", "Redo (Ctrl+Shift+Z)", "soon", "", "disabled")}<i class="bar wide"></i>
@@ -124,12 +126,14 @@ const VALUES = { line: LINE_VALUES, part: PART_VALUES };
 // Each part and line has its own values. They start as a copy of the sample values.
 const own = {};
 const valuesOf = (kind, id) => (own[id] ??= structuredClone(VALUES[kind]));
+// The values that show "Not set".
 const MISSING = { v3: "size", a3: "rating" };
 function valueRows(kind, keys) {
   return keys.map((key) => {
     if (S.sel.length === 1 && MISSING[S.sel[0]] === key) return row(VALUES[kind][key][0], "<small>Not set</small>");
     const [label, list] = valuesOf(kind, S.sel[0])[key], open = S.value === key;
-    const text = list.map(([n, u, m]) => `<span>${showValue([n, u], S.units)}<small>${m.join(", ")}</small></span>`).join("");
+    const seen = S.sel.map((id) => MISSING[id] === key ? "" : JSON.stringify(valuesOf(kind, id)[key][1]));
+    const text = seen.some((v) => v !== seen[0]) ? "<small>Different values</small>" : list.map(([n, u, m]) => `<span>${showValue([n, u], S.units)}<small>${m.join(", ")}</small></span>`).join("");
     const editor = open ? `<div class="edit">${list.map(([n, u, m], at) => `${at ? '<div style="height:8px"></div>' : ""}<div class="pair"><input class="field" aria-label="${label}" value="${n}" data-val="${kind}.${key}.${at}.0"><select class="field" aria-label="Unit" data-val="${kind}.${key}.${at}.1">${(["in", "mm", "m", "ft"].includes(u) ? ["in", "mm", "m", "ft"] : ["psig", "psia", "psi", "bar"]).map((x) => `<option ${x === u ? "selected" : ""}>${x}</option>`).join("")}</select></div><div class="marks">${marks.map((x) => `<label class="check"><input type="checkbox" data-mark="${kind}.${key}.${at}.${x}" ${m.includes(x) ? "checked" : ""}>${x}</label>`).join("")}</div>`).join("")}${list.length < 2 ? `<button type="button" class="link" data-do="second" data-arg="${kind}.${key}" style="margin-top:5px">Add second value</button>` : `<button type="button" class="link" data-do="onevalue" data-arg="${kind}.${key}" style="margin-top:5px">Remove second value</button>`}</div>` : "";
     return `<li><button type="button" data-do="value" data-arg="${key}" aria-expanded="${open}" class="${open ? "now" : ""}"><span class="k">${label}</span><span class="v">${text}</span></button>${editor}</li>`;
   }).join("");
@@ -204,8 +208,8 @@ function menu() {
   if (S.menu === "drawings") return box(`left:${Math.min(108, W - 310)}px;top:48px`, [["Cooling water loop", "Changed 2 min ago", "Downloaded Dec 12", 1], ["Filter skid", "Changed Dec 12", "Downloaded Dec 12"], ["Hydraulic test stand", "Changed Dec 4", "Never downloaded"]].map(([n, a, b, on]) => `<button type="button" role="menuitem" data-do="soon" class="${on ? "on" : ""}" style="display:grid;gap:0;padding:7px 9px"><span>${n}</span><small style="font-size:12px;${b === "Never downloaded" ? "color:var(--ink-2)" : "color:var(--ink-3)"}">${a}. ${b}.</small></button>`).join("") + "<hr>" + item("plus", "New drawing", "scene", "empty") + item("open", "Open file", "soon", "", "Ctrl+O"), 290);
   if (S.menu === "export") return box("right:10px;top:48px", `<div style="padding:8px 9px 9px"><p class="lab">File type</p>${[["FluidDraw file", "Everything, with symbols, names, and child schematics", 1], ["Picture", "SVG or PNG of the state on the screen"], ["DEXPI", "For plant design tools. 2 parts become general items."]].map(([n, d, c]) => `<label class="check" style="align-items:flex-start;padding:6px 0"><input type="radio" name="ex" ${c ? "checked" : ""} style="margin-top:2px"><span>${n}<br><small class="muted" style="font-size:12px">${d}</small></span></label>`).join("")}<button type="button" class="btn main wide" style="margin-top:8px" data-do="downloaded">Download</button></div>`, 290);
   if (S.menu === "units") return box("right:10px;bottom:54px", [["typed", "As typed"], ["metric", "Metric"], ["us", "US"]].map(([id, n]) => `<button type="button" role="menuitemradio" aria-checked="${S.units === id}" data-do="units" data-arg="${id}" class="${S.units === id ? "on" : ""}">${n}</button>`).join("") + '<hr><p class="note" style="margin:0;padding:3px 9px 6px">This choice changes only the display.</p>', 210);
-  if (S.menu === "problems") return box(`left:10px;bottom:${W < 760 ? 100 : 54}px`, PROBLEMS.map(([id, t]) => `<button type="button" role="menuitem" data-do="select" data-arg="${id}">${t}</button>`).join(""), 320);
-  if (S.menu === "state") { const base = S.state === "s1", tab = app.querySelector(".tab.on")?.getBoundingClientRect(), a = app.getBoundingClientRect(); return box(`left:${Math.max(10, (tab?.left ?? 300) - a.left)}px;bottom:${W < 760 ? 106 : 60}px`, item("pen", "Rename", "soon", "", "F2") + item("copy", "Duplicate", "dupstate") + (base ? '<hr><p class="note" style="margin:0;padding:3px 9px 6px">The other states follow Default State, so it cannot be deleted.</p>' : item("left", "Move left") + item("right", "Move right") + "<hr>" + item("trash", "Delete", "delstate")), 220); }
+  if (S.menu === "problems") return box(`left:10px;bottom:${W <= 1000 ? 100 : 54}px`, PROBLEMS.map(([id, t]) => `<button type="button" role="menuitem" data-do="select" data-arg="${id}">${t}</button>`).join(""), 320);
+  if (S.menu === "state") { const base = S.state === "s1", tab = app.querySelector(".tab.on")?.getBoundingClientRect(), a = app.getBoundingClientRect(); return box(`left:${Math.max(10, (tab?.left ?? 300) - a.left)}px;bottom:${W <= 1000 ? 106 : 60}px`, item("pen", "Rename", "soon", "", "F2") + item("copy", "Duplicate", "dupstate") + (base ? '<hr><p class="note" style="margin:0;padding:3px 9px 6px">The other states follow Default State, so it cannot be deleted.</p>' : item("left", "Move left") + item("right", "Move right") + "<hr>" + item("trash", "Delete", "delstate")), 220); }
   if (S.menu === "context") {
     const [x, y] = S.at, id = S.sel[0], p = id && findPart(id), l = id && !p && findLine(id);
     const left = Math.min(x, W - 250), topp = Math.max(50, Math.min(y, app.clientHeight - 300));
@@ -283,7 +287,7 @@ function say(text, button) {
 
 // ------------------------------------------------- the list of the menus
 const SCENES = {
-  topbar: {}, states: { state: "s2" }, view: { menu: "units" }, problems: { menu: "problems" },
+  start: { sel: ["v2"] }, topbar: {}, states: { state: "s2" }, view: { menu: "units" }, problems: { menu: "problems" },
   part: { sel: ["v2"] }, line: { sel: ["l7"] }, value: { sel: ["l7"], value: "pressure" }, paste: { paste: "l7", got: ["l5", "l6"] },
   several: { sel: ["v1", "v2", "v3"] }, context: { sel: ["v2"], menu: "context" },
   statemenu: { state: "s2", menu: "state" }, compare: { compare: true, from: "s1", to: "s2", state: "s2" }, revisions: { panel: "revisions" }, diff: { diff: true },
@@ -296,33 +300,32 @@ const ALL = MENUS.flatMap((g) => g.items);
 function scene(id) {
   clearTimeout(timer);
   const m = ALL.find((x) => x.id === id) ?? ALL[0];
-  Object.assign(S, CLEAN, { state: "s1", full: false, lib: app.clientWidth >= 520, got: [], area: "1", raw: false, hidden: false, query: "", scene: m.id }, SCENES[m.id]);
+  Object.assign(S, CLEAN, { state: "s1", full: false, lib: app.clientWidth >= 520 || m.id === "parts", got: [], area: "1", raw: false, hidden: false, query: "", scene: m.id }, SCENES[m.id]);
   if (m.id === "context") { S.menu = null; render(); S.menu = "context"; const b = app.querySelector('[data-part="v2"]').getBoundingClientRect(), a = app.getBoundingClientRect(); S.at = [b.right - a.left + 6, b.top - a.top - 120]; }
   render();
   if (S.menu === "state") render();
-  document.getElementById("about-name").textContent = m.name;
-  document.getElementById("about-text").innerHTML = [["Where", m.where], ["Opens", m.opens], ["Closes", m.closes], ["Looks like", m.look]].map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join("");
-  document.getElementById("guide-select").value = m.id;
-  for (const b of document.querySelectorAll("#guide-list button")) {
-    b.toggleAttribute("aria-current", b.dataset.arg === m.id);
-    if (b.dataset.arg === m.id) b.scrollIntoView({ block: "nearest" });
-  }
-  try { history.replaceState(null, "", `#menu-${m.id}`); } catch { /* the address stays */ }
 }
 
 // ---------------------------------------------------------------- actions
 // Close every menu and panel, and stay in the same drawing.
 const closeAll = () => ({ ...CLEAN, empty: S.empty, inside: S.inside });
-// Change one value list. With several parts selected, every selected part gets the result.
-function editValues(path, change) {
-  const [kind, key, at, last] = path.split("."), [first, ...rest] = S.sel, entry = valuesOf(kind, first)[key];
-  change(entry[1], +at, last);
-  for (const id of rest) valuesOf(kind, id)[key] = structuredClone(entry);
+// Change one value of every selected part. Each part keeps what the change does not touch.
+function editValues(path, change, fills = false) {
+  const [kind, key, at, last] = path.split(".");
+  for (const id of S.sel) {
+    const list = valuesOf(kind, id)[key][1];
+    if (at !== undefined && !list[+at]) continue;
+    if (MISSING[id] === key) {
+      // A number fills an empty value. A checkbox or a unit does not.
+      if (!fills) continue;
+      delete MISSING[id];
+    }
+    change(list, +at, last);
+  }
   render();
 }
 const DO = {
   soon() { say("This control does nothing in the mockup"); },
-  step(n) { const at = ALL.findIndex((m) => m.id === S.scene); scene(ALL[(at + +n + ALL.length) % ALL.length].id); },
   scene,
   menu(id) { set({ menu: S.menu === id ? null : id }); if (S.menu === "state") render(); },
   win(id) { set({ menu: null, win: id }); document.getElementById("find-q")?.select(); },
@@ -353,7 +356,7 @@ const DO = {
   pos(id) { const s = states.find((x) => x.id === S.state); for (const p of S.sel) if (POSITIONS[findPart(p)?.kind]) s.set[p] = id; set({ menu: null }); },
   value(k) { set({ value: S.value === k ? null : k }); app.querySelector(".edit input")?.select(); },
   second(path) { editValues(path, (l) => l.push([l[0][0], l[0][1], []])); },
-  onevalue(path) { editValues(path, (l) => l.pop()); },
+  onevalue(path) { editValues(path, (l) => { if (l.length > 1) l.pop(); }); },
   paste() { set({ paste: S.sel[0], menu: null, value: null, got: [] }); },
   select(id) { const inner = INNER.some((p) => p.id === id); set({ ...closeAll(), empty: false, inside: S.inside && inner, full: S.full || (inner && !S.inside), sel: [id] }); },
   full(v) { set({ full: v === "full", menu: null }); },
@@ -376,7 +379,8 @@ document.addEventListener("click", (e) => {
     if (!line || line === S.paste || S.got.includes(line)) return;
     const { size, rating } = structuredClone(valuesOf("line", S.paste));
     Object.assign(valuesOf("line", line), { size, rating });
-    delete MISSING[line];
+    // An empty value stays empty in the copy.
+    if (MISSING[S.paste]) MISSING[line] = MISSING[S.paste]; else delete MISSING[line];
     set({ got: [...S.got, line] });
     return;
   }
@@ -403,11 +407,10 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const t = e.target, d = t.dataset;
-  if (t.id === "guide-select") scene(t.value);
   if (d.pick) set({ [d.pick]: t.value });
   if (d.flag) set({ [d.flag]: t.checked });
   if (d.edpos) set({ edpos: d.edpos });
-  if (d.val) editValues(d.val, (l, at, field) => { l[at][+field] = esc(t.value); });
+  if (d.val) editValues(d.val, (l, at, field) => { l[at][+field] = esc(t.value); }, d.val.endsWith(".0"));
   if (d.mark) editValues(d.mark, (l, at, m) => { l[at][2] = t.checked ? [...l[at][2], m] : l[at][2].filter((x) => x !== m); });
 });
 document.addEventListener("keydown", (e) => {
@@ -422,12 +425,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "?") DO.win("shortcuts");
 });
 
-const about = document.querySelectorAll("#about-head .icon");
-about[0].innerHTML = i("left"); about[1].innerHTML = i("right");
-document.getElementById("guide-list").innerHTML = MENUS.map((g) => `<h3>${g.group}</h3>${g.items.map((m) => `<button type="button" data-do="scene" data-arg="${m.id}">${m.name}</button>`).join("")}`).join("");
-document.getElementById("guide-select").innerHTML = MENUS.map((g) => `<optgroup label="${g.group}">${g.items.map((m) => `<option value="${m.id}">${m.name}</option>`).join("")}</optgroup>`).join("");
-const fromHash = () => scene(location.hash.replace("#menu-", "") || "start");
 new ResizeObserver(() => render()).observe(app);
-window.addEventListener("hashchange", fromHash);
-fromHash();
+// guide.js uses these.
+globalThis.MOCK = { S, ALL, app, scene, render };
 }

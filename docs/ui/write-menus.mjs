@@ -10,7 +10,7 @@ const out = [
   "Open `docs/ui/index.html` in a browser to see each menu in place.",
 ];
 for (const { group, items } of globalThis.MENUS) {
-  out.push("", `## ${group}`, "", "| Menu | Where it sits | How it appears | How it disappears | What it looks like | Build step |", "|---|---|---|---|---|---|");
-  for (const m of items) out.push(`| **${m.name}** | ${m.where} | ${m.opens} | ${m.closes} | ${m.look} | ${m.step} |`);
+  out.push("", `## ${group}`, "", "| Menu | What it is for | Where it sits | How it appears | How it disappears | What it looks like | Build step |", "|---|---|---|---|---|---|---|");
+  for (const m of items) out.push(`| **${m.name}** | ${m.what} | ${m.where} | ${m.opens} | ${m.closes} | ${m.look} | ${m.step} |`);
 }
 writeFileSync(new URL("./menus.md", import.meta.url), out.join("\n") + "\n");
