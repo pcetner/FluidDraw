@@ -46,7 +46,7 @@ export async function serve(files: Files): Promise<void> {
     }
     if (method === "ping") return result({});
     if (method !== "tools/list" && method !== "tools/call") return error(id, -32601, `Unknown method "${method}".`);
-    if (!modern && phase !== "ready") return error(id, -32600, "Send initialize and notifications/initialized first, or supply the current protocol metadata.");
+    if (!modern && phase === "new") return error(id, -32600, "Send initialize first, or supply the current protocol metadata.");
     if (method === "tools/list") return result({tools: toolList});
     try {
       const name = params.name;

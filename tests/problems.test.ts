@@ -87,3 +87,11 @@ it("uses the drawing atmosphere", () => {
   expect(findings(file, "overpressure")).toEqual([]);
   expect(findings({...file, doc: {...file.doc, atmosphericPressure: "10 psia"}}, "overpressure")).toHaveLength(1);
 });
+
+it("reports ports that touch with no connection, and a port on a line that does not end there", () => {
+  const twins = edited([add("tank", 0), add("tank", 60), connect("p1", "top", "p2", "top")]);
+  expect(findings(twins, "false-connection")).toHaveLength(1);
+  expect(findings(twins, "false-connection")[0]!.message).toContain("(30, 20)");
+  const apart = edited([add("tank", 0), add("tank", 200), connect("p1", "top", "p2", "top")]);
+  expect(findings(apart, "false-connection")).toEqual([]);
+});

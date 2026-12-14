@@ -1,11 +1,11 @@
 import type { Document, Line, Selection } from "../core/model";
-import type { LineJoin } from "../core/edit";
-import { findLine, isJunctionEnd, isPortEnd } from "../core/model";
+import { findLine } from "../core/model";
 import type { Drawing } from "../core/states";
 import type { DisplayChoice, UnitId } from "../core/units";
 import { DEFAULT_ATMOSPHERE_PSIA, displayValue, isFeetAndInches, readValue, unitsFor } from "../core/units";
 import type { Field, ValueEntry, Values } from "../core/values";
-import { addMark, atmospherePsia, copyLineData, LABELS, LINE_FIELDS, marksOf, PART_FIELDS, removeMark, setAtmosphere, setEntries, unitField, valueEntry } from "../core/values";
+import { addMark, atmospherePsia, copyLineData, LINE_FIELDS, marksOf, PART_FIELDS, removeMark, setAtmosphere, setEntries, unitField, valueEntry } from "../core/values";
+import { sameValue } from "../core/value-notes";
 import type { App } from "./app";
 
 const DISPLAY_KEY = "fluiddraw-units";
@@ -51,9 +51,6 @@ export interface ValueRow {
   readonly entries: readonly ValueEntry[] | null;
   readonly shown: readonly { text: string; typed: string; note: string; marks: string }[];
 }
-const sameValue = (a: ValueEntry, b: ValueEntry): boolean =>
-  a.value === b.value && a.marks.length === b.marks.length && a.marks.every((mark) => b.marks.includes(mark));
-
 export function valueRows(app: App, selected = app.selected()): ValueRow[] {
   if (selected.junctions.length) return [];
   const items: Values[] = [...app.doc.parts.filter((p) => selected.parts.includes(p.id)), ...app.doc.lines.filter((l) => selected.lines.includes(l.id))];
@@ -165,40 +162,4 @@ export function copyTo(app: App, id: string): void {
 export function endCopy(app: App): void {
   app.copy = null;
   app.invalidate();
-}
-
-export function joinMessage(joins: readonly LineJoin[]): string {
-  const lost = new Set<string>();
-  for (const { first, second, result } of joins) {
-    for (const line of [first, second]) for (const key of LINE_FIELDS) {
-      const kept = result?.[key];
-      if (kept === line[key]) continue;
-      for (const entry of line[key] ?? []) {
-        if (kept?.some((other) => sameValue(entry, other))) continue;
-        const marks = entry.marks.length ? ` (${entry.marks.join(", ")})` : "";
-        lost.add(`${LABELS[key].toLowerCase()} ${entry.value}${marks}`);
-      }
-    }
-  }
-  return lost.size ? `Joining lines removed ${[...lost].join(", ")}.` : "";
-}
-
-/** Both split paths insert the new half directly after the surviving half. This also covers a reconnect that joins and then splits. */
-export function splitMessage(before: Document, after: Document): string {
-  if (before.lines === after.lines) return "";
-  const old = new Map(before.lines.map((line) => [line.id, line]));
-  if (!after.lines.some((l) => !old.has(l.id))) return "";
-  const notes: string[] = [];
-  for (const [index, first] of after.lines.entries()) {
-    const was = old.get(first.id), second = after.lines[index + 1];
-    if (!was || was.to === first.to || !second || old.has(second.id)) continue;
-    const join = first.to;
-    if (!(isJunctionEnd(join) && isJunctionEnd(second.from) && join.junction === second.from.junction
-      || isPortEnd(join) && isPortEnd(second.from) && join.part === second.from.part)) continue;
-    if (was.length) notes.push(`The line is now two lines, so FluidDraw removed its length (${was.length.map((e) => e.value).join(", ")}).`);
-    const measured = LINE_FIELDS.filter((key) => key !== "length").flatMap((key) =>
-      (first[key] ?? []).filter((e) => e.marks.includes("measured")).map((e) => `${LABELS[key].toLowerCase()} ${e.value}`));
-    if (measured.length) notes.push(`Only the first half kept the measured ${measured.join(", ")}.`);
-  }
-  return notes.join(" ");
 }

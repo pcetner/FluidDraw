@@ -79,6 +79,42 @@ it("refuses escapes, wrong suffixes, duplicate keys, lossy numbers, future files
   expect(cli(["render", "protected.fluid.json", "--out", "../outside/stolen.svg"]).code).toBe(2);
 });
 
+it("takes over the lock of a process that stopped, and respects the lock of a process that runs", async () => {
+  expect(cli(["new", "lock.fluid.json"]).code).toBe(0);
+  const lock = join(root, "lock.fluid.json.lock"), rename = '[{"op":"set_title","title":"New"}]';
+  await writeFile(lock, String(process.pid));
+  expect(cli(["edit", "lock.fluid.json", "-"], rename)).toMatchObject({code: 1, err: expect.stringContaining("Another edit holds")});
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  await writeFile(lock, String(gone));
+  expect(cli(["edit", "lock.fluid.json", "-"], rename).code).toBe(0);
+  expect((await readdir(root)).filter((f) => f.includes(".lock"))).toEqual([]);
+});
+
+it("keeps every edit that it reports as done when many processes find the same old lock", async () => {
+  expect(cli(["new", "crowd.fluid.json"]).code).toBe(0);
+  await writeFile(join(root, "crowd.fluid.json.lock"), String(spawnSync(process.execPath, ["-e", ""]).pid));
+  const names = Array.from({length: 8}, (_, i) => `State ${i}`);
+  const codes = await Promise.all(names.map((name) => new Promise<number>((done) => {
+    const child = spawn(process.execPath, [bundle, "edit", "crowd.fluid.json", "-", "--root", root], {stdio: ["pipe", "ignore", "ignore"]});
+    child.on("exit", (code) => done(code ?? -1));
+    child.stdin.end(JSON.stringify([{op: "add_state", name}]));
+  })));
+  const saved = JSON.parse(await readFile(join(root, "crowd.fluid.json"), "utf8")).states.map((s: {name: string}) => s.name);
+  expect(saved.slice(1).sort()).toEqual(names.filter((_, i) => codes[i] === 0));
+  expect((await readdir(root)).filter((f) => f.includes("crowd") && f !== "crowd.fluid.json")).toEqual([]);
+}, 30000);
+
+it("says which typed values an edit removed", () => {
+  expect(cli(["new", "values.fluid.json"]).code).toBe(0);
+  const run = (ops: object[]) => cli(["edit", "values.fluid.json", "-"], JSON.stringify(ops));
+  expect(run([{op: "add_part", type: "tank", at: [0, 0]}, {op: "add_part", type: "tank", at: [300, 0]}, {op: "add_part", type: "pressure-gauge", at: [150, -80]},
+    {op: "connect", from: {part: "p1", port: "right"}, to: {part: "p2", port: "left"}, length: "3 ft"}]).out).not.toContain("removed");
+  expect(run([{op: "connect", from: {part: "p3", port: "process"}, to: {line: "l1", at: [150, 20]}}]).out)
+    .toContain("Operation 1: The line is now two lines, so FluidDraw removed its length (3 ft).");
+  expect(run([{op: "set_line", line: "l1", pressure: "10 psig"}, {op: "set_line", line: "l2", pressure: "20 psig"}, {op: "delete", id: "p3"}]).out).not.toContain("removed");
+  expect(run([{op: "delete", id: "l3"}]).out).toContain("Joining lines removed pressure 20 psig.");
+});
+
 it("imports the same bundle as a library without starting the command line", () => {
   const url = pathToFileURL(bundle).href;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e",
@@ -142,6 +178,8 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     const init = await server.request("initialize", {protocolVersion: "1999-01-01", capabilities: {}, clientInfo: {name: "test", version: "1"}});
     expect(init.result).toMatchObject({protocolVersion: "2025-11-25", capabilities: {tools: {}}});
     expect(init.result.instructions).toMatch(/list_part_types.*new_schematic.*one edit_schematic.*render_schematic.*check_schematic.*Open file/);
+    // Some clients ask for the tools before they send the notification.
+    expect((await server.request("tools/list")).result.tools).toHaveLength(7);
     server.send({jsonrpc: "2.0", method: "notifications/initialized"});
     const reply = await server.request("tools/list");
     expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(10000);

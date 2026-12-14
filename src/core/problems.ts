@@ -4,16 +4,17 @@ import { partBounds } from "./geometry";
 import { connectedLines, duplicatePartNames, findFluid } from "./names";
 import { partType } from "./parts";
 import { positionOf } from "./states";
+import { falseConnections } from "./check";
 import { closedBoundary, opposingCheck } from "./outlet";
 import { label, lineInfo, partInfo } from "./references";
 import { atmospherePsia } from "./values";
 import { convertPressure, numericValue, readValue, unitsFor } from "./units";
 import type { PressureUnit } from "./units";
-import { findPart } from "./model";
+import { findLine, findPart } from "./model";
 
 export interface Problem {
   kind: "loose-end" | "isolated-part" | "open-port" | "duplicate-name" | "mixed-fluids" | "overlap"
-    | "blocked-outlet" | "reversed-check" | "overpressure";
+    | "false-connection" | "blocked-outlet" | "reversed-check" | "overpressure";
   severity: "warning" | "error";
   items: {id: string; name: string}[];
   state?: string;
@@ -43,6 +44,13 @@ export function problems(file: Schematic): Problem[] {
     if (lines.length !== 1) continue;
     const item = lineInfo(file, lines[0]!);
     report("loose-end", [item], `${label(item)} ends alone at junction ${j.id}, so connect another line there.`);
+  }
+  const touching = new Map(falseConnections(doc).map((flaw) => [flaw.at.join(", "), flaw]));
+  for (const [at, flaw] of touching) {
+    const line = flaw.line === undefined ? undefined : lineInfo(file, findLine(doc, flaw.line)!);
+    report("false-connection", line ? [line] : [], line
+      ? `A port or a line end touches ${label(line)} at (${at}) with no connection there, so connect the two or move one of them.`
+      : `Two ports or line ends touch at (${at}) with no connection between them, so connect them or move one of them.`);
   }
   for (const [index, part] of doc.parts.entries()) {
     const info = partInfo(file, part), name = label(info);

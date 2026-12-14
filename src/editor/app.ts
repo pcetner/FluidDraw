@@ -17,7 +17,8 @@ import type { Pending } from "./pending";
 import type { View } from "./view";
 import type { DisplayChoice } from "../core/units";
 import type { CopyRun } from "./value-actions";
-import { joinMessage, savedDisplay, splitMessage } from "./value-actions";
+import { joinMessage, splitMessage } from "../core/value-notes";
+import { savedDisplay } from "./value-actions";
 
 /** Marks drawn over the document while the pointer hovers or drags. */
 export interface Overlay {

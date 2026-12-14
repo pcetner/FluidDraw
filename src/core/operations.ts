@@ -3,7 +3,7 @@ import { checkedWrite } from "./file";
 import type { Part } from "./model";
 import { findJunction, findLine } from "./model";
 import { addPart, deleteItems, idSource, insertPart, placePart, turnParts } from "./edit";
-import type { IdSource } from "./edit";
+import type { IdSource, LineJoin } from "./edit";
 import { addFluid, MAX_NAME, partNameProblem, setPartName, settle } from "./names";
 import { addState, deleteState, followDefault, followParts, isDefaultState, MAX_STATE_NAME, nameProblem, renameState, setPosition } from "./states";
 import { positionsOf } from "./parts";
@@ -13,6 +13,7 @@ import { attachPart, connect, placement } from "./operation-geometry";
 import { editValues } from "./operation-values";
 import { lineRef, partInfo, lineInfo, partRef, stateRef } from "./references";
 import { problems } from "./problems";
+import { joinMessage, splitMessage } from "./value-notes";
 import { LINE_FIELDS } from "./values";
 
 type LineProperties = Omit<Extract<Operation, {op: "set_line"}>, "op" | "line">;
@@ -27,7 +28,7 @@ function rename(file: Schematic, id: string, name: string | null): Schematic {
   return {...file, doc: setPartName(file.doc, id, name ?? undefined)};
 }
 
-function apply(file: Schematic, op: Operation, ids: IdSource): Schematic {
+function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[]): Schematic {
   const {doc, states} = file;
   switch (op.op) {
     case "add_part": {
@@ -49,7 +50,7 @@ function apply(file: Schematic, op: Operation, ids: IdSource): Schematic {
     case "delete": {
       const line = findLine(doc, op.id), j = findJunction(doc, op.id);
       return {...file, doc: deleteItems(doc, {lines: line ? [line.id] : [], junctions: j ? [j.id] : [],
-        parts: line || j ? [] : [partRef(file, op.id).id]})};
+        parts: line || j ? [] : [partRef(file, op.id).id]}, (join) => joins.push(join))};
     }
     case "move_part": {
       const part = partRef(file, op.part);
@@ -109,11 +110,15 @@ export function operations(original: Schematic, input: unknown) {
   if (!Array.isArray(input)) return {ok: false, message: "Give the operations as a list in square brackets."} as const;
   let file = original;
   const ids = idSource(file.lastId);
+  const notes: string[] = [];
   for (const [index, raw] of input.entries()) {
     try {
       const op = operationSchema.read(raw, "the operation");
-      const next = apply(file, op, ids);
+      const joins: LineJoin[] = [];
+      const next = apply(file, op, ids, joins);
       const doc = settle(next.doc, next, {doc: file.doc, names: file});
+      const note = [joinMessage(joins), splitMessage(file.doc, doc)].filter(Boolean).join(" ");
+      if (note) notes.push(`Operation ${index + 1}: ${note}`);
       file = {...next, doc, states: followParts(next.states, file.doc.parts, doc.parts), lastId: {...file.lastId, ...ids.last()}};
       const checked = checkedWrite(file);
       if (!checked.ok) throw new Error(checked.problems.join(" "));
@@ -121,5 +126,5 @@ export function operations(original: Schematic, input: unknown) {
       return {ok: false, message: `Operation ${index + 1} failed. ${(error as Error).message}`} as const;
     }
   }
-  return {ok: true, file, created: createdItems(original, file), problems: problems(file)} as const;
+  return {ok: true, file, created: createdItems(original, file), notes, problems: problems(file)} as const;
 }

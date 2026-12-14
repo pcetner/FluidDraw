@@ -91,12 +91,35 @@ export async function save(path: string, text: string, options: {newFile?: boole
   }
 }
 
-// Serialize editors in separate tool processes. The lock contains no drawing data.
+/** True if the process that made the lock has stopped, for example after a crash. */
+async function stopped(lock: string): Promise<boolean> {
+  const id = Number(await readFile(lock, "utf8").catch(() => ""));
+  if (!Number.isSafeInteger(id) || id <= 0) return false;
+  try { process.kill(id, 0); return false; }
+  catch (error) { return (error as NodeJS.ErrnoException).code === "ESRCH"; }
+}
+
+// Serialize editors in separate tool processes. The lock contains only the number of its process.
 export async function editing<T>(path: string, run: () => Promise<T>): Promise<T> {
   const lock = path + ".lock";
-  const handle = await open(lock, "wx").catch((e: NodeJS.ErrnoException) => {
-    if (e.code === "EEXIST") throw new FileError(`Another edit holds ${lock}. Retry after it finishes, or remove the lock if its process has stopped.`);
-    throw e;
+  const take = (file: string) => open(file, "wx").catch((e: NodeJS.ErrnoException) => {
+    if (e.code !== "EEXIST") throw e;
   });
-  try { return await run(); } finally { await handle.close(); await unlink(lock); }
+  let handle = await take(lock);
+  if (!handle && await stopped(lock)) {
+    // Only one process at a time removes an old lock, and it checks the lock again first.
+    // Without this, a second process could remove the new lock of the first one.
+    const guard = lock + ".recovery", recovery = await take(guard);
+    if (recovery) {
+      try {
+        if (await stopped(lock)) await unlink(lock);
+        handle = await take(lock);
+      } finally { await recovery.close(); await unlink(guard); }
+    }
+  }
+  if (!handle) throw new FileError(`Another edit holds ${lock}. Retry after it finishes, or remove the lock if its process has stopped.`);
+  try {
+    await handle.writeFile(String(process.pid));
+    return await run();
+  } finally { await handle.close(); await unlink(lock); }
 }

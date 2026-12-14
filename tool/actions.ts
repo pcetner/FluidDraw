@@ -64,8 +64,8 @@ export const tools = {
         if (kind === "junction") return `Junction ${id} at (${findJunction(doc, id)!.at.join(", ")})`;
         return `${kind === "state" ? "State" : "Fluid"} ${id} ${name}`;
       });
-      return {text: [...rows.map((row) => row.replace(/[\r\n\u2028\u2029]+/g, " ")), problemText(result.problems)].join("\n"),
-        data: {created: result.created, problems: result.problems},
+      return {text: [...rows.map((row) => row.replace(/[\r\n\u2028\u2029]+/g, " ")), ...result.notes, problemText(result.problems)].join("\n"),
+        data: {created: result.created, notes: result.notes, problems: result.problems},
         errors: result.problems.some((p) => p.severity === "error")};
     });
   }),

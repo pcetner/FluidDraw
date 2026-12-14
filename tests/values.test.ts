@@ -4,6 +4,7 @@ import { deleteItems, idSource, insertPart, joinLooseEnds, moveItems, splitLine 
 import { newSchematic, read, write } from "../src/core/file";
 import type { Document, Line } from "../src/core/model";
 import { BUILT_IN_FLUIDS, FLUID_PALETTE } from "../src/core/names";
+import { splitMessage } from "../src/core/value-notes";
 import * as library from "../src/core/parts";
 import { readValue } from "../src/core/units";
 import { atmospherePsia, markInUse, marksOf, removeMark, setEntries } from "../src/core/values";
@@ -14,7 +15,7 @@ import { chooseFluidColor, createFluid, deleteFluid } from "../src/editor/name-a
 import { card, setPositions } from "../src/editor/state-actions";
 import {
   changeAtmosphere, chooseDisplay, copyTo, createMark, deleteMark, draftFor, endCopy, pickDraftUnit, saveDrafts,
-  splitMessage, startCopy, typeDraft, valueRows,
+  startCopy, typeDraft, valueRows,
 } from "../src/editor/value-actions";
 import { deepFreeze, part } from "./helpers";
 
