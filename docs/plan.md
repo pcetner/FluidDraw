@@ -172,6 +172,8 @@ The names of the fields can still change in step 2. One `.fluid.json` file holds
 - FluidDraw offers three styles for each drawing: ISO 1219 for hydraulics and pneumatics, ISA-5.1 with ISO 10628 for process plants, and a custom style. Not every part exists in every standard. FluidDraw will show the custom symbol and a note where a standard has no symbol.
 - We will draw every symbol ourselves as simple shapes. ISO and ISA sell the standards as copyrighted documents, so the repository will not contain pages or pictures copied from them.
 - A correct symbol check needs the published standards. Peter could have access to them through a school or an employer. Without access, I will compare each symbol with at least two public sources and mark the symbol "not checked against the standard".
+- Peter supplied the text of ISA-5.1-2009, without its drawings, and a supplier chart of ISO 1219 symbols. The symbols were compared with both on 2026-12-14. The drawings of ISA-5.1 and the text of ISO 1219-1 are still missing, so the status of the symbols stays "not checked against the standard".
+- In the FluidDraw style, Peter chose a sideways "z" for the check valve, and a valve with a squiggly line through its centre for the relief valve. The dot of the check valve is at the inlet.
 - The symbol editor edits a copy of a built-in symbol, so a user can always return to the original.
 - An imported SVG file can contain a hidden script. FluidDraw will keep only the shapes and remove everything else.
 

@@ -1,6 +1,6 @@
 import type { PartType } from "../model";
 import { line } from "../shapes";
-import { fluidPower, hydraulicsOnline, process, tubesInternational } from "./sources";
+import { abdex, fluidPower, hydraulicsOnline, isaText, process, tubesInternational } from "./sources";
 
 // The radius of an arc across the 60 units of the tank that rises 12 units (the roof) or 7 units (a dished end).
 const ROOF = 43.5, DISH = 67.79;
@@ -30,7 +30,7 @@ export const tank: PartType = {
     // An open cup, and a line from the top port that ends in the cup.
     iso1219: {
       status: "not checked against the standard",
-      sources: [hydraulicsOnline, tubesInternational, fluidPower.reservoir],
+      sources: [abdex, hydraulicsOnline, tubesInternational, fluidPower.reservoir],
       note: "The sources agree on the open cup of a tank with a vent. The cup is 1.5 to 4 times as wide as it is high, by source. "
         + "A tank under pressure is a closed box in the sources, which FluidDraw does not have yet.",
       shapes: [
@@ -41,8 +41,8 @@ export const tank: PartType = {
     // A vessel with dished ends.
     isa: {
       status: "not checked against the standard",
-      sources: [process.vessel, process.vesselOld],
-      note: "The ISO 10628-2 drawings on Wikimedia Commons also have a plain box, an open tank and a tank with a cone roof. "
+      sources: [isaText, process.vessel, process.vesselOld],
+      note: "The symbol tables of ISA-5.1 have no symbol for a tank, because ISA-5.1 covers instruments and control valves. The ISO 10628-2 drawings on Wikimedia Commons also have a plain box, an open tank and a tank with a cone roof. "
         + "FluidDraw draws the vessel with dished ends.",
       shapes: [
         {

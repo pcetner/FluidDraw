@@ -1,6 +1,6 @@
-// The public pages that the symbols were compared with. FluidDraw has no copy
-// of a standard, so every symbol has the status "not checked against the
-// standard". No picture from these pages is in FluidDraw: every symbol is
+// The pages and documents that the symbols were compared with. FluidDraw was
+// compared with the text of ISA-5.1, without its drawings, and with no copy of
+// ISO 1219. So every symbol has the status "not checked against the standard". No picture from these pages is in FluidDraw: every symbol is
 // drawn again from simple shapes.
 
 import type { Source } from "../model";
@@ -30,6 +30,8 @@ export const tamesonSolenoid: Source = {
   title: "Tameson: Solenoid valve symbols",
   url: "https://tameson.com/pages/solenoid-valve-symbols",
 };
+/** Pages 588 to 593 of the catalogue. */
+export const abdex: Source = { title: "Abdex: Hydraulic and pneumatic symbols (catalogue, pages 588 to 593)" };
 export const fluidPower = {
   pump: commons("Symbol Hydro pump", "8/86/Symbol_Hydro_pump.svg"),
   stopValve: commons("Symbol Stop valve", "f/ff/Symbol_Stop_valve.svg"),
@@ -45,6 +47,8 @@ export const fluidPower = {
 
 // ----------------------------------- process plants (ISA-5.1, ISO 10628)
 
+/** Only the text was at hand. The shapes in its tables were missing. */
+export const isaText: Source = { title: "ANSI/ISA-5.1-2009, the text only, without the drawings" };
 export const projectMaterialsCommon: Source = {
   title: "Projectmaterials: Common P&ID symbols",
   url: "https://blog.projectmaterials.com/quick-answers/epc/common-pid-symbols/",

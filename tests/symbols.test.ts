@@ -200,10 +200,10 @@ describe("step 4: the symbol of each part type in each style", () => {
     // No symbol of a standard style claims that it follows the standard.
     expect(drawn.status).toBe("not checked against the standard");
     expect(drawn.sources.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(drawn.sources.map((source) => source.url)).size).toBe(drawn.sources.length);
+    expect(new Set(drawn.sources.map((source) => source.title)).size).toBe(drawn.sources.length);
     for (const source of drawn.sources) {
       expect(source.title.trim()).not.toBe("");
-      expect(source.url).toMatch(/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/\S+$/);
+      if (source.url !== undefined) expect(source.url).toMatch(/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/\S+$/);
     }
     expect((drawn.note ?? "").trim()).not.toBe("");
     // Where the style uses the drawing of another style, the data says so, and the drawing is that one.
@@ -215,7 +215,7 @@ describe("step 4: the symbol of each part type in each style", () => {
 
   it("says where a standard style has the drawing of the FluidDraw style", () => {
     const used = cases.filter(([, style, type]) => symbolOf(type, style).uses !== undefined).map(([id, style]) => `${id} ${style}`);
-    expect(used).toEqual(["check-valve isa"]);
+    expect(used).toEqual([]);
   });
 });
 

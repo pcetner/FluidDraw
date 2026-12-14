@@ -1,6 +1,6 @@
 import type { PartType, Shape } from "../model";
 import { circle, line, text } from "../shapes";
-import { fluidPower, hansaFlex, hydraulicsOnline, process, projectMaterialsInstruments, tubesInternational, wikipediaPid } from "./sources";
+import { abdex, fluidPower, hansaFlex, hydraulicsOnline, isaText, process, projectMaterialsInstruments, tubesInternational, wikipediaPid } from "./sources";
 
 // The radius of the circle, and where an arc of that radius around (0, -20) or (0, 20) meets the circle.
 const R = 16, X = 12.49, Y = 10;
@@ -29,7 +29,7 @@ export const flowMeter: PartType = {
     // A circle with two arcs that narrow the flow path.
     iso1219: {
       status: "not checked against the standard",
-      sources: [hansaFlex, hydraulicsOnline, tubesInternational, fluidPower.flowMeter],
+      sources: [abdex, hansaFlex, hydraulicsOnline, tubesInternational, fluidPower.flowMeter],
       note: "The sources agree on the circle and the two arcs. They differ in the place of the ports.",
       shapes: [
         ...stubs,
@@ -41,8 +41,8 @@ export const flowMeter: PartType = {
     // An instrument circle in the line, with the letters FI: flow, indicator.
     isa: {
       status: "not checked against the standard",
-      sources: [wikipediaPid, projectMaterialsInstruments, process.instrument],
-      note: "The sources give the circle and the letters of an instrument. No opened source showed the symbol of a flow meter in a line, "
+      sources: [isaText, wikipediaPid, projectMaterialsInstruments, process.instrument],
+      note: "ISA-5.1 gives the letters F for flow and I for indicate. The sources give the circle and the letters of an instrument. No opened source showed the symbol of a flow meter in a line, "
         + "such as an orifice plate, so FluidDraw puts the instrument circle in the line.",
       shapes: [
         line([-20, 0], [-14, 0]), line([14, 0], [20, 0]),

@@ -91,11 +91,13 @@ function about(drawn: PartSymbol): HTMLElement {
     list.setAttribute("aria-label", "Compared with");
     for (const source of drawn.sources) {
       const item = element("li");
-      const link = element("a", "", source.title);
-      link.href = source.url;
-      link.target = "_blank";
-      link.rel = "noopener";
-      item.append(link);
+      if (source.url) {
+        const link = element("a", "", source.title);
+        link.href = source.url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        item.append(link);
+      } else item.append(source.title);
       list.append(item);
     }
     box.append(element("p", "", "Compared with:"), list);

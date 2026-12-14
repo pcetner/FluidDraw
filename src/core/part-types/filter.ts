@@ -1,6 +1,6 @@
 import type { PartType, Shape } from "../model";
 import { box, dashed, polygon } from "../shapes";
-import { fluidPower, hansaFlex, hydraulicsOnline, process, tubesInternational } from "./sources";
+import { abdex, fluidPower, hansaFlex, hydraulicsOnline, isaText, process, tubesInternational } from "./sources";
 
 // A square on its corner. The dashed line across the flow is the filter medium.
 const diamond: readonly Shape[] = [
@@ -26,15 +26,15 @@ export const filter: PartType = {
     },
     iso1219: {
       status: "not checked against the standard",
-      sources: [hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.filter],
+      sources: [abdex, hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.filter],
       note: "The sources agree.",
       shapes: diamond,
     },
     // A rectangle. The dashed line across the flow is the filter medium.
     isa: {
       status: "not checked against the standard",
-      sources: [process.filter, process.filterOld],
-      note: "The ISO 10628-2 drawing on Wikimedia Commons has the flow from top to bottom. FluidDraw turns it, so that the flow goes "
+      sources: [isaText, process.filter, process.filterOld],
+      note: "The symbol tables of ISA-5.1 have no symbol for a filter, because ISA-5.1 covers instruments and control valves. The ISO 10628-2 drawing on Wikimedia Commons has the flow from top to bottom. FluidDraw turns it, so that the flow goes "
         + "from left to right. Another drawing has the dashed line from corner to corner, and one text names other forms.",
       shapes: [
         box(-20, -12, 20, 12, "panel"),

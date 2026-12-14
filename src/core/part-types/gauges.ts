@@ -1,12 +1,12 @@
 import type { PartType, Port, Rect, Shape } from "../model";
 import { arrow, circle, line, text } from "../shapes";
-import { aiche, fluidPower, hansaFlex, hydraulicsOnline, process, projectMaterialsInstruments, tubesInternational } from "./sources";
+import { aiche, fluidPower, hansaFlex, hydraulicsOnline, isaText, process, projectMaterialsInstruments, tubesInternational } from "./sources";
 
 // A gauge has one port, at the end of a short stem under the dial.
 const bounds: Rect = { x0: -14, y0: -14, x1: 14, y1: 20 };
 const ports: readonly Port[] = [{ name: "process", at: [0, 20], direction: [0, 1] }];
 const dial: readonly Shape[] = [line([0, 14], [0, 20]), circle([0, 0], 14, "panel")];
-const bubbleNote = "The sources give the circle of an instrument at the place of the measurement and its letters. "
+const bubbleNote = "ISA-5.1 gives the letters P for pressure, T for temperature and I for indicate. The sources give the circle of an instrument at the place of the measurement and its letters. "
   + "No source draws a dial of its own for this instrument.";
 
 export const pressureGauge: PartType = {
@@ -32,7 +32,7 @@ export const pressureGauge: PartType = {
     // An instrument circle with the letters PI: pressure, indicator.
     isa: {
       status: "not checked against the standard",
-      sources: [aiche, projectMaterialsInstruments, process.instrument],
+      sources: [isaText, aiche, projectMaterialsInstruments, process.instrument],
       note: bubbleNote,
       shapes: [...dial, text([0, 0], "PI", 12)],
     },
@@ -62,7 +62,7 @@ export const temperatureGauge: PartType = {
     // An instrument circle with the letters TI: temperature, indicator.
     isa: {
       status: "not checked against the standard",
-      sources: [aiche, projectMaterialsInstruments, process.instrument],
+      sources: [isaText, aiche, projectMaterialsInstruments, process.instrument],
       note: bubbleNote,
       shapes: [...dial, text([0, 0], "TI", 12)],
     },

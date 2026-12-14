@@ -1,6 +1,6 @@
 import type { PartType } from "../model";
 import { circle, line, only, polygon, turnArrow } from "../shapes";
-import { fluidPower, hansaFlex, hydraulicsOnline, process, tubesInternational } from "./sources";
+import { abdex, fluidPower, hansaFlex, hydraulicsOnline, isaText, process, tubesInternational } from "./sources";
 
 const H = Math.sqrt(3) * 10; // half the base of the triangle
 
@@ -30,7 +30,7 @@ export const pump: PartType = {
     // The small solid triangle points out of the circle at the outlet. Running: an arrow that turns.
     iso1219: {
       status: "not checked against the standard",
-      sources: [hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.pump],
+      sources: [abdex, hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.pump],
       note: "The sources agree on the circle and the solid triangle. Some add a shaft or a case drain, which FluidDraw leaves out. "
         + "The arrow that shows a running pump is from FluidDraw.",
       shapes: [
@@ -42,8 +42,8 @@ export const pump: PartType = {
     // Two lines from the top and the bottom of the circle to the outlet. Running: an arrow that turns.
     isa: {
       status: "not checked against the standard",
-      sources: [process.pump, process.pumpOld],
-      note: "This is the general pump of the ISO 10628-2 drawings on Wikimedia Commons. Pump lists in the ISA style often show a "
+      sources: [isaText, process.pump, process.pumpOld],
+      note: "The symbol tables of ISA-5.1 have no symbol for a pump, because ISA-5.1 covers instruments and control valves. This is the general pump of the ISO 10628-2 drawings on Wikimedia Commons. Pump lists in the ISA style often show a "
         + "circle with a discharge nozzle on top, which no opened source confirmed. The arrow that shows a running pump is from FluidDraw.",
       shapes: [
         circle([0, 0], 20, "body"),

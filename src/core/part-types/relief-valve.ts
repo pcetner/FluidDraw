@@ -1,6 +1,15 @@
-import type { PartType } from "../model";
+import type { PartType, Shape } from "../model";
 import { arrow, bowTie, box, circle, dashed, line, only, spring } from "../shapes";
-import { fluidPower, hansaFlex, hydraulicsOnline, process, projectMaterialsCommon, tubesInternational } from "./sources";
+import { abdex, fluidPower, hansaFlex, hydraulicsOnline, isaText, process, projectMaterialsCommon, tubesInternational } from "./sources";
+
+// A letter S across the pipe: a hook over the top, through the centre, and a hook under the bottom.
+const squiggle: Shape = {
+  kind: "path", start: [-4, -8], fill: "none",
+  steps: [
+    { to: [4, -8], radius: 4, clockwise: true }, { to: [0, 0], radius: 9, clockwise: true },
+    { to: [-4, 8], radius: 9, clockwise: false }, { to: [4, 8], radius: 4, clockwise: false },
+  ],
+};
 
 export const reliefValve: PartType = {
   type: "relief-valve",
@@ -18,21 +27,20 @@ export const reliefValve: PartType = {
     { id: "open", name: "Open", role: "go" },
   ],
   symbols: {
-    // A valve body with a spring on a stem. Closed: a black centre.
+    // A valve body with a squiggly line across its centre. Closed: a black centre.
     custom: {
       status: "own design",
       sources: [],
       shapes: [
-        line([0, 0], [0, -20]),
-        line([-6, -7], [6, -11]), line([-6, -13], [6, -17]),
         ...bowTie(),
-        ...only(["closed"], circle([0, 0], 4, "ink")),
+        squiggle,
+        ...only(["closed"], circle([0, 0], 3, "ink")),
       ],
     },
     // A box with an arrow, a spring above, and a dashed pilot line from the inlet. Closed: the arrow is beside the ports. Open: the arrow joins them.
     iso1219: {
       status: "not checked against the standard",
-      sources: [hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.reliefValve],
+      sources: [abdex, hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.reliefValve],
       note: "The sources agree on the box, the arrow beside the ports, the spring and the dashed pilot line. They differ in the direction "
         + "of the ports and in the side of the pilot line. FluidDraw leaves out the arrow across the spring that marks an adjustable valve. "
         + "The arrow that joins the ports of an open valve is from FluidDraw.",
@@ -48,8 +56,8 @@ export const reliefValve: PartType = {
     // A valve body with a centre dot and a spring. Closed: a black dot. Open: a hollow dot.
     isa: {
       status: "not checked against the standard",
-      sources: [process.safetyValve, process.safetyValveAngle, projectMaterialsCommon],
-      note: "Most sources draw a relief valve with an angle body: the inlet from below and the outlet to the side. The ISO 10628-2 "
+      sources: [isaText, process.safetyValve, process.safetyValveAngle, projectMaterialsCommon],
+      note: "ISA-5.1 says in words that a pressure safety valve is an angle valve with a spring, a weight or a pilot. Most sources draw that angle body: the inlet from below and the outlet to the side. The ISO 10628-2 "
         + "drawings on Wikimedia Commons have that form and a form with the ports in one line. FluidDraw draws the form with the ports in one "
         + "line, so that the ports are the same in every style. It leaves out a thick bar of the drawings, whose meaning no source gave. "
         + "The hollow dot of an open valve is from FluidDraw.",

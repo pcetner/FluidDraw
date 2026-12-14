@@ -1,6 +1,6 @@
 import type { PartType, Shape } from "../model";
 import { arrow, bowTie, box, circle, line, only, spring, text } from "../shapes";
-import { fluidPower, hansaFlex, hydraulicsOnline, projectMaterialsInstruments, tamesonSolenoid, tamesonValves } from "./sources";
+import { abdex, fluidPower, hansaFlex, hydraulicsOnline, isaText, projectMaterialsInstruments, tamesonSolenoid, tamesonValves } from "./sources";
 
 /** A closed flow path in a box of fluid power: a short line from each port that ends at a bar. */
 const blocked = (y: number): Shape[] => [
@@ -41,7 +41,7 @@ export const solenoidValve: PartType = {
     // Two boxes, the coil above and the spring below. The box at the ports shows the flow path now.
     iso1219: {
       status: "not checked against the standard",
-      sources: [tamesonSolenoid, hydraulicsOnline, hansaFlex, fluidPower.valve22],
+      sources: [abdex, tamesonSolenoid, hydraulicsOnline, hansaFlex, fluidPower.valve22],
       note: "A standard drawing shows the valve at rest only, and the box next to the spring is the rest position. FluidDraw puts the "
         + "flow path of the position now in the box at the ports, so the symbol does not show the normal position (NO or NC). "
         + "The sources disagree on the side of the coil and of the spring.",
@@ -59,9 +59,9 @@ export const solenoidValve: PartType = {
     // A valve body with the letter S in a box on a stem. Closed: a black centre.
     isa: {
       status: "not checked against the standard",
-      sources: [tamesonValves, tamesonSolenoid, projectMaterialsInstruments],
+      sources: [isaText, tamesonValves, tamesonSolenoid, projectMaterialsInstruments],
       note: "The sources say in words that a solenoid valve is a valve body with a small actuator symbol on a stem. One source calls "
-        + "the actuator symbol a diamond. No opened source confirmed the box with the letter S, which is from memory. "
+        + "the actuator symbol a diamond. The text of ISA-5.1 confirms the letter S, and the box around the letter is from memory. "
         + "The black centre of a closed valve is from FluidDraw.",
       shapes: [
         line([0, 0], [0, -16]),

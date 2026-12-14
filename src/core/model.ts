@@ -87,8 +87,8 @@ export type Shape = ShapeBase & (
   | { readonly kind: "text"; readonly at: Vec; readonly text: string; readonly size: number }
 );
 
-/** A public page that shows or describes a symbol. */
-export interface Source { readonly title: string; readonly url: string }
+/** A page or a document that shows or describes a symbol. A document that is not on the web has no address. */
+export interface Source { readonly title: string; readonly url?: string }
 
 /**
  * How far a symbol is checked. No symbol is checked against a published
@@ -101,7 +101,7 @@ export interface PartSymbol {
   /** The symbol at angle 0, drawn in order. */
   readonly shapes: readonly Shape[];
   readonly status: SymbolStatus;
-  /** The public pages that the symbol was compared with. */
+  /** The pages and documents that the symbol was compared with. */
   readonly sources: readonly Source[];
   /** The style whose drawing this symbol uses, where the standard of this style has no symbol of its own for the part. */
   readonly uses?: StyleId;
