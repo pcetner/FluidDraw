@@ -8,12 +8,13 @@ import { linesAt, looseEnds } from "../src/core/connect";
 import type { IdSource } from "../src/core/edit";
 import { deleteItems, idSource, moveSegment, turnParts } from "../src/core/edit";
 import { grow, partBounds, partPorts, rectsOverlap } from "../src/core/geometry";
-import { partType } from "../src/core/parts";
+import { partType, partTypes, styles } from "../src/core/parts";
 import { lineRoute } from "../src/core/route";
 import { lineToMove, planConnect, planLooseEnd, reconnectBase } from "../src/editor/drag-lines";
 import { normalPositionsOf, positionsOf } from "../src/core/parts";
 import type { App } from "../src/editor/app";
 import { makeDrag, newPart, planDrag } from "../src/editor/drag-parts";
+import { chooseStyle } from "../src/editor/style-actions";
 import { addNewState, duplicate, followAgain, move, remove, rename, setNormalPosition, setPositions } from "../src/editor/state-actions";
 
 // ------------------------------------------------------------- operations
@@ -49,13 +50,14 @@ export function random(seed: number): () => number {
   };
 }
 
-const TYPES: readonly PartTypeId[] = ["pump", "ball-valve", "pressure-gauge"];
+/** Every part type. */
+const TYPES: readonly PartTypeId[] = partTypes.map((type) => type.type);
 const WIDTH = 360, HEIGHT = 240;
 
 export function randomOps(seed: number): Op[] {
   const r = random(seed);
   const int = (lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1));
-  const type = (): PartTypeId => TYPES[int(0, 2)]!;
+  const type = (): PartTypeId => TYPES[int(0, TYPES.length - 1)]!;
   const grid = (): Vec => [int(0, WIDTH / 10) * 10, int(0, HEIGHT / 10) * 10];
   const offsets = (): Vec[] => Array.from({ length: int(1, 4) }, (): Vec => [int(-160, 160), int(-120, 120)]);
   const target = (): Target => {
@@ -143,8 +145,9 @@ export function apply(state: State, op: Op): Document {
       const line = pickFrom(doc.lines, op.pick);
       const point = line && along(lineRoute(doc, line), op.t);
       if (!point) return doc;
-      // A gauge is dropped with its port on the line. Other parts are dropped with their middle on it.
-      const at: Vec = op.type === "pressure-gauge" ? [point[0], point[1] - 20] : point;
+      // A part with one port, such as a gauge, is dropped with its port on the line. Other parts are dropped with their middle on it.
+      const ports = partType(op.type).ports;
+      const at: Vec = ports.length === 1 ? [point[0] - ports[0]!.at[0], point[1] - ports[0]!.at[1]] : point;
       return newPart(ctx, op.type).plan(at, false).commit();
     }
     case "move-part": {
@@ -224,11 +227,13 @@ export type StateOp =
   | { readonly kind: "delete-state"; readonly state: number }
   | { readonly kind: "move-state"; readonly state: number; readonly by: -1 | 1 }
   | { readonly kind: "rename-state"; readonly state: number; readonly name: number }
-  | { readonly kind: "normal"; readonly pick: number; readonly value: number };
+  | { readonly kind: "normal"; readonly pick: number; readonly value: number }
+  /** The choice of a symbol style. It can be the style that the drawing has. */
+  | { readonly kind: "style"; readonly pick: number };
 
 export type AnyOp = Op | StateOp;
 
-const STATE_KINDS = new Set(["set-position", "follow", "add-state", "duplicate-state", "delete-state", "move-state", "rename-state", "normal"]);
+const STATE_KINDS = new Set(["set-position", "follow", "add-state", "duplicate-state", "delete-state", "move-state", "rename-state", "normal", "style"]);
 export const isStateOp = (op: AnyOp): op is StateOp => STATE_KINDS.has(op.kind);
 
 /**
@@ -247,7 +252,8 @@ export function randomOpsWithStates(seed: number): AnyOp[] {
     if (roll < 0.76) return { kind: "delete-state", state: r() };
     if (roll < 0.84) return { kind: "move-state", state: r(), by: r() < 0.5 ? -1 : 1 };
     if (roll < 0.89) return { kind: "rename-state", state: r(), name: r() };
-    return { kind: "normal", pick: r(), value: r() };
+    if (roll < 0.95) return { kind: "normal", pick: r(), value: r() };
+    return { kind: "style", pick: r() };
   };
   const ops: AnyOp[] = [];
   for (const op of randomOps(seed)) {
@@ -314,5 +320,8 @@ export function applyToApp(app: App, op: AnyOp): string | undefined {
       setNormalPosition(app, [part], pickFrom(choices, op.value)!);
       return undefined;
     }
+    case "style":
+      chooseStyle(app, pickFrom(styles, op.pick)!.id);
+      return undefined;
   }
 }

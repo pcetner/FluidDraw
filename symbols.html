@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FluidDraw symbols</title>
+  <link rel="stylesheet" href="/src/sheet/sheet.css">
+</head>
+<body>
+  <header id="top">
+    <div class="intro">
+      <h1>FluidDraw symbols</h1>
+      <p>Each part in the three symbol styles, with each position. The page draws the symbols from the same data as the editor.</p>
+      <p id="status-note"><strong>No symbol is checked against a published standard.</strong> Each symbol of a standard style was compared with the public pages that its cell lists.</p>
+    </div>
+    <form id="controls" aria-label="How the sheet shows the symbols">
+      <fieldset>
+        <legend>Size</legend>
+        <div class="seg" id="size" role="group" aria-label="Size of the symbols"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Turn</legend>
+        <div class="seg" id="turn" role="group" aria-label="Angle of the symbols"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Show</legend>
+        <label class="check" title="A dot at each port. A line connects to a part at a port."><input type="checkbox" id="ports" checked> Ports</label>
+        <label class="check" title="The body of the part: lines keep clear of it. It is the same in the three styles."><input type="checkbox" id="body"> Body</label>
+        <label class="check" title="The green and red of the positions. Without them, the positions must still differ in shape."><input type="checkbox" id="colour" checked> Colours</label>
+      </fieldset>
+      <fieldset>
+        <legend>Page</legend>
+        <button type="button" id="theme">Light</button>
+        <button type="button" id="print">Print</button>
+        <a href="./" id="editor">Editor</a>
+      </fieldset>
+    </form>
+  </header>
+  <main id="sheet"></main>
+  <script type="module" src="/src/sheet/main.ts"></script>
+</body>
+</html>

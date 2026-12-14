@@ -2,6 +2,7 @@
   "format": "fluiddraw",
   "version": 1,
   "title": "Cooling water loop",
+  "style": "custom",
   "lastId": {"part": 3, "junction": 1, "line": 3, "state": 1},
   "fluids": [],
   "parts": [

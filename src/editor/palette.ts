@@ -1,7 +1,9 @@
-// The parts panel. Drag a card onto the page, or click a card and then click the page.
+// The parts panel: the part types in their groups, each as a card with its
+// symbol in the style of the drawing. Drag a card onto the page, or click a
+// card and then click the page.
 
-import type { PartType, Vec } from "../core/model";
-import { partTypes } from "../core/parts";
+import type { PartType, StyleId, Vec } from "../core/model";
+import { groups, typesIn } from "../core/parts";
 import { disarm } from "./actions";
 import type { App } from "./app";
 import type { Plan } from "./drag-parts";
@@ -11,27 +13,39 @@ import { capturePointer } from "./gesture";
 import { svg, symbol } from "./symbol";
 
 const DRAG_START = 4;
-/** One frame for every card and for the ghost, so the symbols keep their relative sizes. */
-const FRAME = { x: -30, y: -24, w: 60, h: 52 };
-const viewBox = `${FRAME.x} ${FRAME.y} ${FRAME.w} ${FRAME.h}`;
+/** One frame for the small symbols, so that they keep their relative sizes. A larger symbol has a larger frame. */
+const FRAME = { x0: -30, y0: -24, x1: 30, y1: 28 };
+const ROOM = 4;
+
+interface Frame { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+
+/** The frame of a card and of the ghost: it holds the body of the type in every style. */
+export function frameOf(type: PartType): Frame {
+  const b = type.bounds;
+  const x0 = Math.min(FRAME.x0, b.x0 - ROOM), y0 = Math.min(FRAME.y0, b.y0 - ROOM);
+  const x1 = Math.max(FRAME.x1, b.x1 + ROOM), y1 = Math.max(FRAME.y1, b.y1 + ROOM);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+const viewBox = (frame: Frame): string => `${frame.x} ${frame.y} ${frame.w} ${frame.h}`;
 
 const rawOf = (e: MouseEvent): { client: Vec; alt: boolean; shift: boolean } =>
   ({ client: [e.clientX, e.clientY], alt: e.altKey, shift: e.shiftKey });
 
 export function installPalette(app: App, runner: GestureRunner, container: HTMLElement): void {
   // The part under the pointer while it is outside the drawing area.
-  const ghost = svg("svg", { class: "ghost", viewBox, "aria-hidden": "true" });
+  const ghost = svg("svg", { class: "ghost", "aria-hidden": "true" });
   ghost.style.display = "none";
   document.body.append(ghost);
 
   function showGhost(type: PartType, at: Vec): void {
-    const w = FRAME.w * app.view.scale, h = FRAME.h * app.view.scale;
-    ghost.replaceChildren(symbol(type));
+    const frame = frameOf(type), scale = app.view.scale;
+    ghost.setAttribute("viewBox", viewBox(frame));
+    ghost.replaceChildren(symbol(type, app.style));
     ghost.style.display = "block";
-    ghost.style.width = `${w}px`;
-    ghost.style.height = `${h}px`;
-    ghost.style.left = `${at[0] + FRAME.x * app.view.scale}px`;
-    ghost.style.top = `${at[1] + FRAME.y * app.view.scale}px`;
+    ghost.style.width = `${frame.w * scale}px`;
+    ghost.style.height = `${frame.h * scale}px`;
+    ghost.style.left = `${at[0] + frame.x * scale}px`;
+    ghost.style.top = `${at[1] + frame.y * scale}px`;
   }
   const hideGhost = (): void => { ghost.style.display = "none"; };
 
@@ -57,7 +71,7 @@ export function installPalette(app: App, runner: GestureRunner, container: HTMLE
     };
   }
 
-  const cards = partTypes.map((type) => {
+  const makeCard = (type: PartType, list: HTMLElement): { type: PartType; card: HTMLButtonElement; picture: SVGSVGElement } => {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "card";
@@ -66,7 +80,8 @@ export function installPalette(app: App, runner: GestureRunner, container: HTMLE
     card.setAttribute("aria-pressed", "false");
     const name = document.createElement("span");
     name.textContent = type.name;
-    card.append(svg("svg", { viewBox, "aria-hidden": "true" }, [symbol(type)]), name);
+    const picture = svg("svg", { viewBox: viewBox(frameOf(type)), "aria-hidden": "true" });
+    card.append(picture, name);
 
     let down: { id: number; client: Vec } | null = null;
     let dragged = false;
@@ -99,11 +114,29 @@ export function installPalette(app: App, runner: GestureRunner, container: HTMLE
       if (app.armed === type.type) disarm(app);
       else { app.armed = type.type; app.invalidate(); }
     });
-    container.append(card);
-    return { type: type.type, card };
+    list.append(card);
+    return { type, card, picture };
+  };
+
+  // One short list for each group.
+  const cards = groups.flatMap((group) => {
+    const heading = document.createElement("h3");
+    heading.textContent = group.name;
+    const list = document.createElement("div");
+    list.className = "card-list";
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", group.name);
+    container.append(heading, list);
+    return typesIn(group.id).map((type) => makeCard(type, list));
   });
 
+  // The cards show the symbols in the style of the drawing.
+  let drawn: StyleId | null = null;
   app.draw(() => {
-    for (const { type, card } of cards) card.setAttribute("aria-pressed", String(app.armed === type));
+    if (drawn !== app.style) {
+      drawn = app.style;
+      for (const { type, picture } of cards) picture.replaceChildren(symbol(type, app.style));
+    }
+    for (const { type, card } of cards) card.setAttribute("aria-pressed", String(app.armed === type.type));
   });
 }

@@ -7,7 +7,7 @@
 // its input, and each returns its input when there is nothing to change.
 // Fields of a state that this version does not know stay on the state.
 
-import type { Document, Part } from "./model";
+import type { Document, Part, StyleId } from "./model";
 import { findPosition, positionsOf } from "./parts";
 
 export interface State {
@@ -18,10 +18,11 @@ export interface State {
   readonly set: Readonly<Record<string, string>>;
 }
 
-/** What undo and redo keep: the drawing and its states. */
+/** What undo and redo keep: the drawing, its states and its symbol style. */
 export interface Drawing {
   readonly doc: Document;
   readonly states: readonly State[];
+  readonly style: StyleId;
 }
 
 export const DEFAULT_STATE_NAME = "Default State";

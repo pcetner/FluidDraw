@@ -1,5 +1,8 @@
 // The schematic file: text that a person, a program or git can read.
 //
+// The file names the symbol style of the drawing, and it has no copy of a
+// symbol: the symbols come from the FluidDraw that opens the file.
+//
 // `write` gives the same text for the same schematic, with one part, junction,
 // line or state on each text line. `read` checks a text and gives either the
 // schematic or a list of problems in plain words. `read` never throws, and it
@@ -9,11 +12,11 @@
 // or line end they stay on the object itself, so every edit that copies the
 // object keeps them. At the top level they are in `more`.
 
-import type { Angle, Document, End, Junction, Line, Part, PartType, Vec } from "./model";
+import type { Angle, Document, End, Junction, Line, Part, PartType, StyleId, Vec } from "./model";
 import { isJunctionEnd, isPortEnd } from "./model";
 import type { Json, JsonObject } from "./json";
 import { FORBIDDEN_NAMES, parseJson } from "./json";
-import { normalPositionsOf, partTypes, positionsOf } from "./parts";
+import { DEFAULT_STYLE, findStyle, normalPositionsOf, partTypes, positionsOf, styles } from "./parts";
 import type { State } from "./states";
 import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
 
@@ -33,6 +36,8 @@ export interface LastId { readonly part: number; readonly junction: number; read
 
 export interface Schematic {
   readonly title: string;
+  /** The symbol style of the drawing. */
+  readonly style: StyleId;
   readonly lastId: LastId;
   /** The parts, junctions and lines. */
   readonly doc: Document;
@@ -57,6 +62,7 @@ const defaultLibrary = (): JsonObject => ({ types: [], symbols: [], naming: {} }
 export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
   return {
     title,
+    style: DEFAULT_STYLE,
     lastId: { part: 0, junction: 0, line: 0, state: 1 },
     doc: { parts: [], junctions: [], lines: [] },
     states: [newState("s1", DEFAULT_STATE_NAME)],
@@ -67,7 +73,7 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 
 // ----------------------------------------------------------------- write
 
-const TOP = ["format", "version", "title", "lastId", "fluids", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
+const TOP = ["format", "version", "title", "style", "lastId", "fluids", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
 const PART = ["id", "type", "at", "angle", "normal"];
 const STATE = ["id", "name", "set"];
@@ -139,6 +145,7 @@ export function write(file: Schematic): string {
     ["format", quote(FORMAT)],
     ["version", String(VERSION)],
     ["title", quote(file.title)],
+    ["style", quote(file.style)],
     ["lastId", object([
       ...LAST_ID.map((kind) => [kind, String(file.lastId[kind])] as const),
       ...unknown(file.lastId, LAST_ID),
@@ -298,6 +305,15 @@ function readChecked(text: string): ReadResult {
     problems.push(`"title" must be text in double quotes, but it is ${show(top["title"])}.`);
   }
 
+  // The symbol style. A file from before the styles has none, and opens in the FluidDraw style.
+  let style = DEFAULT_STYLE;
+  const rawStyle = top["style"];
+  if (rawStyle !== undefined) {
+    const known = findStyle(rawStyle);
+    if (known) style = known.id;
+    else problems.push(`"style" is ${show(rawStyle)}, but this FluidDraw has no such symbol style. The symbol styles are ${named(styles.map((s) => s.id))}. Remove "style" to use "${DEFAULT_STYLE}".`);
+  }
+
   const counts = { part: 0, junction: 0, line: 0, state: 0 };
   let lastIdMore: JsonObject = {};
   const rawLast = top["lastId"];
@@ -364,8 +380,6 @@ function readChecked(text: string): ReadResult {
   // Lines
   const lines: Line[] = [];
   const usedJunctions = new Set<string>();
-  /** The first line between each pair of ports or junctions. */
-  const between = new Map<string, string>();
 
   function readEnd(raw: Json | undefined, place: string, which: "from" | "to"): End | undefined {
     if (raw === undefined) {
@@ -435,19 +449,11 @@ function readChecked(text: string): ReadResult {
       }
     }
     if (!from || !to) continue;
-    const a = endKey(from), b = endKey(to);
-    if (a !== undefined && a === b) {
+    // Two lines can have the same two ends: a deletion that joins two pieces of pipe can leave two parallel lines.
+    const a = endKey(from);
+    if (a !== undefined && a === endKey(to)) {
       problems.push(`${place}: both ends are at ${endName(from)}. Move one end to another port or junction, or remove the line.`);
       continue;
-    }
-    if (a !== undefined && b !== undefined && id !== undefined) {
-      const pair = a < b ? `${a}|${b}` : `${b}|${a}`;
-      const other = between.get(pair);
-      if (other !== undefined) {
-        problems.push(`${place}: line "${other}" already joins the same two ends (${endName(from)} and ${endName(to)}). Remove one of the two lines.`);
-        continue;
-      }
-      between.set(pair, id);
     }
     if (id !== undefined && bendsOk) lines.push({ ...raw, id, from, to, bends });
   }
@@ -553,6 +559,7 @@ function readChecked(text: string): ReadResult {
     ok: true,
     file: {
       title,
+      style,
       lastId: { ...lastIdMore, ...counts },
       doc: { parts, junctions, lines },
       states, fluids, revisions, children, library, more,

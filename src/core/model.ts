@@ -2,7 +2,19 @@
 
 export type Vec = readonly [number, number];
 export type Angle = 0 | 90 | 180 | 270;
-export type PartTypeId = "pump" | "ball-valve" | "pressure-gauge";
+export type PartTypeId =
+  | "pump" | "tank"
+  | "ball-valve" | "solenoid-valve" | "check-valve" | "relief-valve"
+  | "pressure-gauge" | "temperature-gauge" | "flow-meter"
+  | "filter";
+/**
+ * A symbol style. A drawing has one style, and every part type has a symbol
+ * in each style. "iso1219": fluid power. "isa": process plants (ISA-5.1 with
+ * ISO 10628). "custom": the FluidDraw style.
+ */
+export type StyleId = "custom" | "iso1219" | "isa";
+/** A group of part types in the parts library. */
+export type GroupId = "pumps-tanks" | "valves" | "instruments" | "treatment";
 
 export interface Part {
   readonly id: string;
@@ -55,10 +67,47 @@ export interface Port {
 export type Fill = "panel" | "ink" | "none" | "body";
 /** The fill that a shape has in some positions, by position. It makes the positions differ in shape too. */
 export type FillIn = Readonly<Record<string, Fill>>;
-export type Shape =
+
+/** What every shape can have. */
+interface ShapeBase {
+  /** The positions in which the shape is drawn. Without it, the shape is drawn in every position. */
+  readonly in?: readonly string[];
+}
+/** One step of a path: a straight edge to a point, or a circular arc to it. */
+export type Step =
+  | Vec
+  | { readonly to: Vec; readonly radius: number; /** The arc turns clockwise on the page (y points down). */ readonly clockwise: boolean };
+export type Shape = ShapeBase & (
   | { readonly kind: "circle"; readonly centre: Vec; readonly radius: number; readonly fill: Fill; readonly fillIn?: FillIn }
   | { readonly kind: "polygon"; readonly points: readonly Vec[]; readonly fill: Fill; readonly fillIn?: FillIn }
-  | { readonly kind: "polyline"; readonly points: readonly Vec[] };
+  | { readonly kind: "polyline"; readonly points: readonly Vec[]; readonly dash?: boolean }
+  /** An outline with straight edges and arcs. An open path with a fill has no line on the edge that closes it. */
+  | { readonly kind: "path"; readonly start: Vec; readonly steps: readonly Step[]; readonly closed?: boolean; readonly fill: Fill; readonly fillIn?: FillIn }
+  /** Letters around a centre point. They stay horizontal when the part turns. */
+  | { readonly kind: "text"; readonly at: Vec; readonly text: string; readonly size: number }
+);
+
+/** A public page that shows or describes a symbol. */
+export interface Source { readonly title: string; readonly url: string }
+
+/**
+ * How far a symbol is checked. No symbol is checked against a published
+ * standard yet. "own design" is a FluidDraw symbol, which follows no standard.
+ */
+export type SymbolStatus = "not checked against the standard" | "own design";
+
+/** The symbol of a part type in one style. */
+export interface PartSymbol {
+  /** The symbol at angle 0, drawn in order. */
+  readonly shapes: readonly Shape[];
+  readonly status: SymbolStatus;
+  /** The public pages that the symbol was compared with. */
+  readonly sources: readonly Source[];
+  /** The style whose drawing this symbol uses, where the standard of this style has no symbol of its own for the part. */
+  readonly uses?: StyleId;
+  /** What differs from the sources, where the sources disagree, and what FluidDraw adds. */
+  readonly note?: string;
+}
 
 /** What a position means for the flow. It selects the colour. */
 export type Role = "go" | "stop";
@@ -76,11 +125,13 @@ export interface Position {
 export interface PartType {
   readonly type: PartTypeId;
   readonly name: string;
-  /** The body at angle 0, relative to the part position. */
+  /** The body at angle 0, relative to the part position. One body for all styles, so a change of the style keeps every route. */
   readonly bounds: Rect;
+  readonly group: GroupId;
+  /** The same ports in every style, so a change of the style keeps every connection. */
   readonly ports: readonly Port[];
-  /** The symbol at angle 0, drawn in order. */
-  readonly shapes: readonly Shape[];
+  /** The symbol in each style. Every symbol fits in `bounds`. */
+  readonly symbols: Readonly<Record<StyleId, PartSymbol>>;
   /** The positions that a part of this type can have. The first is the position of a new part. */
   readonly positions?: readonly Position[];
 }

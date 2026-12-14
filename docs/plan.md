@@ -1,6 +1,6 @@
 # FluidDraw plan
 
-Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Peter accepted step 2 on 2026-12-14. Step 3 works and waits for Peter's comments. The final layout of the menus comes from docs/ui.
+Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Peter accepted step 2 on 2026-12-14. Steps 3 and 4 work and wait for Peter's comments. The next work moves the page to the layout in docs/ui, and step 5 follows.
 
 FluidDraw is a browser tool and a code library for drawing fluid system schematics. A schematic contains parts (pumps, valves, gauges, filters) and the lines that connect the parts. A program or a large language model (LLM) can read and write the same schematic file that a person draws.
 
@@ -135,7 +135,7 @@ Each schematic has a list of fluids. A fluid has a name, a letter for names, and
 
 ### File example
 
-The names of the fields can still change in step 2. One `.fluid.json` file holds everything that the schematic needs, including the naming tables and every symbol in use. Built-in symbols are included, so a later FluidDraw version cannot change an old drawing. The example leaves the library empty to save space.
+The names of the fields can still change in step 2. One `.fluid.json` file holds everything that the schematic needs, including the naming tables and every symbol in use. Built-in symbols are included, so a later FluidDraw version cannot change an old drawing. FluidDraw starts to include them after Peter accepts the symbols, because a copy would keep old drafts. The example leaves the library empty to save space.
 
 ```json
 {

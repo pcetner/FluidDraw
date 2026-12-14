@@ -11,6 +11,7 @@ import { installKeys } from "./keys";
 import { installPalette } from "./palette";
 import { comparison, shownPosition } from "./state-actions";
 import { installStates } from "./states-ui";
+import { installStyleControl } from "./style-ui";
 import type { Layers } from "./render";
 import { render } from "./render";
 import { browserStore } from "./store";
@@ -39,7 +40,7 @@ const size = stage.getBoundingClientRect();
 app.view = fitView(undefined, size.width, size.height);
 
 app.draw(() => render(layers, {
-  doc: app.shown, selection: app.selection, overlay: app.overlay, view: app.view,
+  doc: app.shown, style: app.style, selection: app.selection, overlay: app.overlay, view: app.view,
   position: (part) => shownPosition(app.states, app.stateId, part),
   differences: comparison(app, app.shown.parts)?.differences ?? null,
 }));
@@ -47,6 +48,7 @@ const chrome = installChrome(app, stage);
 const states = installStates(app, runner, stage, chrome);
 installCanvas(app, runner, stage, canvas, { partDoubleClick: (id) => states.switchPart(id) });
 installPalette(app, runner, need<HTMLElement>("#cards"));
+installStyleControl(app, need<HTMLSelectElement>("#style"));
 installKeys(app, runner, stage, states);
 installFiles(app, runner, stage, chrome, browserStore());
 app.invalidate();
@@ -57,6 +59,7 @@ if (import.meta.env.DEV) {
     document: (): Document => app.doc,
     states: () => app.states,
     stateId: (): string => app.stateId,
+    style: (): string => app.style,
     /** The text of the open drawing as a file. */
     text: (): string => write(app.file()),
     toScreen: (p: Vec): Vec => {

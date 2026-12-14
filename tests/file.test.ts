@@ -34,6 +34,7 @@ const GOLDEN = `{
   "format": "fluiddraw",
   "version": 1,
   "title": "Cooling water loop",
+  "style": "custom",
   "lastId": {"part": 5, "junction": 1, "line": 4, "state": 1},
   "fluids": [],
   "parts": [
@@ -100,6 +101,7 @@ describe("step 2: writing a file", () => {
   "format": "fluiddraw",
   "version": 1,
   "title": "Untitled",
+  "style": "custom",
   "lastId": {"part": 0, "junction": 0, "line": 0, "state": 1},
   "fluids": [],
   "parts": [],
@@ -186,9 +188,9 @@ describe("step 2: reading a file", () => {
     ["a comment", '{"format": "fluiddraw", // my file\n"version": 1}', [
       'The file is not valid JSON. Line 1, column 25: a field name in double quotes must be here, but there is "/". JSON has no comments. Remove the comment.']],
     ["a file that stops early", GOLDEN.slice(0, GOLDEN.indexOf('"pump"') + 3), [
-      "The file is not valid JSON. Line 8, column 26: the text that starts here has no closing double quote."]],
+      "The file is not valid JSON. Line 9, column 26: the text that starts here has no closing double quote."]],
     ["a file that stops after a comma", GOLDEN.slice(0, GOLDEN.indexOf('"pump"') + 7), [
-      "The file is not valid JSON. Line 8, column 33: a field name in double quotes must be here, but the text ends."]],
+      "The file is not valid JSON. Line 9, column 33: a field name in double quotes must be here, but the text ends."]],
     ["text after the end", '{"format": "fluiddraw", "version": 1} x', [
       "The file is not valid JSON. Line 1, column 39: the data ends before this place, but more text follows. Remove the rest."]],
     ["a list", "[1, 2]", ["A FluidDraw file is one object in braces: { ... }. This file is a list."]],
@@ -214,10 +216,10 @@ describe("step 2: reading a file", () => {
       '"parts", entry 5: the part has no "id". Give it an ID that no other part, junction or line has, for example "p7".']],
     ["an ID with a space", changed((d) => { d.parts.push({ id: "my pump", type: "pump", at: [0, 0] }); }), [
       '"parts", entry 5: the ID "my pump" is not allowed. An ID is text of 1 to 64 letters, digits, "-" or "_", for example "p7".']],
-    ["an unknown part type", changed((d) => { d.parts[3].type = "filter"; }), [
-      'part "p5": "type" is "filter", but this FluidDraw has no such part type. The part types are "pump", "ball-valve" and "pressure-gauge".']],
+    ["an unknown part type", changed((d) => { d.parts[3].type = "turbine"; }), [
+      'part "p5": "type" is "turbine", but this FluidDraw has no such part type. The part types are "pump", "tank", "ball-valve", "solenoid-valve", "check-valve", "relief-valve", "pressure-gauge", "temperature-gauge", "flow-meter" and "filter".']],
     ["a part with no type and no position", changed((d) => { delete d.parts[3].type; delete d.parts[3].at; }), [
-      'part "p5": has no "type". Add one of the part types "pump", "ball-valve" and "pressure-gauge".',
+      'part "p5": has no "type". Add one of the part types "pump", "tank", "ball-valve", "solenoid-valve", "check-valve", "relief-valve", "pressure-gauge", "temperature-gauge", "flow-meter" and "filter".',
       'part "p5": has no "at". Add a position, for example "at": [200, 100].']],
     ["a position with three numbers", changed((d) => { d.parts[3].at = [1, 2, 3]; }), [
       'part "p5": "at" must be a position of two numbers such as [200, 100], but it is [1, 2, 3].']],
@@ -256,8 +258,6 @@ describe("step 2: reading a file", () => {
       'line "l4": both ends are at port "b" of part "p2". Move one end to another port or junction, or remove the line.']],
     ["a line from a junction to the same junction", changed((d) => { d.lines.push({ id: "l5", from: { junction: "j1" }, to: { junction: "j1" } }); }), [
       'line "l5": both ends are at junction "j1". Move one end to another port or junction, or remove the line.']],
-    ["two lines between the same two ends", changed((d) => { d.lines.push({ id: "l5", from: { junction: "j1" }, to: { part: "p1", port: "out" }, bends: [[250, 160]] }); }), [
-      'line "l5": line "l1" already joins the same two ends (junction "j1" and port "out" of part "p1"). Remove one of the two lines.']],
     ["a junction with no line", changed((d) => { d.junctions.push({ id: "j2", at: [0, 0] }); }), [
       'junction "j2": no line ends at this junction. End a line here with {"junction": "j2"}, or remove the junction.']],
     ["reserved fields of the wrong kind", changed((d) => { d.states = {}; d.fluids = "water"; d.library = []; d.revisions = 0; d.children = null; }), [
@@ -303,6 +303,7 @@ describe("step 2: data that this version does not know", () => {
   "format": "fluiddraw",
   "version": 1,
   "title": "Skid <b>7</b>",
+  "style": "custom",
   "lastId": {"part": 2, "junction": 0, "line": 1, "state": 2},
   "fluids": [
     {"id": "water", "name": "Water", "letter": "W", "color": "#2b6cb0"}
@@ -499,6 +500,27 @@ function rounded(doc: Document): Document {
 }
 
 describe("step 2: documents that the editor makes", () => {
+  it("opens a drawing with two parallel lines, which a deletion can leave", () => {
+    // Two ways from j1 to p1. The way through j2 also has a branch, and the branch is deleted.
+    const start = read(JSON.stringify({
+      format: "fluiddraw", version: 1, title: "t",
+      parts: [{ id: "p1", type: "pump", at: [200, 0] }],
+      junctions: [{ id: "j1", at: [0, 0] }, { id: "j2", at: [100, 100] }],
+      lines: [
+        { id: "l1", from: { junction: "j1" }, to: { part: "p1", port: "in" } },
+        { id: "l2", from: { junction: "j1" }, to: { junction: "j2" } },
+        { id: "l3", from: { junction: "j2" }, to: { part: "p1", port: "in" } },
+        { id: "l4", from: { junction: "j2" }, to: { point: [100, 200] } },
+        { id: "l5", from: { junction: "j1" }, to: { point: [-100, 0] } },
+      ],
+    }));
+    if (!start.ok) throw new Error(start.problems.join("\n"));
+    const doc = deleteItems(start.file.doc, { parts: [], junctions: [], lines: ["l4"] });
+    expect(doc.lines.map((line) => line.id)).toHaveLength(3);
+    const again = read(write({ ...start.file, doc }));
+    expect(again.ok && again.file.doc).toEqual(doc);
+  });
+
   it("writes and reads a few hundred random documents without a change", () => {
     let documents = 0, items = 0;
     for (let seed = 1; seed <= 300; seed++) {

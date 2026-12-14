@@ -2,6 +2,7 @@
   "format": "fluiddraw",
   "version": 1,
   "title": "Cooling loop with a drain",
+  "style": "custom",
   "lastId": {"part": 4, "junction": 1, "line": 4, "state": 2},
   "fluids": [],
   "parts": [

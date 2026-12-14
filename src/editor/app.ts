@@ -1,7 +1,7 @@
 // The state of the page: the document, the selection, the view, and the
 // preview of the gesture in progress.
 
-import type { Document, PartTypeId, Rect, Selection, Vec } from "../core/model";
+import type { Document, PartTypeId, Rect, Selection, StyleId, Vec } from "../core/model";
 import { emptyDocument } from "../core/model";
 import type { CountedIds } from "../core/edit";
 import { idSource } from "../core/edit";
@@ -42,6 +42,8 @@ export class App {
   doc: Document = emptyDocument;
   /** The committed states. The first is the Default State. They are one undo step together with the document. */
   states: readonly State[] = BLANK.states;
+  /** The committed symbol style. It is one undo step together with the document. */
+  style: StyleId = BLANK.style;
   /** The ID of the state on the screen. It is a view choice: not an undo step, and not in the file. */
   stateId: string = this.states[0]!.id;
   /** Set while the page compares two states. */
@@ -72,7 +74,7 @@ export class App {
 
   /** The open drawing as it was read. It holds the data that this step does not edit. */
   private base: Schematic = BLANK;
-  private history = new History<Drawing>({ doc: this.doc, states: this.states });
+  private history = new History<Drawing>({ doc: this.doc, states: this.states, style: this.style });
   private readonly watchers: (() => void)[] = [];
   private frame = 0;
   private readonly beforeFrame: (() => void)[] = [];
@@ -91,9 +93,10 @@ export class App {
     this.title = file.title;
     this.doc = file.doc;
     this.states = file.states;
+    this.style = file.style;
     this.stateId = defaultState(file.states).id;
     this.compare = null;
-    this.history = new History<Drawing>({ doc: file.doc, states: file.states });
+    this.history = new History<Drawing>({ doc: file.doc, states: file.states, style: file.style });
     this.ids = idSource(file.lastId);
     this.selection = new Set();
     this.show(null);
@@ -101,7 +104,7 @@ export class App {
 
   /** The open drawing as a file. */
   file(): Schematic {
-    return { ...this.base, title: this.title, lastId: { ...this.base.lastId, ...this.ids.last() }, doc: this.doc, states: this.states };
+    return { ...this.base, title: this.title, lastId: { ...this.base.lastId, ...this.ids.last() }, doc: this.doc, states: this.states, style: this.style };
   }
 
   /** The document and the states together, as undo and redo keep them. */
@@ -159,15 +162,22 @@ export class App {
     this.commitDrawing({ doc: this.doc, states });
   }
 
+  /** Make `style` the symbol style, as one undo step. Nothing else changes: every part keeps its ports, its position and its lines. */
+  commitStyle(style: StyleId): void {
+    this.commitDrawing({ doc: this.doc, states: this.states, style });
+  }
+
   /**
-   * Make a document and states the drawing, as one undo step. With `amend`,
-   * the change joins the last undo step if `amend` is still the drawing.
+   * Make a document and states the drawing, as one undo step. Without a
+   * style, the style stays. With `amend`, the change joins the last undo step
+   * if `amend` is still the drawing.
    */
-  commitDrawing(next: Drawing, select?: Iterable<string>, amend?: Drawing): void {
+  commitDrawing(next: Pick<Drawing, "doc" | "states"> & { readonly style?: StyleId }, select?: Iterable<string>, amend?: Drawing): void {
     this.cancelPending();
     const states = followParts(next.states, this.doc.parts, next.doc.parts);
-    if (next.doc !== this.doc || states !== this.states) {
-      const drawing: Drawing = { doc: next.doc, states };
+    const style = next.style ?? this.style;
+    if (next.doc !== this.doc || states !== this.states || style !== this.style) {
+      const drawing: Drawing = { doc: next.doc, states, style };
       if (amend && amend === this.history.present && this.history.canUndo) this.history.replace(drawing);
       else this.history.push(drawing);
       this.adopt();
@@ -186,9 +196,10 @@ export class App {
 
   /** Take the document and the states of the history. A view of a state that is gone shows the Default State. */
   private adopt(): void {
-    const { doc, states } = this.history.present;
+    const { doc, states, style } = this.history.present;
     this.doc = doc;
     this.states = states;
+    this.style = style;
     const first = defaultState(states).id;
     if (!findState(states, this.stateId)) this.stateId = first;
     if (this.compare && !findState(states, this.compare.from)) this.compare = { from: first };

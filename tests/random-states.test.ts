@@ -138,6 +138,6 @@ describe("step 3: random sequences of edits with states", () => {
       expect(randomOpsWithStates(seed)).toEqual(randomOpsWithStates(seed));
     }
     const kinds = new Set(Array.from({ length: 40 }, (_, seed) => randomOpsWithStates(seed + 1)).flat().filter(isStateOp).map((op) => op.kind));
-    expect([...kinds].sort()).toEqual(["add-state", "delete-state", "duplicate-state", "follow", "move-state", "normal", "rename-state", "set-position"]);
+    expect([...kinds].sort()).toEqual(["add-state", "delete-state", "duplicate-state", "follow", "move-state", "normal", "rename-state", "set-position", "style"]);
   });
 });

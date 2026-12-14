@@ -139,8 +139,8 @@ describe("step 3: files of step 2 still open", () => {
   "library": {"types": [], "symbols": [], "naming": {}}
 }
 `;
-    // The only change: lastId gets the number for states.
-    expect(write(opened(text))).toBe(text.replace('"line": 1}', '"line": 1, "state": 2}'));
+    // The only changes: lastId gets the number for states, and the file names its symbol style.
+    expect(write(opened(text))).toBe(text.replace('"line": 1}', '"line": 1, "state": 2}').replace('"title": "Loop",', '"title": "Loop",\n  "style": "custom",'));
   });
 });
 

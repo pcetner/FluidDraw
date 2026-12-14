@@ -1,74 +1,82 @@
-// The three part types of step 1. Every port is on the 10-unit grid at every
-// 90-degree turn, because every port offset is a multiple of 10.
+// The part types, the symbol styles and the groups of the parts library.
+// Every port is on the 10-unit grid at every 90-degree turn, because every
+// port offset is a multiple of 10.
+//
+// A part type has one set of ports, one set of positions and one body for all
+// styles, and one symbol for each style. So a change of the style keeps every
+// connection, every position and every route.
 //
 // A type can have positions, such as "open" and "closed". Each position has a
-// name for the page and a colour role, and a shape can have another fill in a
-// position, so that two positions differ in shape and not only in colour.
-// A new part type needs only data here.
+// name for the page and a colour role. In every style, the symbol of a position
+// differs from the others in shape and not only in colour.
+//
+// A new part type needs only data: a file in part-types, its ID in model.ts,
+// and a line in the list here.
 
-import type { Part, PartType, PartTypeId, Position } from "./model";
+import type { GroupId, Part, PartSymbol, PartType, PartTypeId, Position, StyleId } from "./model";
+import { ballValve } from "./part-types/ball-valve";
+import { checkValve } from "./part-types/check-valve";
+import { filter } from "./part-types/filter";
+import { flowMeter } from "./part-types/flow-meter";
+import { pressureGauge, temperatureGauge } from "./part-types/gauges";
+import { pump } from "./part-types/pump";
+import { reliefValve } from "./part-types/relief-valve";
+import { solenoidValve } from "./part-types/solenoid-valve";
+import { tank } from "./part-types/tank";
 
-const H = Math.sqrt(3) * 10; // half the base of the pump triangle
+// ------------------------------------------------------------------ styles
 
-const pump: PartType = {
-  type: "pump",
-  name: "Pump",
-  bounds: { x0: -20, y0: -20, x1: 20, y1: 20 },
-  ports: [
-    { name: "in", at: [-20, 0], direction: [-1, 0] },
-    { name: "out", at: [20, 0], direction: [1, 0] },
-  ],
-  // Running: a filled triangle. Stopped: a hollow triangle.
-  shapes: [
-    { kind: "circle", centre: [0, 0], radius: 20, fill: "body" },
-    { kind: "polygon", points: [[-10, -H], [20, 0], [-10, H]], fill: "none", fillIn: { running: "ink" } },
-  ],
-  positions: [
-    { id: "running", name: "Running", role: "go" },
-    { id: "stopped", name: "Stopped", role: "stop" },
-  ],
-};
+/** One symbol style, as a list shows it. */
+export interface Style {
+  readonly id: StyleId;
+  /** The name on the page. */
+  readonly name: string;
+  /** What the style is for, in a few words. */
+  readonly about: string;
+}
 
-const ballValve: PartType = {
-  type: "ball-valve",
-  name: "Ball valve",
-  bounds: { x0: -20, y0: -10, x1: 20, y1: 10 },
-  ports: [
-    { name: "a", at: [-20, 0], direction: [-1, 0] },
-    { name: "b", at: [20, 0], direction: [1, 0] },
-  ],
-  // Open: a hollow centre ball. Closed: a filled centre ball.
-  shapes: [
-    { kind: "polygon", points: [[-20, -10], [0, 0], [-20, 10]], fill: "body" },
-    { kind: "polygon", points: [[20, -10], [0, 0], [20, 10]], fill: "body" },
-    { kind: "circle", centre: [0, 0], radius: 5, fill: "panel", fillIn: { closed: "ink" } },
-  ],
-  positions: [
-    { id: "open", name: "Open", role: "go", normal: "NO" },
-    { id: "closed", name: "Closed", role: "stop", normal: "NC" },
-  ],
-};
+/** The symbol styles, in the order of a list. */
+export const styles: readonly Style[] = [
+  { id: "custom", name: "FluidDraw", about: "The FluidDraw style" },
+  { id: "iso1219", name: "ISO 1219", about: "Fluid power: hydraulics and pneumatics" },
+  { id: "isa", name: "ISA-5.1", about: "Process plants: ISA-5.1 with ISO 10628" },
+];
 
-const pressureGauge: PartType = {
-  type: "pressure-gauge",
-  name: "Pressure gauge",
-  bounds: { x0: -14, y0: -14, x1: 14, y1: 20 },
-  ports: [{ name: "process", at: [0, 20], direction: [0, 1] }],
-  shapes: [
-    { kind: "polyline", points: [[0, 14], [0, 20]] },
-    { kind: "circle", centre: [0, 0], radius: 14, fill: "panel" },
-    { kind: "polyline", points: [[0, 0], [7, -8]] },
-    { kind: "circle", centre: [0, 0], radius: 1.6, fill: "ink" },
-  ],
-};
+/** The style of a new drawing, and of a file that names no style. */
+export const DEFAULT_STYLE: StyleId = "custom";
 
-export const partTypes: readonly PartType[] = [pump, ballValve, pressureGauge];
+export const findStyle = (id: unknown): Style | undefined => styles.find((style) => style.id === id);
 
-const byId: Record<PartTypeId, PartType> = {
-  "pump": pump,
-  "ball-valve": ballValve,
-  "pressure-gauge": pressureGauge,
-};
+// ------------------------------------------------------------------ groups
+
+/** One group of the parts library. */
+export interface Group { readonly id: GroupId; readonly name: string }
+
+/** The groups, in the order of the parts library. */
+export const groups: readonly Group[] = [
+  { id: "pumps-tanks", name: "Pumps and tanks" },
+  { id: "valves", name: "Valves" },
+  { id: "instruments", name: "Instruments" },
+  { id: "treatment", name: "Treatment" },
+];
+
+// ------------------------------------------------------------- part types
+
+/** The part types, in the order of the parts library. */
+export const partTypes: readonly PartType[] = [
+  pump, tank,
+  ballValve, solenoidValve, checkValve, reliefValve,
+  pressureGauge, temperatureGauge, flowMeter,
+  filter,
+];
+
+const byId = Object.fromEntries(partTypes.map((type) => [type.type, type])) as Record<PartTypeId, PartType>;
+
+/** The part types of one group, in the order of the parts library. */
+export const typesIn = (group: GroupId): PartType[] => partTypes.filter((type) => type.group === group);
+
+/** The symbol of a part type in a style. */
+export const symbolOf = (type: PartType, style: StyleId): PartSymbol => type.symbols[style];
 
 export const partType = (type: PartTypeId): PartType => byId[type];
 

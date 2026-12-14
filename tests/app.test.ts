@@ -88,6 +88,7 @@ describe("step 2: the page keeps what it does not know", () => {
   "format": "fluiddraw",
   "version": 1,
   "title": "Loop",
+  "style": "custom",
   "lastId": {"part": 2, "junction": 0, "line": 1, "state": 2},
   "fluids": [
     {"id": "water", "name": "Water", "letter": "W", "color": "#2b6cb0"}

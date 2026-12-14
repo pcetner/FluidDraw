@@ -1,7 +1,7 @@
 // Draws the document. A drag preview is a document too, so the preview and
 // the committed drawing use this one function.
 
-import type { Document, Part, PartTypeId } from "../core/model";
+import type { Angle, Document, Part, PartTypeId, StyleId } from "../core/model";
 import { falseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
 import { GRID, partBounds } from "../core/geometry";
@@ -9,7 +9,7 @@ import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
 import type { Overlay } from "./app";
 import type { Difference, Shown } from "./state-actions";
-import { paint, pointList, svg, symbol } from "./symbol";
+import { paint, pointList, svg, symbol, turnLetters } from "./symbol";
 import type { View } from "./view";
 
 export interface Layers {
@@ -23,6 +23,8 @@ export interface Layers {
 
 export interface Scene {
   readonly doc: Document;
+  /** The symbol style of the drawing. */
+  readonly style: StyleId;
   readonly selection: ReadonlySet<string>;
   readonly overlay: Overlay;
   readonly view: View;
@@ -44,7 +46,9 @@ const classes = (...names: (string | false | undefined)[]): string => names.filt
 interface PartNode {
   readonly g: SVGGElement;
   readonly type: PartTypeId;
+  readonly style: StyleId;
   readonly symbol: SVGGElement;
+  angle: Angle;
   classes: string;
   transform: string;
   position: string | undefined;
@@ -52,16 +56,17 @@ interface PartNode {
 const partNodes = new WeakMap<SVGGElement, Map<string, PartNode>>();
 
 function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<string>): void {
-  const { doc, selection, overlay } = scene;
+  const { doc, style, selection, overlay } = scene;
   let nodes = partNodes.get(layer);
   if (!nodes) { nodes = new Map(); partNodes.set(layer, nodes); }
   const order = doc.parts.map((part) => {
     const type = partType(part.type);
     const shown = scene.position?.(part);
     let node = nodes.get(part.id);
-    if (!node || node.type !== part.type) {
-      const drawn = symbol(type, shown?.position);
-      node = { g: svg("g", {}, [drawn]), type: part.type, symbol: drawn, classes: "", transform: "", position: shown?.position };
+    // Another style gives the part a new symbol. The body and the ports are the same, so nothing else moves.
+    if (!node || node.type !== part.type || node.style !== style) {
+      const drawn = symbol(type, style, shown?.position, part.angle);
+      node = { g: svg("g", {}, [drawn]), type: part.type, style, symbol: drawn, angle: part.angle, classes: "", transform: "", position: shown?.position };
       nodes.set(part.id, node);
     }
     const names = classes("part", selection.has(part.id) && "selected", overlay.ghosts.includes(part.id) && "ghost-part",
@@ -69,7 +74,8 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     if (names !== node.classes) { node.g.setAttribute("class", names); node.classes = names; }
     const transform = `translate(${part.at[0]} ${part.at[1]}) rotate(${part.angle})`;
     if (transform !== node.transform) { node.g.setAttribute("transform", transform); node.transform = transform; }
-    if (shown?.position !== node.position) { paint(node.symbol, type, shown?.position); node.position = shown?.position; }
+    if (part.angle !== node.angle) { turnLetters(node.symbol, type, style, part.angle); node.angle = part.angle; }
+    if (shown?.position !== node.position) { paint(node.symbol, type, style, shown?.position); node.position = shown?.position; }
     return node.g;
   });
   if (nodes.size > order.length) {
