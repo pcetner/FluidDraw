@@ -7,10 +7,14 @@ import { findJunction, findLine, findPart, isJunctionEnd, isPortEnd } from "../c
 import { linesAt, portIsFree } from "../core/connect";
 import { resetRoute } from "../core/edit";
 import { distance, partBounds } from "../core/geometry";
-import { partLabel, partType } from "../core/parts";
+import type { Fluid, Names } from "../core/names";
+import { findFluid, partFluid, partLabel } from "../core/names";
+import { partType } from "../core/parts";
 import { lineRoute } from "../core/route";
 import type { App } from "./app";
 import { newPart } from "./drag-parts";
+import type { FluidChoice, NameInfo } from "./name-actions";
+import { fluidChoices, lineTitle, nameInfo } from "./name-actions";
 import type { Card, StateRow } from "./state-actions";
 import { card, positionsInStates } from "./state-actions";
 
@@ -19,8 +23,12 @@ import { card, positionsInStates } from "./state-actions";
 /** A part at the other end of the lines from one port. */
 export interface Link {
   readonly part: Part;
-  /** "Ball valve 2" */
+  /** The name of the part: "WBV-002". */
   readonly label: string;
+  /** The name of its type: "Ball valve". */
+  readonly type: string;
+  /** The fluid of the part, if its lines have one. */
+  readonly fluid: Fluid | null;
   /** The port of the selected part that the lines start from. */
   readonly port: string;
 }
@@ -29,7 +37,7 @@ export interface Link {
  * The parts that lines join to a part, through junctions too. Each part is in
  * the list one time, at the first port that reaches it. A loose end is no part.
  */
-export function connectedParts(doc: Document, partId: string): Link[] {
+export function connectedParts(doc: Document, names: Names, partId: string): Link[] {
   const part = findPart(doc, partId);
   if (!part) return [];
   const links: Link[] = [];
@@ -45,7 +53,13 @@ export function connectedParts(doc: Document, partId: string): Link[] {
         for (const end of [line.from, line.to]) {
           if (isPortEnd(end)) {
             const other = findPart(doc, end.part);
-            if (other && !found.has(other.id)) { found.add(other.id); links.push({ part: other, label: partLabel(other), port: port.name }); }
+            if (other && !found.has(other.id)) {
+              found.add(other.id);
+              links.push({
+                part: other, label: partLabel(doc, names, other), type: partType(other.type).name,
+                fluid: findFluid(names.fluids, line.fluid ?? partFluid(doc, other)) ?? null, port: port.name,
+              });
+            }
           } else if (isJunctionEnd(end) && !seenJunctions.has(end.junction)) {
             seenJunctions.add(end.junction);
             queue.push(end);
@@ -70,7 +84,7 @@ function portsText(doc: Document, part: Part): string {
 /** One end of a line, as the panel shows it. */
 export interface EndInfo {
   readonly which: "from" | "to";
-  /** "Pump 1", "Junction" or "Loose end". */
+  /** The name of a part such as "WPU-001", "Junction" or "Loose end". */
   readonly text: string;
   /** More about the end: the name of the port, or the number of lines at the junction. */
   readonly detail: string;
@@ -80,10 +94,10 @@ export interface EndInfo {
   readonly loose: boolean;
 }
 
-function endInfo(doc: Document, which: "from" | "to", end: End): EndInfo {
+function endInfo(doc: Document, names: Names, which: "from" | "to", end: End): EndInfo {
   if (isPortEnd(end)) {
     const part = findPart(doc, end.part);
-    return { which, text: part ? partLabel(part) : "A part that is gone", detail: `Port ${end.port}`, part: part?.id ?? null, loose: false };
+    return { which, text: part ? partLabel(doc, names, part) : "A part that is gone", detail: `Port ${end.port}`, part: part?.id ?? null, loose: false };
   }
   if (isJunctionEnd(end)) {
     const count = linesAt(doc, end).length;
@@ -92,7 +106,8 @@ function endInfo(doc: Document, which: "from" | "to", end: End): EndInfo {
   return { which, text: "Loose end", detail: "Not connected", part: null, loose: true };
 }
 
-export const lineEnds = (doc: Document, line: Line): EndInfo[] => [endInfo(doc, "from", line.from), endInfo(doc, "to", line.to)];
+export const lineEnds = (doc: Document, names: Names, line: Line): EndInfo[] =>
+  [endInfo(doc, names, "from", line.from), endInfo(doc, names, "to", line.to)];
 
 /** Give lines the automatic route, as one undo step. Returns the number of lines that changed. */
 export function autoRoute(app: App, ids: readonly string[]): number {
@@ -117,9 +132,14 @@ export function hasOwnRoute(doc: Document, ids: readonly string[]): boolean {
 export interface PartPanel {
   readonly kind: "part";
   readonly part: Part;
-  /** The name and the number: "Ball valve 2". */
+  /** The name of the part: "WBV-002". */
   readonly title: string;
+  /** The name of its type: "Ball valve". */
   readonly sub: string;
+  /** The name, and whether the user typed it. */
+  readonly name: NameInfo;
+  /** "2 of 2 ports connected" */
+  readonly ports: string;
   /** The position in the state on the screen, and the normal position. Null for a part with no positions. */
   readonly card: Card | null;
   /** The position in every other state. */
@@ -130,9 +150,12 @@ export interface PartPanel {
 export interface LinePanel {
   readonly kind: "line";
   readonly line: Line;
+  /** "Water line", or "Line" for a line with no fluid. */
   readonly title: string;
-  /** "Pump 1 to Ball valve 2" */
+  /** "WPU-001 to WBV-002" */
   readonly sub: string;
+  /** The fluids that the line can have. */
+  readonly fluids: readonly FluidChoice[];
   readonly ends: readonly EndInfo[];
   /** True if the line has the automatic route. */
   readonly automatic: boolean;
@@ -170,16 +193,20 @@ export function panel(app: App): Panel | null {
   if (total === 0) return null;
   if (total === 1 && selected.parts.length === 1) {
     const part = findPart(doc, selected.parts[0]!)!;
+    const name = nameInfo(app, part);
     return {
-      kind: "part", part, title: partLabel(part), sub: portsText(doc, part), card: card(app),
-      others: positionsInStates(app, part).filter((row) => !row.shown), links: connectedParts(doc, part.id),
+      kind: "part", part, title: name.name, sub: partType(part.type).name, name, ports: portsText(doc, part), card: card(app),
+      others: positionsInStates(app, part).filter((row) => !row.shown), links: connectedParts(doc, app.names, part.id),
     };
   }
   if (total === 1 && selected.lines.length === 1) {
     const line = findLine(doc, selected.lines[0]!)!;
-    const ends = lineEnds(doc, line);
+    const ends = lineEnds(doc, app.names, line);
     const name = (end: EndInfo): string => (end.part ? end.text : end.text.toLowerCase());
-    return { kind: "line", line, title: "Line", sub: `${ends[0]!.text} to ${name(ends[1]!)}`, ends, automatic: line.bends.length === 0 };
+    return {
+      kind: "line", line, title: lineTitle(app, line), sub: `${ends[0]!.text} to ${name(ends[1]!)}`,
+      fluids: fluidChoices(app, line), ends, automatic: line.bends.length === 0,
+    };
   }
   if (total === 1) {
     const id = selected.junctions[0]!;

@@ -3,22 +3,106 @@
 // must keep the rules below. A failure prints the seed and the shortest
 // sequence found that still fails.
 //
+// Step 5: between the edits, the sequence gives lines a fluid, types names,
+// and changes the letters, the name style and the number range. After every
+// operation all names are different, and a typed name is as the user typed it.
+//
 // FUZZ_SEEDS=2000 npm test   runs more sequences.
 // FUZZ_FROM=1234 FUZZ_SEEDS=1 npm test   runs one seed again.
 
 import { describe, expect, it } from "vitest";
-import type { Document, End, Line, PortEnd, Vec } from "../src/core/model";
+import type { Document, End, Line, PartTypeId, PortEnd, Vec } from "../src/core/model";
 import { emptyDocument, isPortEnd } from "../src/core/model";
 import { linesAt, sameEnd } from "../src/core/connect";
 import { idSource } from "../src/core/edit";
 import { partBounds, resolveEnd, routeIsBroken, routeLength, same, simplify } from "../src/core/geometry";
-import { partType } from "../src/core/parts";
+import type { NameStyleId, Names } from "../src/core/names";
+import {
+  BUILT_IN_FLUIDS, DEFAULT_NAMING, namesProblem, numberAgain, partNameProblem, setArea, setFluid, setLetters, setNameStyle, setPartName, settle,
+} from "../src/core/names";
+import { partType, partTypes } from "../src/core/parts";
 import { conflictsOf, isBlocked, isUserRouted, lineRoute } from "../src/core/route";
 import { runPoints, tapOf } from "../src/core/slide";
 import { clearRouteExists, entersRect, overlaps, throughBodies } from "./clear";
 import { deepFreeze, routeProblem } from "./helpers";
 import type { Op, State } from "./random-ops";
-import { apply, pickFrom, randomOps, somePorts } from "./random-ops";
+import { apply, pickFrom, random, randomOps, somePorts } from "./random-ops";
+
+// ------------------------------------------------- names and fluids (step 5)
+
+/** An operation on the names: the fluid of a line, a typed name, or a setting of the names. */
+type NameOp =
+  | { readonly kind: "fluid"; readonly pick: number; readonly fluid: string | undefined }
+  | { readonly kind: "type-name"; readonly pick: number; readonly text: string }
+  | { readonly kind: "suggested-name"; readonly pick: number }
+  | { readonly kind: "letters"; readonly type: PartTypeId; readonly text: string }
+  | { readonly kind: "name-style"; readonly style: NameStyleId }
+  | { readonly kind: "area"; readonly area: number }
+  | { readonly kind: "number-again" };
+type Step = Op | NameOp;
+
+const NAME_KINDS = new Set<string>(["fluid", "type-name", "suggested-name", "letters", "name-style", "area", "number-again"]);
+const isNameOp = (op: Step): op is NameOp => NAME_KINDS.has(op.kind);
+
+// Names that are the suggested names of other parts now or later, and letters that two types then share.
+const TYPED = ["Main", "main", "BV-002", "WBV-001", "PU-001", "APG-001", "0V1", "0V2", "P-001", "FL-0100"];
+const LETTERS = ["BV", "PU", "V", "X", "PG", "TK"];
+
+/** The operations of a seed, with operations on the names between them. The same seed gives the same list. */
+function withNameOps(seed: number): Step[] {
+  const r = random(seed * 7919 + 13);
+  const int = (n: number): number => Math.floor(r() * n);
+  const out: Step[] = [];
+  for (const [i, op] of randomOps(seed).entries()) {
+    out.push(op);
+    if (i < 3 || r() > 0.45) continue;
+    const roll = r();
+    if (roll < 0.34) out.push({ kind: "fluid", pick: r(), fluid: [BUILT_IN_FLUIDS[0]!.id, BUILT_IN_FLUIDS[1]!.id, undefined][int(3)] });
+    else if (roll < 0.58) out.push({ kind: "type-name", pick: r(), text: TYPED[int(TYPED.length)]! });
+    else if (roll < 0.66) out.push({ kind: "suggested-name", pick: r() });
+    else if (roll < 0.80) out.push({ kind: "letters", type: partTypes[int(partTypes.length)]!.type, text: LETTERS[int(LETTERS.length)]! });
+    else if (roll < 0.88) out.push({ kind: "name-style", style: (["fluiddraw", "isa", "iso"] as const)[int(3)]! });
+    else if (roll < 0.94) out.push({ kind: "area", area: int(10) });
+    else out.push({ kind: "number-again" });
+  }
+  return out;
+}
+
+/** Do one operation on the names as the page does it. `changed` is the part whose typed name the operation can change. */
+function applyName(doc: Document, names: Names, op: NameOp): { doc: Document; names: Names; changed?: string } {
+  switch (op.kind) {
+    case "fluid": {
+      const line = pickFrom(doc.lines, op.pick);
+      return { doc: line ? setFluid(doc, line.id, op.fluid).doc : doc, names };
+    }
+    case "type-name": {
+      const part = pickFrom(doc.parts, op.pick);
+      // The page refuses a name that another part has.
+      if (!part || partNameProblem(doc, names, part.id, op.text)) return { doc, names };
+      return { doc: setPartName(doc, part.id, op.text), names, changed: part.id };
+    }
+    case "suggested-name": {
+      const part = pickFrom(doc.parts, op.pick);
+      return part ? { doc: setPartName(doc, part.id, undefined), names, changed: part.id } : { doc, names };
+    }
+    case "letters": return { doc, names: { ...names, naming: setLetters(names.naming, op.type, op.text) } };
+    case "name-style": return { doc, names: { ...names, naming: setNameStyle(names.naming, op.style) } };
+    case "area": return { doc, names: { ...names, naming: setArea(names.naming, op.area) } };
+    case "number-again": return { doc: numberAgain(doc, names), names };
+  }
+}
+
+/** The first rule of the names that the document breaks, or undefined. `changed`: the part whose typed name the operation changed. */
+function nameFlaw(doc: Document, names: Names, before: Document, changed: string | undefined): string | undefined {
+  const flaw = namesProblem(doc, names);
+  if (flaw) return flaw;
+  const old = new Map(before.parts.map((part) => [part.id, part]));
+  for (const part of doc.parts) {
+    const was = old.get(part.id);
+    if (was && part.id !== changed && was.name !== part.name) return `the typed name of part ${part.id} changed from ${JSON.stringify(was.name)} to ${JSON.stringify(part.name)}`;
+  }
+  return undefined;
+}
 
 
 // ------------------------------------------------------------------ rules
@@ -156,24 +240,42 @@ const env = (name: string, fallback: number): number => {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 };
 
-interface Stats { lines: number; blocked: number; steps: number; changed: number; junctions: number; user: number; why: Record<string, number> }
+interface Stats {
+  lines: number; blocked: number; steps: number; changed: number; junctions: number; user: number; why: Record<string, number>;
+  nameOps: number; nameChanges: number; typed: number; fluidLines: number;
+}
 
-function run(ops: readonly Op[], stats?: Stats): string | undefined {
+function run(ops: readonly Step[], stats?: Stats): string | undefined {
   const state: State = { doc: deepFreeze({ ...emptyDocument }), history: [], ids: idSource() };
+  // The fluids and the naming of the drawing. Undo brings them back with the document, as on the page.
+  let names: Names = { fluids: BUILT_IN_FLUIDS, naming: DEFAULT_NAMING };
+  const namesHistory: Names[] = [];
   for (const [step, op] of ops.entries()) {
-    const before = state.doc;
-    let next: Document;
+    const before = state.doc, namesBefore = names;
+    let next: Document, renamed: string | undefined;
     try {
       // Every document is frozen, so an operation that changes its input throws here.
-      next = deepFreeze(apply(state, op));
+      if (op.kind === "undo") {
+        const depth = state.history.length;
+        next = apply(state, op);
+        if (depth > 0) names = namesHistory.pop()!;
+      } else {
+        let made: Document;
+        if (isNameOp(op)) ({ doc: made, names, changed: renamed } = applyName(before, names, op));
+        else made = apply(state, op);
+        // The page gives new parts their numbers and new lines their fluid at every change.
+        next = deepFreeze(settle(deepFreeze(made), names, { doc: before, names: namesBefore }));
+      }
     } catch (error) {
       return `step ${step} ${JSON.stringify(op)} threw: ${error instanceof Error ? error.stack ?? error.message : String(error)}`;
     }
-    if (op.kind !== "undo" && next !== before) state.history.push(before);
+    if (op.kind !== "undo" && (next !== before || names !== namesBefore)) { state.history.push(before); namesHistory.push(namesBefore); }
     state.doc = next;
     let flaw: string | undefined;
     try {
-      flaw = problem(next, before, op);
+      flaw = isNameOp(op) ? undefined : problem(next, before, op);
+      // After Undo, the typed names are those of the earlier document, so only the names themselves are checked.
+      flaw ??= op.kind === "undo" ? namesProblem(next, names) : nameFlaw(next, names, before, renamed);
     } catch (error) {
       flaw = `the check threw: ${error instanceof Error ? error.stack ?? error.message : String(error)}`;
     }
@@ -181,6 +283,9 @@ function run(ops: readonly Op[], stats?: Stats): string | undefined {
     if (stats) {
       stats.steps++;
       if (next !== before) stats.changed++;
+      if (isNameOp(op)) { stats.nameOps++; if (next !== before || names !== namesBefore) stats.nameChanges++; }
+      stats.typed += next.parts.filter((part) => part.name !== undefined).length;
+      stats.fluidLines += next.lines.filter((line) => line.fluid !== undefined).length;
       stats.junctions += next.junctions.length;
       stats.user += next.lines.filter((line) => isUserRouted(next, line)).length;
       stats.lines += next.lines.length;
@@ -197,7 +302,7 @@ function run(ops: readonly Op[], stats?: Stats): string | undefined {
 }
 
 /** Take operations away while the sequence still fails. */
-function shorten(ops: readonly Op[]): Op[] {
+function shorten(ops: readonly Step[]): Step[] {
   let current = [...ops];
   for (let changed = true; changed;) {
     changed = false;
@@ -213,24 +318,32 @@ describe("item 6: random sequences of edits", () => {
   const from = env("FUZZ_FROM", 1), count = env("FUZZ_SEEDS", 400);
 
   it(`keeps the rules through ${count} sequences of 15 to 25 operations`, () => {
-    const stats: Stats = { lines: 0, blocked: 0, steps: 0, changed: 0, junctions: 0, user: 0, why: {} };
+    const stats: Stats = { lines: 0, blocked: 0, steps: 0, changed: 0, junctions: 0, user: 0, why: {}, nameOps: 0, nameChanges: 0, typed: 0, fluidLines: 0 };
     const failures: string[] = [];
     for (let seed = from; seed < from + count && failures.length < 3; seed++) {
-      const ops = randomOps(seed);
-      expect(ops.length).toBeGreaterThanOrEqual(15);
-      expect(ops.length).toBeLessThanOrEqual(25);
+      const edits = randomOps(seed);
+      expect(edits.length).toBeGreaterThanOrEqual(15);
+      expect(edits.length).toBeLessThanOrEqual(25);
+      const ops = withNameOps(seed);
+      expect(ops.filter((op) => !isNameOp(op))).toEqual(edits);
       if (!run(ops, stats)) continue;
       const short = shorten(ops);
       failures.push(`seed ${seed}, shortened from ${ops.length} to ${short.length} operations:\n${short.map((op) => `  ${JSON.stringify(op)}`).join("\n")}\n${run(short)}`);
     }
     console.log(`random edits: ${count} sequences, ${stats.steps} operations of which ${stats.changed} changed the document. `
       + `Line states ${stats.lines}: ${stats.user} user-routed, ${stats.blocked} with no clear route `
-      + `(${(100 * stats.blocked / Math.max(1, stats.lines)).toFixed(1)}%). Junction states ${stats.junctions}. Why no clear route: ${JSON.stringify(stats.why)}`);
+      + `(${(100 * stats.blocked / Math.max(1, stats.lines)).toFixed(1)}%). Junction states ${stats.junctions}. Why no clear route: ${JSON.stringify(stats.why)}. `
+      + `Operations on names ${stats.nameOps}, of which ${stats.nameChanges} changed something. Typed-name states ${stats.typed}. Line states with a fluid ${stats.fluidLines}.`);
+    expect(stats.nameChanges).toBeGreaterThan(count);
+    expect(stats.typed).toBeGreaterThan(count);
+    expect(stats.fluidLines).toBeGreaterThan(count);
     if (failures.length) throw new Error(`\n${failures.join("\n\n")}`);
   }, 60_000 + count * 200);
 
   it("the same seed gives the same sequence", () => {
     expect(randomOps(7)).toEqual(randomOps(7));
     expect(randomOps(7)).not.toEqual(randomOps(8));
+    expect(withNameOps(7)).toEqual(withNameOps(7));
+    expect(withNameOps(7).some(isNameOp)).toBe(true);
   });
 });

@@ -5,9 +5,13 @@ import type { Angle, Document, Part, PartTypeId, StyleId } from "../core/model";
 import { falseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
 import { GRID, partBounds } from "../core/geometry";
+import type { Fluid } from "../core/names";
+import { COLOR, findFluid } from "../core/names";
 import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
 import type { Overlay } from "./app";
+import type { Label, LabelMemory, Wanted } from "./labels";
+import { estimateWidth, placeLabels } from "./labels";
 import type { Difference, Shown } from "./state-actions";
 import { paint, pointList, svg, symbol, turnLetters } from "./symbol";
 import type { View } from "./view";
@@ -34,11 +38,59 @@ export interface Scene {
   readonly position?: (part: Part) => Shown | undefined;
   /** The parts that differ between the two states that the page compares. Null: no comparison. */
   readonly differences?: readonly Difference[] | null;
+  /** The name of each part, by part ID. Without it, the drawing shows no names. */
+  readonly names?: ReadonlyMap<string, string> | null;
+  /** The fluids of the drawing. A line has the colour of its fluid. */
+  readonly fluids?: readonly Fluid[];
+  /** Changes when another drawing opens. The names then forget the sides that they had. */
+  readonly drawing?: number;
+}
+
+/**
+ * The colour of a fluid on the page, as a CSS value. A built-in fluid has a
+ * colour for each theme. Null for a fluid with no colour, and for no fluid:
+ * the line then has the colour of the symbols.
+ */
+export function fluidColour(fluid: Fluid | undefined): string | null {
+  if (!fluid) return null;
+  if (fluid.color !== undefined && COLOR.test(fluid.color)) return fluid.color;
+  return fluid.id === "water" ? "var(--water)" : fluid.id === "air" ? "var(--air)" : null;
 }
 
 // Sizes in screen pixels. They stay the same at every zoom.
 const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10, FALSE_R = 9;
-const SET_MARK_R = 3, SET_MARK_GAP = 3, DIFFER_LABEL_GAP = 9, DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6;
+const SET_MARK_R = 3, SET_MARK_GAP = 3, DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6;
+/** A text takes this much height for each unit of its font size. */
+const LINE_HEIGHT = 1.2;
+
+/**
+ * The font size of a name, in page units. It is 11.5 pixels on the screen
+ * near the normal zoom, and it stays between 11 and 14 page units, so a name
+ * grows with the drawing and does not cover it when the drawing is small.
+ */
+export const nameSize = (scale: number): number => Math.min(14, Math.max(11, 11.5 / scale));
+
+// The width of a text, measured in the font of the page. A page that cannot measure uses an estimate.
+let pen: CanvasRenderingContext2D | null | undefined;
+const widths = new Map<string, number>();
+function textWidth(text: string, size: number, weight: 400 | 600): number {
+  if (pen === undefined) {
+    pen = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    // The widths of the font that the page showed before its own font arrived are wrong.
+    if (pen) void document.fonts?.ready.then(() => widths.clear());
+  }
+  if (!pen) return estimateWidth(text, size);
+  const key = `${weight} ${text}`;
+  let em = widths.get(key);
+  if (em === undefined) {
+    pen.font = `${weight} 100px ${getComputedStyle(document.documentElement).getPropertyValue("--sans") || "sans-serif"}`;
+    em = pen.measureText(text).width / 100;
+    widths.set(key, em);
+  }
+  return em * size;
+}
+
+const memories = new WeakMap<SVGGElement, { drawing: number | undefined; sides: LabelMemory }>();
 /** The dots of the paper are at least this many screen pixels apart. */
 const DOT_SPACE = 14;
 /** Radius of the dot on a junction of three or more lines, in page units. */
@@ -91,7 +143,8 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
   if (!same) layer.replaceChildren(...order);
 }
 
-export function render(layers: Layers, scene: Scene): void {
+/** Draws the scene. Returns the texts beside the parts at their places: the names, and the changes of a comparison. */
+export function render(layers: Layers, scene: Scene): Label[] {
   const { doc, selection, overlay, view } = scene;
   const px = 1 / view.scale; // one screen pixel in page units
   const transform = `translate(${view.x} ${view.y}) scale(${view.scale})`;
@@ -108,10 +161,13 @@ export function render(layers: Layers, scene: Scene): void {
   layers.lines.replaceChildren(...doc.lines.flatMap((line) => {
     const route = lineRoute(doc, line);
     if (route.length < 2) return [];
-    return [svg("polyline", {
+    const node = svg("polyline", {
       points: pointList(route),
       class: classes("line", selection.has(line.id) && "selected", scene.hover === line.id && "hover", targetLines.has(line.id) && "target"),
-    })];
+    });
+    const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid));
+    if (colour) node.style.setProperty("--wire", colour);
+    return [node];
   }));
 
   // While the page compares two states, everything but the parts that differ is faint.
@@ -136,21 +192,42 @@ export function render(layers: Layers, scene: Scene): void {
       x: b.x0 - gap, y: b.y0 - gap, width: b.x1 - b.x0 + 2 * gap, height: b.y1 - b.y0 + 2 * gap, rx: HALO_ROUND * px, class: "halo",
     }));
   }
-  // A label such as "Open to closed" at each part that differs.
+  // The name of each part, and a text such as "Open to closed" at each part that differs. Each goes to a
+  // side of its part that is clear of the lines, the ports, the other parts and the other texts.
+  const nameFont = nameSize(view.scale), changeFont = DIFFER_FONT * px;
+  const differing = new Set(differences?.map((d) => d.part.id));
+  const wanted: Wanted[] = [];
+  for (const part of doc.parts) {
+    const text = scene.names?.get(part.id);
+    if (text) wanted.push({ part, kind: "name", text, width: textWidth(text, nameFont, 400), height: nameFont * LINE_HEIGHT });
+  }
   for (const difference of differences ?? []) {
-    const b = partBounds(difference.part);
-    const label = svg("text", {
-      x: (b.x0 + b.x1) / 2, y: b.y0 - DIFFER_LABEL_GAP * px, "text-anchor": "middle", "font-size": DIFFER_FONT * px, "stroke-width": 4 * px, class: "differ-label",
+    wanted.push({ part: difference.part, kind: "change", text: difference.change, width: textWidth(difference.change, changeFont, 600), height: changeFont * LINE_HEIGHT });
+  }
+  let memory = memories.get(layers.marks);
+  if (!memory || memory.drawing !== scene.drawing) { memory = { drawing: scene.drawing, sides: new Map() }; memories.set(layers.marks, memory); }
+  const labels = placeLabels(doc, wanted, memory.sides);
+  for (const label of labels) {
+    const change = label.kind === "change";
+    const node = svg("text", {
+      x: (label.box.x0 + label.box.x1) / 2, y: (label.box.y0 + label.box.y1) / 2, dy: "0.36em", "text-anchor": "middle",
+      "font-size": change ? changeFont : nameFont, "stroke-width": (change ? 4 : 3) * px,
+      class: change ? "differ-label" : classes("name-label", selection.has(label.part) && "selected", scene.hover === label.part && "hover", differing.has(label.part) && "differs"),
     });
-    label.textContent = difference.change;
-    marks.push(label);
+    node.textContent = label.text;
+    marks.push(node);
   }
   for (const junction of doc.junctions) {
-    const solid = linesAt(doc, { junction: junction.id }).length >= 3;
-    marks.push(svg("circle", {
+    const lines = linesAt(doc, { junction: junction.id });
+    const solid = lines.length >= 3;
+    const node = svg("circle", {
       cx: junction.at[0], cy: junction.at[1], r: solid ? JUNCTION_R : OPEN_JUNCTION_R * px,
       class: classes("junction", !solid && "open", selection.has(junction.id) && "selected", scene.hover === junction.id && "hover"),
-    }));
+    });
+    // A junction has the colour of the fluid of its lines.
+    const colour = fluidColour(findFluid(scene.fluids ?? [], lines.find((line) => line.fluid !== undefined)?.fluid));
+    if (colour) node.style.setProperty("--wire", colour);
+    marks.push(node);
   }
   for (const end of looseEnds(doc)) {
     marks.push(svg("circle", { cx: end.at[0], cy: end.at[1], r: LOOSE_R * px, class: "loose" }));
@@ -178,4 +255,5 @@ export function render(layers: Layers, scene: Scene): void {
     marks.push(svg("rect", { x: m.x0, y: m.y0, width: m.x1 - m.x0, height: m.y1 - m.y0, class: "marquee" }));
   }
   layers.marks.replaceChildren(...marks);
+  return labels;
 }

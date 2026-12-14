@@ -19,8 +19,9 @@
   --dot:rgba(255,252,245,.075);
   --shadow:0 10px 30px rgba(0,0,0,.38),0 1px 3px rgba(0,0,0,.3);
   --shade:rgba(8,8,7,.56);
-  /* A line has no fluid yet, so it has the colour of the symbols. Step 6 gives each fluid a colour. */
-  --wire:var(--ink);
+  /* A line has the colour of its fluid: --water and --air for the built-in fluids. A line with no fluid has
+     the colour of the symbols. Green and red stay for the positions of parts. */
+  --wire:var(--ink); --water:#84a9c4; --air:#a9b8ad;
   --sans:"FluidDraw Sans","IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
   color-scheme:dark;
 }
@@ -30,7 +31,7 @@
   --ink:#1b1a18; --ink-2:#57544e; --ink-3:#716d66;
   --sand:#7c6230; --sand-soft:rgba(150,120,60,.14);
   --go:#2b7a4e; --go-fill:#6dbb8d; --stop:#b23e30; --stop-fill:#e48a7d; --change:#9a6a10;
-  --dot:rgba(20,18,12,.13);
+  --dot:rgba(20,18,12,.13); --water:#376d93; --air:#5d7565;
   --shadow:0 10px 30px rgba(30,25,15,.12),0 1px 3px rgba(30,25,15,.1);
   --shade:rgba(60,56,48,.32);
   color-scheme:light;

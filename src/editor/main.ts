@@ -2,6 +2,7 @@
 
 import { write } from "../core/file";
 import type { Document, Vec } from "../core/model";
+import { partNames } from "../core/names";
 import { App } from "./app";
 import { installCanvas } from "./canvas";
 import { installChrome } from "./chrome";
@@ -39,16 +40,21 @@ const layers: Layers = {
 const app = new App();
 const runner = new GestureRunner(app, stage);
 
-app.draw(() => render(layers, {
-  doc: app.shown, style: app.style, selection: app.selection, hover: app.hover, overlay: app.overlay, view: app.view,
-  position: (part) => shownPosition(app.states, app.stateId, part),
-  differences: comparison(app, app.shown.parts)?.differences ?? null,
-}));
+app.draw(() => {
+  app.labels = render(layers, {
+    doc: app.shown, style: app.style, selection: app.selection, hover: app.hover, overlay: app.overlay, view: app.view,
+    position: (part) => shownPosition(app.states, app.stateId, part),
+    differences: comparison(app, app.shown.parts)?.differences ?? null,
+    // The names are those of the committed drawing, so no name changes in the middle of a drag.
+    names: app.showNames ? partNames(app.doc, app.names) : null,
+    fluids: app.fluids, drawing: app.loads,
+  });
+});
 const chrome = installChrome(app, stage);
 const library = installLibrary(app, runner);
 app.view = fitView(undefined, chrome.page.size(), chrome.page.room());
 const states = installStates(app, chrome);
-installSide(app, { page: chrome.page, tell: states.tell });
+installSide(app, { page: chrome.page, tell: states.tell, notice: chrome.notice });
 const files = installFiles(app, runner, chrome, browserStore());
 const menus = installMenus(app, stage, chrome, files, states);
 installCanvas(app, runner, stage, canvas, { partDoubleClick: (id) => states.switchPart(id), contextMenu: menus.context });
@@ -62,6 +68,12 @@ if (import.meta.env.DEV) {
     states: () => app.states,
     stateId: (): string => app.stateId,
     style: (): string => app.style,
+    /** The name of each part, by part ID. */
+    names: (): Record<string, string> => Object.fromEntries(partNames(app.doc, app.names)),
+    /** The texts beside the parts, with their boxes in page units. */
+    labels: () => app.labels,
+    fluids: () => app.fluids,
+    naming: () => app.naming,
     selection: (): string[] => [...app.selection],
     view: () => app.view,
     /** The text of the open drawing as a file. */

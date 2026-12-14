@@ -1,0 +1,461 @@
+// Names and numbers of parts, and the fluid of a line.
+//
+// Every part has a suggested name, such as WBV-001: the letter of the fluid
+// (W), the letters of the part type (BV), the digit of the number range (0)
+// and the number of the part (01). A part can have a typed name in its place.
+// No two parts of a drawing have the same name.
+//
+// A line can have a fluid. A part takes the letter of its fluid from the
+// lines at its ports.
+//
+// Every function takes a document and returns a new document. No function
+// changes its input, and each returns its input when there is nothing to change.
+
+import type { Document, End, Line, Part, PartType, PartTypeId } from "./model";
+import { findLine, findPart, isJunctionEnd, isPortEnd } from "./model";
+import { partBounds } from "./geometry";
+import { partType } from "./parts";
+
+// ----------------------------------------------------------------- fluids
+
+export interface Fluid {
+  /** Permanent. Lines name the fluid by it. */
+  readonly id: string;
+  /** The name on the page, for example "Water". */
+  readonly name: string;
+  /** The letter in the names of parts, for example "W". */
+  readonly letter: string;
+  /** The colour of the lines, as "#rgb" or "#rrggbb". Without it, the page chooses a colour that fits its theme. */
+  readonly color?: string;
+}
+
+/** The fluids that every drawing has. */
+export const BUILT_IN_FLUIDS: readonly Fluid[] = [
+  { id: "water", name: "Water", letter: "W" },
+  { id: "air", name: "Compressed air", letter: "A" },
+];
+
+export const MAX_FLUID_NAME = 60;
+/** The letter of a fluid has at most this many characters. */
+export const MAX_FLUID_LETTER = 3;
+export const COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+/** The fluids of a drawing: its own, and then each built-in fluid that it does not have. */
+export function withBuiltInFluids(fluids: readonly Fluid[]): readonly Fluid[] {
+  const missing = BUILT_IN_FLUIDS.filter((fluid) => !fluids.some((own) => own.id === fluid.id));
+  return missing.length === 0 ? fluids : [...fluids, ...missing];
+}
+
+export const findFluid = (fluids: readonly Fluid[], id: string | undefined): Fluid | undefined =>
+  (id === undefined ? undefined : fluids.find((fluid) => fluid.id === id));
+
+// ------------------------------------------------------------ name styles
+
+export type NameStyleId = "fluiddraw" | "isa" | "iso";
+
+/** One way to name parts, with its default letters. */
+export interface NameStyle {
+  readonly id: NameStyleId;
+  /** The name on the page. */
+  readonly name: string;
+  /** What the settings say about the style. */
+  readonly about: string;
+  /** True if a name starts with the letter of the fluid. */
+  readonly fluid: boolean;
+  /** The default letters of each part type. */
+  readonly letters: Readonly<Record<PartTypeId, string>>;
+  /** What the settings say about the default letters of a part type, where they do not come from the standard. */
+  readonly notes: Readonly<Partial<Record<PartTypeId, string>>>;
+  /** The name from the prefix, the digit of the number range and the number. */
+  readonly form: (prefix: string, area: number, number: number) => string;
+}
+
+/** WBV-001: a hyphen, the digit of the number range, and the number with two digits or more. */
+const hyphenForm = (prefix: string, area: number, number: number): string => `${prefix}-${area}${String(number).padStart(2, "0")}`;
+
+const NOT_ISA = "Not from ISA-5.1";
+const ISO_OTHER = "The letter for all other equipment";
+
+export const nameStyles: readonly NameStyle[] = [
+  {
+    id: "fluiddraw",
+    name: "FluidDraw",
+    about: "The first letter comes from the fluid of the line. Water gives W, so a water flow meter is WFM. A part on a line with no fluid has no first letter.",
+    fluid: true,
+    letters: {
+      "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
+      "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
+    },
+    notes: {},
+    form: hyphenForm,
+  },
+  {
+    // Letters of ANSI/ISA-5.1-2009. The first letter is the measured variable, and the next letters are the function.
+    id: "isa",
+    name: "ISA",
+    about: "Letters of ISA-5.1: the first letter is what the part measures or starts, and the next letters are what it does. "
+      + "A name has no letter for the fluid. ISA-5.1 names instruments and valves, so the letters for a pump, a tank, a filter and a check valve are common ones. "
+      + "The letters are not checked by a person who knows the standard.",
+    fluid: false,
+    letters: {
+      // Not instruments, so ISA-5.1 has no letters for them. P, TK and F are common equipment letters.
+      "pump": "P", "tank": "TK", "filter": "F",
+      // Table 4.1: H is hand, V is valve. Table A.3.2 allows HV. Clause 3.1.21: a hand block valve is not a control valve, so a tag is the choice of the user.
+      "ball-valve": "HV",
+      // Table 4.1: X is unclassified, V is valve. Table A.3.2 allows XV. Clause 4.2 note 25 and A.13.4 give Y to a solenoid valve that pilots another valve, with the letter of its loop, such as FY.
+      "solenoid-valve": "XV",
+      // Clause 3.1.21 leaves a self-actuated check valve out of the control valves. ISA-5.1 has no letters for it.
+      "check-valve": "CK",
+      // Clause 4.2 note 14 (a) and Table A.3.2: pressure safety valve, for a relief valve too.
+      "relief-valve": "PSV",
+      // Table 4.1: P is pressure, T is temperature, I is indicate. A.13.3: PI and TI are the common usage. A.13.2 recommends PG and TG.
+      "pressure-gauge": "PI", "temperature-gauge": "TI",
+      // Table 4.1: F is flow, I is indicate. Table A.3.1 allows FI.
+      "flow-meter": "FI",
+    },
+    notes: { "pump": NOT_ISA, "tank": NOT_ISA, "filter": NOT_ISA, "check-valve": NOT_ISA },
+    form: hyphenForm,
+  },
+  {
+    // The component code of ISO 1219-2:1995: the number of the circuit, a letter and the number of the component, as in 1V2.
+    // Compared with the text of the 1995 edition as IS 7513-2:2002 prints it (law.resource.org) and with two Festo
+    // Didactic textbooks (TP 101 and TP 501). They agree on P for a pump, V for a valve and Z for other equipment, and
+    // Festo names a filter 0Z1. No source that was opened names a tank, a gauge or a flow meter: Z is the rule for
+    // "all other equipment". The 2012 edition has no letters at all.
+    id: "iso",
+    name: "ISO",
+    about: "The code of ISO 1219-2, 1995 edition: the digit of the number range, one letter for the kind of part, and the number. "
+      + "A name has no letter for the fluid. The 2012 edition of the standard uses no letters. Not checked against the standard.",
+    fluid: false,
+    letters: {
+      "pump": "P", "tank": "Z", "ball-valve": "V", "solenoid-valve": "V", "check-valve": "V", "relief-valve": "V",
+      "pressure-gauge": "Z", "temperature-gauge": "Z", "flow-meter": "Z", "filter": "Z",
+    },
+    notes: { "tank": ISO_OTHER, "pressure-gauge": ISO_OTHER, "temperature-gauge": ISO_OTHER, "flow-meter": ISO_OTHER, "filter": ISO_OTHER },
+    form: (prefix, area, number) => `${area}${prefix}${number}`,
+  },
+];
+
+export const DEFAULT_NAME_STYLE: NameStyleId = "fluiddraw";
+export const findNameStyle = (id: unknown): NameStyle | undefined => nameStyles.find((style) => style.id === id);
+const styleOf = (naming: Naming): NameStyle => findNameStyle(naming.style) ?? nameStyles[0]!;
+
+// ----------------------------------------------------------------- naming
+
+/** How the parts of one drawing get their names. It is in the file as `library.naming`. */
+export interface Naming {
+  readonly style: NameStyleId;
+  /** The letters that the user changed, by part type. Every other type has the default letters of the style. */
+  readonly letters: Readonly<Partial<Record<PartTypeId, string>>>;
+  /** The number range: the digit before the number. 0 gives 001, and 1 gives 101. */
+  readonly area: number;
+}
+
+export const DEFAULT_NAMING: Naming = { style: DEFAULT_NAME_STYLE, letters: {}, area: 0 };
+export const MAX_AREA = 9;
+/** The letters of a part type have at most this many characters. */
+export const MAX_LETTERS = 6;
+export const MAX_NAME = 40;
+/** A number in a file is at most this. */
+export const MAX_NUMBER = 99999;
+
+/** What the names of a drawing depend on, besides its parts and lines. */
+export interface Names {
+  readonly fluids: readonly Fluid[];
+  readonly naming: Naming;
+}
+
+export const lettersOf = (naming: Naming, type: PartTypeId): string => naming.letters[type] ?? styleOf(naming).letters[type];
+
+export type LettersProblem = "empty" | "long" | "space";
+
+/** Why a part type or a fluid cannot have these letters, or undefined. */
+export function lettersProblem(text: string, max: number = MAX_LETTERS): LettersProblem | undefined {
+  if (text === "") return "empty";
+  if (/\s/.test(text) || /[\u0000-\u001f\u007f]/.test(text)) return "space";
+  if (text.length > max) return "long";
+  return undefined;
+}
+
+/** Give a part type other letters. The default letters of the style remove the entry. */
+export function setLetters(naming: Naming, type: PartTypeId, letters: string): Naming {
+  if (lettersOf(naming, type) === letters || lettersProblem(letters)) return naming;
+  const { [type]: _old, ...rest } = naming.letters;
+  return { ...naming, letters: letters === styleOf(naming).letters[type] ? rest : { ...rest, [type]: letters } };
+}
+
+/** Use another name style. The table has the default letters of that style. */
+export function setNameStyle(naming: Naming, style: NameStyleId): Naming {
+  return naming.style === style ? naming : { ...naming, style, letters: {} };
+}
+
+/** Put the default letters of the style back. */
+export function resetLetters(naming: Naming): Naming {
+  return Object.keys(naming.letters).length === 0 ? naming : { ...naming, letters: {} };
+}
+
+export function setArea(naming: Naming, area: number): Naming {
+  if (!Number.isInteger(area) || area < 0 || area > MAX_AREA || area === naming.area) return naming;
+  return { ...naming, area };
+}
+
+// ------------------------------------------------------------ connections
+
+const endKey = (end: End): string | undefined =>
+  (isPortEnd(end) ? `p ${end.part} ${end.port}` : isJunctionEnd(end) ? `j ${end.junction}` : undefined);
+const portKey = (part: string, port: string): string => `p ${part} ${port}`;
+
+const indexes = new WeakMap<Document, Map<string, Line[]>>();
+
+/** The lines at each port and at each junction. */
+function linesByEnd(doc: Document): Map<string, Line[]> {
+  let index = indexes.get(doc);
+  if (index) return index;
+  index = new Map();
+  for (const line of doc.lines) {
+    for (const end of [line.from, line.to]) {
+      const key = endKey(end);
+      if (key === undefined) continue;
+      const list = index.get(key);
+      if (list) list.push(line); else index.set(key, [line]);
+    }
+  }
+  indexes.set(doc, index);
+  return index;
+}
+
+/** The ports of a part type that share a fluid path with a port, with the port itself. */
+function sharedPorts(type: PartType, port: string): readonly string[] {
+  if (!type.paths) return type.ports.map((p) => p.name);
+  return type.paths.find((path) => path.includes(port)) ?? [port];
+}
+
+/**
+ * The lines that share their fluid with a line: those that are connected to
+ * it through junctions and through parts. A tank stops the search, because
+ * its ports share no fluid path. The line itself is first, and the nearest
+ * lines come before the others.
+ */
+export function connectedLines(doc: Document, lineId: string): Line[] {
+  const start = findLine(doc, lineId);
+  if (!start) return [];
+  const index = linesByEnd(doc);
+  const types = new Map(doc.parts.map((part) => [part.id, partType(part.type)]));
+  const found: Line[] = [start];
+  const seenLines = new Set<string>([start.id]), seenEnds = new Set<string>();
+  const visit = (key: string): void => {
+    if (seenEnds.has(key)) return;
+    seenEnds.add(key);
+    for (const line of index.get(key) ?? []) {
+      if (!seenLines.has(line.id)) { seenLines.add(line.id); found.push(line); }
+    }
+  };
+  for (let at = 0; at < found.length; at++) {
+    for (const end of [found[at]!.from, found[at]!.to]) {
+      if (isJunctionEnd(end)) visit(endKey(end)!);
+      if (!isPortEnd(end)) continue;
+      const type = types.get(end.part);
+      for (const port of type ? sharedPorts(type, end.port) : [end.port]) visit(portKey(end.part, port));
+    }
+  }
+  return found;
+}
+
+const withFluid = (line: Line, fluid: string | undefined): Line => {
+  const { fluid: _old, ...rest } = line;
+  return fluid === undefined ? rest : { ...rest, fluid };
+};
+
+/**
+ * Give a line a fluid, or none with undefined. Every line that shares its
+ * fluid with the line gets it too. `changed` is the number of lines that changed.
+ */
+export function setFluid(doc: Document, lineId: string, fluid: string | undefined): { readonly doc: Document; readonly changed: number } {
+  const change = new Set(connectedLines(doc, lineId).filter((line) => line.fluid !== fluid).map((line) => line.id));
+  if (change.size === 0) return { doc, changed: 0 };
+  return { doc: { ...doc, lines: doc.lines.map((line) => (change.has(line.id) ? withFluid(line, fluid) : line)) }, changed: change.size };
+}
+
+/**
+ * The fluid of a part: that of the line at its first port, in the order of
+ * the part type, whose line has a fluid. Undefined if no line at the part has one.
+ */
+export function partFluid(doc: Document, part: Pick<Part, "id" | "type">): string | undefined {
+  const index = linesByEnd(doc);
+  for (const port of partType(part.type).ports) {
+    for (const line of index.get(portKey(part.id, port.name)) ?? []) if (line.fluid !== undefined) return line.fluid;
+  }
+  return undefined;
+}
+
+/**
+ * A line with no fluid that is new, or that has an end at another place than
+ * in `before`, takes the fluid of the nearest line that it is connected to.
+ */
+function takeFluids(doc: Document, before: Document): Document {
+  const old = new Map(before.lines.map((line) => [line.id, line]));
+  let next = doc;
+  for (const line of doc.lines) {
+    if (line.fluid !== undefined) continue;
+    const was = old.get(line.id);
+    if (was && endKey(was.from) === endKey(line.from) && endKey(was.to) === endKey(line.to)) continue;
+    const fluid = connectedLines(next, line.id).find((other) => other.fluid !== undefined)?.fluid;
+    if (fluid !== undefined) next = { ...next, lines: next.lines.map((l) => (l.id === line.id ? { ...l, fluid } : l)) };
+  }
+  return next;
+}
+
+// ------------------------------------------------------------------ names
+
+/** Two names are the same name if they differ only in capital letters. */
+export const nameKey = (name: string): string => name.toUpperCase();
+
+/** The prefix of a part: the letter of its fluid, if the style has one, and the letters of its type. */
+export function prefixOf(doc: Document, part: Pick<Part, "id" | "type">, names: Names): string {
+  const letters = lettersOf(names.naming, part.type);
+  if (!styleOf(names.naming).fluid) return letters;
+  return `${findFluid(names.fluids, partFluid(doc, part))?.letter ?? ""}${letters}`;
+}
+
+/** The suggested name for a prefix and a number, for example WBV-001. */
+export const suggestedName = (prefix: string, naming: Naming, number: number): string => styleOf(naming).form(prefix, naming.area, number);
+
+/** The suggested name of a part, or "" for a part that has no number yet. */
+export function suggestionFor(doc: Document, part: Part, names: Names): string {
+  return part.number === undefined ? "" : suggestedName(prefixOf(doc, part, names), names.naming, part.number);
+}
+
+/** What the settings show as an example for a part type: the name of its first part on a line of the first fluid. */
+export function exampleName(names: Names, type: PartTypeId): string {
+  const style = styleOf(names.naming);
+  return style.form(`${style.fluid ? names.fluids[0]?.letter ?? "" : ""}${lettersOf(names.naming, type)}`, names.naming.area, 1);
+}
+
+const nameCache = new WeakMap<Document, { readonly fluids: readonly Fluid[]; readonly naming: Naming; readonly map: ReadonlyMap<string, string> }>();
+
+/** The name of each part, by part ID: the typed name, or the suggested name. A part with no number yet has the name "". */
+export function partNames(doc: Document, names: Names): ReadonlyMap<string, string> {
+  const known = nameCache.get(doc);
+  if (known && known.fluids === names.fluids && known.naming === names.naming) return known.map;
+  const map = new Map(doc.parts.map((part) => [part.id, part.name ?? suggestionFor(doc, part, names)]));
+  nameCache.set(doc, { fluids: names.fluids, naming: names.naming, map });
+  return map;
+}
+
+/** The name of a part as a sentence uses it. A part with no name yet has the name of its type. */
+export function partLabel(doc: Document, names: Names, part: Pick<Part, "id" | "type">): string {
+  return partNames(doc, names).get(part.id) || partType(part.type).name;
+}
+
+/** The lowest number that gives the prefix a name that no part has. The name is then taken. */
+function takeNumber(taken: Set<string>, prefix: string, naming: Naming): number {
+  for (let number = 1; ; number++) {
+    const key = nameKey(suggestedName(prefix, naming, number));
+    if (!taken.has(key)) { taken.add(key); return number; }
+  }
+}
+
+const withNumbers = (doc: Document, numbers: ReadonlyMap<string, number>): Document =>
+  (numbers.size === 0 ? doc : { ...doc, parts: doc.parts.map((part) => (numbers.has(part.id) ? { ...part, number: numbers.get(part.id)! } : part)) });
+
+/**
+ * Give every part a name of its own. A part with no number gets the lowest
+ * free number of its prefix. Where two parts have the same name, the part
+ * whose name is not its name in `was` takes the lowest free number. A typed
+ * name never changes.
+ */
+function numberParts(doc: Document, names: Names, was?: ReadonlyMap<string, string>): Document {
+  const taken = new Set<string>();
+  for (const part of doc.parts) if (part.name !== undefined) taken.add(nameKey(part.name));
+  const waiting: Part[] = [];
+  // The parts that keep their names come first, so that a part that changed gives way to them.
+  for (const kept of [true, false]) {
+    for (const part of doc.parts) {
+      if (part.name !== undefined) continue;
+      if (part.number === undefined) { if (!kept) waiting.push(part); continue; }
+      const name = suggestionFor(doc, part, names);
+      if ((was?.get(part.id) === name) !== kept) continue;
+      if (taken.has(nameKey(name))) waiting.push(part); else taken.add(nameKey(name));
+    }
+  }
+  const numbers = new Map<string, number>();
+  for (const part of waiting) numbers.set(part.id, takeNumber(taken, prefixOf(doc, part, names), names.naming));
+  return withNumbers(doc, numbers);
+}
+
+/**
+ * The document after a change, as the drawing keeps it. A line with no fluid
+ * that is new or newly connected takes the fluid of what it connects to.
+ * Every part then has a number, and no two parts have the same name: see
+ * `numberParts`. `before` is the drawing before the change. Without it,
+ * no line takes a fluid, and of two parts with one name the first keeps it.
+ */
+export function settle(doc: Document, names: Names, before?: { readonly doc: Document; readonly names: Names }): Document {
+  if (before && before.doc === doc && before.names.fluids === names.fluids && before.names.naming === names.naming) return doc;
+  const flowing = before ? takeFluids(doc, before.doc) : doc;
+  return numberParts(flowing, names, before && partNames(before.doc, before.names));
+}
+
+/**
+ * Number all parts again from 1, within each prefix: from left to right, and
+ * from top to bottom where parts are at one place from left to right. A part
+ * with a typed name keeps it, and no other part takes that name.
+ */
+export function numberAgain(doc: Document, names: Names): Document {
+  const taken = new Set<string>();
+  for (const part of doc.parts) if (part.name !== undefined) taken.add(nameKey(part.name));
+  const middle = (part: Part): readonly [number, number] => { const b = partBounds(part); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
+  const order = doc.parts.filter((part) => part.name === undefined)
+    .map((part) => ({ part, at: middle(part) }))
+    .sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1]);
+  const numbers = new Map<string, number>();
+  for (const { part } of order) {
+    const number = takeNumber(taken, prefixOf(doc, part, names), names.naming);
+    if (number !== part.number) numbers.set(part.id, number);
+  }
+  return withNumbers(doc, numbers);
+}
+
+// ------------------------------------------------------------ typed names
+
+export type PartNameProblem = "empty" | "long" | "taken";
+
+/** Why a part cannot have this typed name, or undefined. */
+export function partNameProblem(doc: Document, names: Names, partId: string, name: string): PartNameProblem | undefined {
+  if (name.trim() === "") return "empty";
+  if (name.length > MAX_NAME) return "long";
+  const key = nameKey(name);
+  for (const [id, other] of partNames(doc, names)) if (id !== partId && other !== "" && nameKey(other) === key) return "taken";
+  return undefined;
+}
+
+/** The part that has this name, if a part has it. */
+export function partWithName(doc: Document, names: Names, name: string, except?: string): Part | undefined {
+  const key = nameKey(name);
+  for (const [id, other] of partNames(doc, names)) if (id !== except && other !== "" && nameKey(other) === key) return findPart(doc, id);
+  return undefined;
+}
+
+/** Give a part a typed name, or remove it with undefined: the part then has its suggested name again. */
+export function setPartName(doc: Document, partId: string, name: string | undefined): Document {
+  const part = findPart(doc, partId);
+  if (!part || part.name === name) return doc;
+  const { name: _old, ...rest } = part;
+  const next: Part = name === undefined ? rest : { ...rest, name };
+  return { ...doc, parts: doc.parts.map((p) => (p.id === partId ? next : p)) };
+}
+
+/** The first rule that the names break, in words, or undefined. */
+export function namesProblem(doc: Document, names: Names): string | undefined {
+  const seen = new Map<string, string>();
+  for (const [id, name] of partNames(doc, names)) {
+    if (name === "") return `part "${id}" has no name`;
+    const other = seen.get(nameKey(name));
+    if (other !== undefined) return `the parts "${other}" and "${id}" both have the name "${name}"`;
+    seen.set(nameKey(name), id);
+  }
+  for (const line of doc.lines) {
+    if (line.fluid !== undefined && !findFluid(names.fluids, line.fluid)) return `line "${line.id}" has the fluid "${line.fluid}", which the drawing does not have`;
+  }
+  return undefined;
+}

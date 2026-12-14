@@ -195,6 +195,10 @@ export interface MainHost {
   theme(): void;
   /** True while the page has the dark colours. */
   readonly dark: boolean;
+  /** Hide the names of the parts on the drawing, or show them again. */
+  names(): void;
+  /** True while the drawing shows the names of the parts. */
+  readonly namesShown: boolean;
 }
 
 export function mainMenu(host: MainHost): Entry[] {
@@ -204,6 +208,11 @@ export function mainMenu(host: MainHost): Entry[] {
     separator,
     { kind: "item", id: "settings", label: "Drawing settings", icon: "gear", run: () => host.settings() },
     { kind: "item", id: "shortcuts", label: "Shortcuts", icon: "keys", keys: "?", run: () => host.shortcuts() },
+    {
+      kind: "item", id: "names", label: host.namesShown ? "Hide the part names" : "Show the part names", icon: "text",
+      help: host.namesShown ? "Hide the names of the parts on the drawing. The panels still show them." : "Show the name of each part beside its symbol.",
+      run: () => host.names(),
+    },
     { kind: "item", id: "theme", label: host.dark ? "Light theme" : "Dark theme", icon: "theme", run: () => host.theme() },
   ];
 }

@@ -7,9 +7,12 @@ import type { CountedIds } from "../core/edit";
 import { idSource } from "../core/edit";
 import type { Schematic } from "../core/file";
 import { DEFAULT_TITLE, newSchematic } from "../core/file";
+import type { Fluid, Names, Naming } from "../core/names";
+import { settle } from "../core/names";
 import type { Drawing, State } from "../core/states";
 import { defaultState, findState, followParts } from "../core/states";
 import { History } from "./history";
+import type { Label } from "./labels";
 import type { Pending } from "./pending";
 import type { View } from "./view";
 
@@ -32,6 +35,8 @@ export const noOverlay: Overlay = { guides: [], portDots: [], targets: [], targe
 export interface Compare {
   /** The ID of the first state. */
   readonly from: string;
+  /** The ID of the state that was on the screen before the comparison. It is on the screen again when the comparison stops. */
+  readonly before?: string;
 }
 
 /** The drawing of a page that has not opened one yet. */
@@ -44,6 +49,14 @@ export class App {
   states: readonly State[] = BLANK.states;
   /** The committed symbol style. It is one undo step together with the document. */
   style: StyleId = BLANK.style;
+  /** The committed fluids. They are one undo step together with the document. */
+  fluids: readonly Fluid[] = BLANK.fluids;
+  /** How the parts get their names, as committed. It is one undo step together with the document. */
+  naming: Naming = BLANK.naming;
+  /** False while the drawing hides the names of the parts. It is a choice of the view, as the theme is: no undo step. */
+  showNames = true;
+  /** The names on the drawing as they were drawn last. A click on a name selects its part. */
+  labels: readonly Label[] = [];
   /** The ID of the state on the screen. It is a view choice: not an undo step, and not in the file. */
   stateId: string = this.states[0]!.id;
   /** Set while the page compares two states. */
@@ -76,7 +89,7 @@ export class App {
 
   /** The open drawing as it was read. It holds the data that this step does not edit. */
   private base: Schematic = BLANK;
-  private history = new History<Drawing>({ doc: this.doc, states: this.states, style: this.style });
+  private history = new History<Drawing>({ doc: this.doc, states: this.states, style: this.style, fluids: this.fluids, naming: this.naming });
   private readonly watchers: (() => void)[] = [];
   private frame = 0;
   private readonly beforeFrame: (() => void)[] = [];
@@ -93,12 +106,16 @@ export class App {
     this.loads++;
     this.base = file;
     this.title = file.title;
-    this.doc = file.doc;
+    // A file that `read` gave has a number for every part. A drawing that code made gets its numbers here.
+    this.doc = settle(file.doc, file);
     this.states = file.states;
     this.style = file.style;
+    this.fluids = file.fluids;
+    this.naming = file.naming;
+    this.labels = [];
     this.stateId = defaultState(file.states).id;
     this.compare = null;
-    this.history = new History<Drawing>({ doc: file.doc, states: file.states, style: file.style });
+    this.history = new History<Drawing>({ doc: this.doc, states: file.states, style: file.style, fluids: file.fluids, naming: file.naming });
     this.ids = idSource(file.lastId);
     this.selection = new Set();
     this.hover = null;
@@ -107,8 +124,11 @@ export class App {
 
   /** The open drawing as a file. */
   file(): Schematic {
-    return { ...this.base, title: this.title, lastId: { ...this.base.lastId, ...this.ids.last() }, doc: this.doc, states: this.states, style: this.style };
+    return { ...this.base, title: this.title, lastId: { ...this.base.lastId, ...this.ids.last() }, doc: this.doc, states: this.states, style: this.style, fluids: this.fluids, naming: this.naming };
   }
+
+  /** What the names of the parts depend on: the fluids and the letters. */
+  get names(): Names { return this.history.present; }
 
   /** The document and the states together, as undo and redo keep them. */
   get drawing(): Drawing { return this.history.present; }
@@ -170,17 +190,28 @@ export class App {
     this.commitDrawing({ doc: this.doc, states: this.states, style });
   }
 
+  /** Make a document, fluids or the way that parts get their names the drawing, as one undo step. What is left out stays. */
+  commitNames(next: Partial<Pick<Drawing, "doc" | "fluids" | "naming">>): void {
+    this.commitDrawing({ doc: next.doc ?? this.doc, states: this.states, fluids: next.fluids, naming: next.naming });
+  }
+
   /**
    * Make a document and states the drawing, as one undo step. Without a
-   * style, the style stays. With `amend`, the change joins the last undo step
-   * if `amend` is still the drawing.
+   * style, fluids or naming, those stay. With `amend`, the change joins the
+   * last undo step if `amend` is still the drawing. The names follow the
+   * change: a new part gets its number, a new line takes the fluid of what it
+   * connects to, and no two parts keep the same name.
    */
-  commitDrawing(next: Pick<Drawing, "doc" | "states"> & { readonly style?: StyleId }, select?: Iterable<string>, amend?: Drawing): void {
+  commitDrawing(
+    next: Pick<Drawing, "doc" | "states"> & { readonly [K in "style" | "fluids" | "naming"]?: Drawing[K] | undefined },
+    select?: Iterable<string>, amend?: Drawing,
+  ): void {
     this.cancelPending();
-    const states = followParts(next.states, this.doc.parts, next.doc.parts);
-    const style = next.style ?? this.style;
-    if (next.doc !== this.doc || states !== this.states || style !== this.style) {
-      const drawing: Drawing = { doc: next.doc, states, style };
+    const style = next.style ?? this.style, fluids = next.fluids ?? this.fluids, naming = next.naming ?? this.naming;
+    const doc = settle(next.doc, { fluids, naming }, { doc: this.doc, names: this.names });
+    const states = followParts(next.states, this.doc.parts, doc.parts);
+    if (doc !== this.doc || states !== this.states || style !== this.style || fluids !== this.fluids || naming !== this.naming) {
+      const drawing: Drawing = { doc, states, style, fluids, naming };
       if (amend && amend === this.history.present && this.history.canUndo) this.history.replace(drawing);
       else this.history.push(drawing);
       this.adopt();
@@ -199,13 +230,15 @@ export class App {
 
   /** Take the document and the states of the history. A view of a state that is gone shows the Default State. */
   private adopt(): void {
-    const { doc, states, style } = this.history.present;
+    const { doc, states, style, fluids, naming } = this.history.present;
     this.doc = doc;
     this.states = states;
     this.style = style;
+    this.fluids = fluids;
+    this.naming = naming;
     const first = defaultState(states).id;
     if (!findState(states, this.stateId)) this.stateId = first;
-    if (this.compare && !findState(states, this.compare.from)) this.compare = { from: first };
+    if (this.compare && !findState(states, this.compare.from)) this.compare = { ...this.compare, from: first };
   }
 
   /**

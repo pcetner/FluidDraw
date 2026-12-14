@@ -3,6 +3,12 @@
 // The file names the symbol style of the drawing, and it has no copy of a
 // symbol: the symbols come from the FluidDraw that opens the file.
 //
+// "fluids" lists the fluids of the drawing, and a line names its fluid by ID.
+// A part has its "number", and a "name" if the user typed one. The letters of
+// the names are in "library": "naming", which has only the values that differ
+// from the defaults: {} is the FluidDraw style with its own letters and the
+// number range 0. A part with no "number" gets the lowest free number.
+//
 // `write` gives the same text for the same schematic, with one part, junction,
 // line or state on each text line. `read` checks a text and gives either the
 // schematic or a list of problems in plain words. `read` never throws, and it
@@ -16,6 +22,11 @@ import type { Angle, Document, End, Junction, Line, Part, PartType, StyleId, Vec
 import { isJunctionEnd, isPortEnd } from "./model";
 import type { Json, JsonObject } from "./json";
 import { FORBIDDEN_NAMES, parseJson } from "./json";
+import type { Fluid, Naming } from "./names";
+import {
+  BUILT_IN_FLUIDS, COLOR, DEFAULT_NAMING, MAX_AREA, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS, MAX_NAME, MAX_NUMBER,
+  findFluid, findNameStyle, lettersProblem, nameKey, nameStyles, partNames, settle, withBuiltInFluids,
+} from "./names";
 import { DEFAULT_STYLE, findStyle, normalPositionsOf, partTypes, positionsOf, styles } from "./parts";
 import type { State } from "./states";
 import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
@@ -43,10 +54,14 @@ export interface Schematic {
   readonly doc: Document;
   /** The named states. The first is the Default State. */
   readonly states: readonly State[];
+  /** The fluids that a line can have. The built-in fluids are always in the list. */
+  readonly fluids: readonly Fluid[];
+  /** How the parts get their names. In the file it is `library.naming`. */
+  readonly naming: Naming;
   // Reserved for later steps. This version keeps what is in them.
-  readonly fluids: readonly Json[];
   readonly revisions: readonly Json[];
   readonly children: readonly Json[];
+  /** The library as the file has it. `naming` replaces its "naming" when the file is written. */
   readonly library: JsonObject;
   /** Top-level fields that this version does not know. */
   readonly more: JsonObject;
@@ -66,7 +81,7 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
     lastId: { part: 0, junction: 0, line: 0, state: 1 },
     doc: { parts: [], junctions: [], lines: [] },
     states: [newState("s1", DEFAULT_STATE_NAME)],
-    fluids: [], revisions: [], children: [], library: defaultLibrary(),
+    fluids: BUILT_IN_FLUIDS, naming: DEFAULT_NAMING, revisions: [], children: [], library: defaultLibrary(),
     more: {},
   };
 }
@@ -75,10 +90,12 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 
 const TOP = ["format", "version", "title", "style", "lastId", "fluids", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
-const PART = ["id", "type", "at", "angle", "normal"];
+const PART = ["id", "type", "number", "name", "at", "angle", "normal"];
+const FLUID = ["id", "name", "letter", "color"];
+const NAMING = ["style", "letters", "area"];
 const STATE = ["id", "name", "set"];
 const JUNCTION = ["id", "at"];
-const LINE = ["id", "from", "to", "bends"];
+const LINE = ["id", "from", "to", "bends", "fluid"];
 const END = ["part", "port", "junction", "point"];
 
 type Pair = readonly [name: string, text: string];
@@ -109,8 +126,27 @@ function unknown(item: object, known: readonly string[]): Pair[] {
   return out;
 }
 
+const fluidText = (fluid: Fluid): string => object([
+  ["id", quote(fluid.id)], ["name", quote(fluid.name)], ["letter", quote(fluid.letter)],
+  ...(fluid.color !== undefined ? [["color", quote(fluid.color)] as const] : []),
+  ...unknown(fluid, FLUID),
+]);
+/** Only the values that differ from the defaults, so the naming of a plain drawing is {}. */
+const namingText = (naming: Naming): string => object([
+  ...(naming.style !== DEFAULT_NAMING.style ? [["style", quote(naming.style)] as const] : []),
+  ...(Object.keys(naming.letters).length > 0 ? [["letters", compact(naming.letters as JsonObject)] as const] : []),
+  ...(naming.area !== DEFAULT_NAMING.area ? [["area", String(naming.area)] as const] : []),
+  ...unknown(naming, NAMING),
+]);
+const libraryText = (library: JsonObject, naming: Naming): string => object([
+  ...Object.entries(library).map(([name, value]) => [name, name === "naming" ? namingText(naming) : compact(value)] as const),
+  ...(has(library, "naming") ? [] : [["naming", namingText(naming)] as const]),
+]);
 const partText = (part: Part): string => object([
-  ["id", quote(part.id)], ["type", quote(part.type)], ["at", position(part.at)],
+  ["id", quote(part.id)], ["type", quote(part.type)],
+  ...(part.number !== undefined ? [["number", String(part.number)] as const] : []),
+  ...(part.name !== undefined ? [["name", quote(part.name)] as const] : []),
+  ["at", position(part.at)],
   ...(part.angle ? [["angle", String(part.angle)] as const] : []),
   ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
   ...unknown(part, PART),
@@ -126,6 +162,7 @@ const endText = (end: End): string => object([
 const lineText = (line: Line): string => object([
   ["id", quote(line.id)], ["from", endText(line.from)], ["to", endText(line.to)],
   ["bends", `[${line.bends.map(position).join(", ")}]`],
+  ...(line.fluid !== undefined ? [["fluid", quote(line.fluid)] as const] : []),
   ...unknown(line, LINE),
 ]);
 const stateText = (state: State): string => object([
@@ -150,14 +187,14 @@ export function write(file: Schematic): string {
       ...LAST_ID.map((kind) => [kind, String(file.lastId[kind])] as const),
       ...unknown(file.lastId, LAST_ID),
     ])],
-    ["fluids", rows(file.fluids.map(compact))],
+    ["fluids", rows(file.fluids.map(fluidText))],
     ["parts", rows(doc.parts.map(partText))],
     ["junctions", rows(doc.junctions.map(junctionText))],
     ["lines", rows(doc.lines.map(lineText))],
     ["states", rows(file.states.map(stateText))],
     ["revisions", rows(file.revisions.map(compact))],
     ["children", rows(file.children.map(compact))],
-    ["library", compact(file.library)],
+    ["library", libraryText(file.library, file.naming)],
     ...unknown(file.more, TOP),
   ];
   return `{\n${fields.map(([name, text]) => `  ${quote(name)}: ${text}`).join(",\n")}\n}\n`;
@@ -329,7 +366,40 @@ function readChecked(text: string): ReadResult {
     problems.push(`"lastId" must be an object such as {"part": 0, "junction": 0, "line": 0, "state": 1}, but it is ${show(rawLast)}.`);
   }
 
-  const fluids = listField(top, "fluids", [], problems);
+  // Fluids
+  const ownFluids: Fluid[] = [];
+  const fluidIds = new Map<string, number>();
+  for (const [raw, entry] of objects(listField(top, "fluids", [], problems), "fluids", '{"id": "water", "name": "Water", "letter": "W"}', problems)) {
+    const rawId = raw["id"];
+    let id: string | undefined;
+    if (rawId === undefined) problems.push(`${entry}: the fluid has no "id". Give it an ID that no other fluid has, for example "oil".`);
+    else if (typeof rawId !== "string" || !ID.test(rawId) || FORBIDDEN_NAMES.has(rawId)) {
+      problems.push(`${entry}: the ID ${show(rawId)} is not allowed. An ID is text of 1 to 64 letters, digits, "-" or "_", for example "oil".`);
+    } else id = rawId;
+    const place = id === undefined ? entry : `fluid "${id}"`;
+    const name = raw["name"], letter = raw["letter"], color = raw["color"];
+    let ok = id !== undefined;
+    if (name === undefined) { ok = false; problems.push(`${place}: has no "name". Add a name, for example "name": "Water".`); }
+    else if (typeof name !== "string" || name.trim() === "" || name.length > MAX_FLUID_NAME) {
+      ok = false;
+      problems.push(`${place}: "name" is ${show(name)}, but it must be text of 1 to ${MAX_FLUID_NAME} characters, for example "Water".`);
+    }
+    if (letter === undefined) { ok = false; problems.push(`${place}: has no "letter". Add the letter that starts the names of its parts, for example "letter": "W".`); }
+    else if (typeof letter !== "string" || lettersProblem(letter, MAX_FLUID_LETTER)) {
+      ok = false;
+      problems.push(`${place}: "letter" is ${show(letter)}, but it must be text of 1 to ${MAX_FLUID_LETTER} characters with no spaces, for example "W".`);
+    }
+    if (color !== undefined && (typeof color !== "string" || !COLOR.test(color))) {
+      ok = false;
+      problems.push(`${place}: "color" is ${show(color)}, but it must be a colour such as "#2b6cb0". Remove "color", and FluidDraw chooses the colour.`);
+    }
+    if (id !== undefined) fluidIds.set(id, (fluidIds.get(id) ?? 0) + 1);
+    if (ok) ownFluids.push({ ...raw, id: id!, name: name as string, letter: letter as string, ...(typeof color === "string" ? { color } : {}) });
+  }
+  for (const [id, count] of fluidIds) {
+    if (count > 1) problems.push(`The fluid ID "${id}" is used ${count === 2 ? "twice" : `${count} times`}. Every fluid needs its own ID. Change all but one.`);
+  }
+  const fluids = withBuiltInFluids(ownFluids);
 
   // Parts
   const parts: Part[] = [];
@@ -359,10 +429,30 @@ function readChecked(text: string): ReadResult {
         problems.push(`${place}: "normal" is ${show(normal)}, but it must be ${allowed.map((name) => `"${name}"`).join(" or ")}. Remove "normal" if the normal position is not known.`);
       }
     }
+    // The number of the suggested name, and a name that the user typed.
+    const number = raw["number"], name = raw["name"];
+    let nameOk = true;
+    if (number !== undefined && (typeof number !== "number" || !Number.isInteger(number) || number < 1 || number > MAX_NUMBER)) {
+      nameOk = false;
+      problems.push(`${place}: "number" is ${show(number)}, but it must be a whole number from 1 to ${MAX_NUMBER}. Remove "number", and the part gets the lowest free number.`);
+    }
+    if (name !== undefined) {
+      const flaw = typeof name !== "string" ? `"name" is ${show(name)}, but it must be text in double quotes, for example "MAIN-PUMP". Remove "name" to use the suggested name.`
+        : name.trim() === "" ? `the name is empty. Give the part a name, or remove "name" to use the suggested name.`
+        : name.length > MAX_NAME ? `the name has ${name.length} characters. Use ${MAX_NAME} characters or fewer.`
+        : name !== name.trim() || /[\u0000-\u001f\u007f]/.test(name) ? `the name ${show(name)} has a space at an end, or a character that cannot be shown. Remove it.`
+        : undefined;
+      if (flaw) { nameOk = false; problems.push(`${place}: ${flaw}`); }
+    }
     if (id !== undefined && !partType.has(id)) partType.set(id, type);
-    if (id !== undefined && type && at && angleOk && normalOk) {
-      const { normal: _normal, ...rest } = raw;
-      parts.push({ ...rest, id, type: type.type, at, angle: angle as Angle, ...(typeof normal === "string" ? { normal } : {}) });
+    if (id !== undefined && type && at && angleOk && normalOk && nameOk) {
+      const { normal: _normal, number: _number, name: _name, ...rest } = raw;
+      parts.push({
+        ...rest, id, type: type.type, at, angle: angle as Angle,
+        ...(typeof normal === "string" ? { normal } : {}),
+        ...(typeof number === "number" ? { number } : {}),
+        ...(typeof name === "string" ? { name } : {}),
+      });
     }
   }
 
@@ -455,7 +545,13 @@ function readChecked(text: string): ReadResult {
       problems.push(`${place}: both ends are at ${endName(from)}. Move one end to another port or junction, or remove the line.`);
       continue;
     }
-    if (id !== undefined && bendsOk) lines.push({ ...raw, id, from, to, bends });
+    const fluid = raw["fluid"];
+    if (fluid !== undefined && (typeof fluid !== "string" || !findFluid(fluids, fluid))) {
+      problems.push(`${place}: "fluid" is ${show(fluid)}, but the drawing has no such fluid. The fluids are ${named(fluids.map((f) => f.id))}. Add the fluid to "fluids", or remove "fluid" from the line.`);
+      continue;
+    }
+    const { fluid: _fluid, ...rest } = raw;
+    if (id !== undefined && bendsOk) lines.push({ ...rest, id, from, to, bends, ...(typeof fluid === "string" ? { fluid } : {}) });
   }
 
   for (const junction of junctionIds) {
@@ -536,7 +632,47 @@ function readChecked(text: string): ReadResult {
     problems.push(`"library" must be an object such as {"types": [], "symbols": [], "naming": {}}, but it is ${show(top["library"])}.`);
   }
 
+  // How the parts get their names
+  let naming = DEFAULT_NAMING;
+  const rawNaming = library["naming"];
+  if (isObject(rawNaming)) {
+    const where = '"library": "naming":';
+    const rawStyle = rawNaming["style"], rawLetters = rawNaming["letters"] ?? {}, rawArea = rawNaming["area"] ?? DEFAULT_NAMING.area;
+    const nameStyle = rawStyle === undefined ? nameStyles[0] : findNameStyle(rawStyle);
+    if (!nameStyle) problems.push(`${where} "style" is ${show(rawStyle)}, but this FluidDraw has no such name style. The name styles are ${named(nameStyles.map((s) => s.id))}. Remove "style" to use "${DEFAULT_NAMING.style}".`);
+    const letters: { [type: string]: string } = {};
+    if (!isObject(rawLetters)) problems.push(`${where} "letters" must be an object of part types and letters such as {"ball-valve": "BV"}, but it is ${show(rawLetters)}.`);
+    else {
+      for (const [typeName, value] of Object.entries(rawLetters)) {
+        if (!types.has(typeName)) problems.push(`${where} "letters" names the part type "${typeName}", but this FluidDraw has no such part type. The part types are ${named([...types.keys()])}.`);
+        else if (typeof value !== "string" || lettersProblem(value)) problems.push(`${where} the letters for "${typeName}" are ${show(value)}, but they must be text of 1 to ${MAX_LETTERS} characters with no spaces, for example "BV".`);
+        else letters[typeName] = value;
+      }
+    }
+    const areaOk = typeof rawArea === "number" && Number.isInteger(rawArea) && rawArea >= 0 && rawArea <= MAX_AREA;
+    if (!areaOk) problems.push(`${where} "area" is ${show(rawArea)}, but it must be a whole number from 0 to ${MAX_AREA}. It is the first digit of every number: 1 gives 101.`);
+    if (nameStyle && areaOk) naming = { ...rawNaming, style: nameStyle.id, letters, area: rawArea };
+  } else if (rawNaming !== undefined) {
+    problems.push(`"library": "naming" must be an object such as {} or {"style": "isa"}, but it is ${show(rawNaming)}.`);
+  }
+
   if (problems.length > 0) return { ok: false, problems };
+
+  // No two parts have the same name. A part with no number gets the lowest free number of its prefix.
+  const names = { fluids, naming };
+  const read: Document = { parts, junctions, lines };
+  const users = new Map<string, { name: string; parts: string[] }>();
+  for (const [id, name] of partNames(read, names)) {
+    if (name === "") continue;
+    const entry = users.get(nameKey(name));
+    if (entry) entry.parts.push(id); else users.set(nameKey(name), { name, parts: [id] });
+  }
+  for (const { name, parts: ids } of users.values()) {
+    if (ids.length < 2) continue;
+    problems.push(`The name "${name}" is used ${ids.length === 2 ? "twice" : `${ids.length} times`}: by the parts ${named(ids)}. Every part needs its own name. Change the "number" or the "name" of all but one, or remove "number" there.`);
+  }
+  if (problems.length > 0) return { ok: false, problems };
+  const doc = settle(read, names);
 
   // No new ID can repeat an ID in use, whatever the file says.
   for (const id of reader.ids()) {
@@ -561,8 +697,8 @@ function readChecked(text: string): ReadResult {
       title,
       style,
       lastId: { ...lastIdMore, ...counts },
-      doc: { parts, junctions, lines },
-      states, fluids, revisions, children, library, more,
+      doc,
+      states, fluids, naming, revisions, children, library, more,
     },
   };
 }

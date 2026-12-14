@@ -18,7 +18,7 @@ import { SHORTCUTS, contextMenu, mainMenu, selectFor, targetOf } from "./menu-mo
 import { fillMenu, openMenu, openWindow } from "./overlay-ui";
 import { middleOf } from "./selection-actions";
 import type { StatesUi } from "./states-ui";
-import { openSettings } from "./style-ui";
+import { openSettings } from "./settings-ui";
 import { toPage, toScreen } from "./view";
 
 export interface MenusUi {
@@ -52,6 +52,8 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
         shortcuts,
         theme: chrome.toggleTheme,
         dark: chrome.dark(),
+        names: chrome.toggleNames,
+        namesShown: app.showNames,
       })),
     });
   });
@@ -66,11 +68,12 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
     return [at[0] + r.left + 8, at[1] + r.top];
   }
 
-  function open(target: Target, client: Vec, page: Vec): void {
+  /** `quiet`: the mouse opened the menu, so no line has the focus ring yet. */
+  function open(target: Target, client: Vec, page: Vec, quiet = false): void {
     selectFor(app, target);
     const label = target.kind === "empty" ? "Menu for the drawing" : `Menu for the selected ${target.kind}`;
     openMenu({
-      anchor: client, side: "at", width: 236, label,
+      anchor: client, side: "at", width: 236, label, quiet,
       fill: (node, menu) => fillMenu(node, menu, contextMenu(app, target, page, { fit: () => fit(app, chrome.page), tell: states.tell })),
     });
   }
@@ -81,7 +84,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
       const part = target.kind === "part" ? findPart(app.doc, target.id) : undefined;
       // The menu of a part opens beside the part, so that the part stays in view when its position changes.
       const at: Vec = part ? [Math.max(pointer.client[0], beside(part)[0]), pointer.client[1]] : pointer.client;
-      open(target, at, pointer.page);
+      open(target, at, pointer.page, true);
     },
     contextForSelection() {
       const selected = app.selected();

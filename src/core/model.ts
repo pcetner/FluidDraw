@@ -26,6 +26,13 @@ export interface Part {
    * "open" for a normally open (NO) valve. It does not depend on the state.
    */
   readonly normal?: string;
+  /**
+   * The number in the suggested name: 2 in WBV-002. Numbers count within one
+   * prefix. A part gets its number when it comes into a drawing.
+   */
+  readonly number?: number;
+  /** A name that the user typed. It is on the page in place of the suggested name, and it never changes by itself. */
+  readonly name?: string;
 }
 
 export interface Junction {
@@ -45,6 +52,8 @@ export interface Line {
   readonly to: End;
   /** Interior points that the user fixed. Empty means the route is automatic. */
   readonly bends: readonly Vec[];
+  /** The ID of the fluid in the line. Without it, the fluid is not known. */
+  readonly fluid?: string;
 }
 
 export interface Document {
@@ -130,6 +139,12 @@ export interface PartType {
   readonly group: GroupId;
   /** The same ports in every style, so a change of the style keeps every connection. */
   readonly ports: readonly Port[];
+  /**
+   * The groups of ports that share a fluid path. Without it, all the ports
+   * share one path, as in a valve. A tank has no group: the fluid of one
+   * port says nothing about the fluid of another.
+   */
+  readonly paths?: readonly (readonly string[])[];
   /** The symbol in each style. Every symbol fits in `bounds`. */
   readonly symbols: Readonly<Record<StyleId, PartSymbol>>;
   /** The positions that a part of this type can have. The first is the position of a new part. */

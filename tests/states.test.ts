@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Part } from "../src/core/model";
 import { idSource, setNormal } from "../src/core/edit";
-import { findPosition, normalPositionsOf, partLabel, positionsOf } from "../src/core/parts";
+import { findPosition, normalPositionsOf, positionsOf } from "../src/core/parts";
 import type { State } from "../src/core/states";
 import {
   addState, canMoveState, compareStates, copyName, defaultState, deleteState, duplicateState, findState, followDefault,
@@ -40,12 +40,6 @@ describe("step 3: part types have positions as data", () => {
     expect(normalPositionsOf("ball-valve").map((p) => [p.id, p.normal])).toEqual([["open", "NO"], ["closed", "NC"]]);
     expect(normalPositionsOf("pump")).toEqual([]);
     expect(normalPositionsOf("pressure-gauge")).toEqual([]);
-  });
-
-  it("names a part by its type and the number of its ID", () => {
-    expect(partLabel(valve)).toBe("Ball valve 2");
-    expect(partLabel(part("p12", "pump", [0, 0]))).toBe("Pump 12");
-    expect(partLabel(part("inlet", "ball-valve", [0, 0]))).toBe('Ball valve "inlet"');
   });
 });
 

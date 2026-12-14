@@ -61,9 +61,13 @@ select.field{background-image:linear-gradient(45deg,transparent 50%,var(--ink-3)
 .link:hover{color:var(--ink);text-decoration-color:currentColor}
 .note{font-size:12px;color:var(--ink-3);line-height:1.4;margin-top:7px}
 .note.above{margin:0 0 7px}
+/* why the page refused what the user typed */
+.note.problem{color:var(--ink)}
+.note.problem .warn-dot,.said .warn-dot{margin-right:7px;vertical-align:1px}
 kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 
 /* menus */
+.menu:focus{outline:none}
 .menu{padding:5px;z-index:30;min-width:200px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);overflow-y:auto}
 .menu button[role=menuitem]:not(.btn){display:flex;width:100%;align-items:center;gap:10px;min-height:29px;padding:4px 9px;border-radius:6px;color:var(--ink)}
 .menu button[role=menuitem]:not(.btn):hover,.menu button[role=menuitem]:not(.btn):focus-visible{background:var(--raise)}
@@ -88,11 +92,12 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 .drawing small{font-size:12px;color:var(--ink-3)}
 .drawing small.warn{color:var(--ink-2)}
 .drawing small .warn-dot{margin-right:6px;vertical-align:1px}
-/* the actions of a row show over its right end, when the pointer or the focus is in the row */
-.drawing .acts{position:absolute;right:3px;top:50%;transform:translateY(-50%);display:flex;border-radius:6px;background:var(--raise);
+/* the actions of a row show over the right end of its title, when the pointer or the focus is in the row.
+   The second line stays free, because it can warn that the drawing was never downloaded. */
+.drawing .acts{position:absolute;right:3px;top:3px;display:flex;border-radius:6px;background:var(--raise);
                box-shadow:-10px 0 8px -2px var(--raise);opacity:0;pointer-events:none}
 .drawing:hover .acts,.drawing:focus-within .acts{opacity:1;pointer-events:auto}
-.menu .drawing .acts button{width:26px;height:26px;min-height:0;padding:0;display:inline-grid;place-items:center;color:var(--ink-2)}
+.menu .drawing .acts button{width:26px;height:22px;min-height:0;padding:0;display:inline-grid;place-items:center;color:var(--ink-2)}
 .menu .drawing .acts button:hover,.menu .drawing .acts button:focus-visible{background:var(--line-2);color:var(--ink)}
 .drawing>.field{display:block;margin:6px 4px;width:calc(100% - 8px)}
 .drawing:has(>.field) .acts{display:none}
@@ -130,6 +135,8 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
       text-align:center;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .tile svg{width:46px;height:38px;color:var(--ink);overflow:visible;pointer-events:none}
 .tile span{pointer-events:none}
+/* a symbol in a list has the same line width whatever its scale */
+.tile .symbol *,.style-preview .symbol *,.settings td .symbol *{stroke-width:1.6px;vector-effect:non-scaling-stroke}
 .tile:hover,.tile[aria-pressed=true]{background:var(--sand-soft);color:var(--ink)}
 .tile:hover svg,.tile[aria-pressed=true] svg{color:var(--sand)}
 #library-show{left:10px;top:54px;z-index:10;border-color:var(--line)}
@@ -139,6 +146,13 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 #side>header{padding:13px 8px 12px 14px;display:flex;align-items:flex-start;gap:8px;border-bottom:1px solid var(--line)}
 #side>header h3{font-size:17px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 #side>header p{color:var(--ink-2);margin-top:1px}
+/* the name of a part: a click puts a text field in its place */
+.name-edit{font:inherit;font-weight:600;border-radius:5px;margin:-2px -6px;padding:2px 6px;max-width:calc(100% + 12px);overflow-wrap:anywhere;cursor:text}
+.name-edit:hover{background:var(--raise)}
+#side>header .name-field{display:block;font-size:15px;font-weight:600;margin:-4px 0 3px -9px;width:calc(100% + 9px)}
+#side>header p.note{color:var(--ink-3);margin-top:5px}
+#side>header p.note.problem{color:var(--ink);margin:0 0 5px}
+#side h4 .count{font-weight:400;font-size:12px;color:var(--ink-3)}
 #side .scroll{overflow-y:auto;flex:1}
 #side section{padding:12px 14px 13px;border-bottom:1px solid var(--line)}
 #side section:last-child{border:0}
@@ -194,6 +208,42 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 .style-preview{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;margin-top:10px}
 .style-preview .figure{display:flex;flex-direction:column;align-items:center;padding:5px 1px 6px;color:var(--ink-2);font-size:11px;line-height:1.2;text-align:center}
 .style-preview svg{width:46px;height:38px;color:var(--ink);overflow:visible}
+/* the settings window: the sections at the left, and one section at a time beside them */
+.window.settings{display:grid;grid-template:auto minmax(0,1fr) auto/164px minmax(0,1fr);height:660px}
+.settings>nav{grid-row:1/4;border-right:1px solid var(--line);padding:14px 8px}
+.settings>nav p{padding:2px 9px 5px;color:var(--ink-3);font-size:12px}
+.settings>nav button{display:block;width:100%;height:29px;padding:0 9px;border-radius:6px;color:var(--ink-2)}
+.settings>nav button:hover{color:var(--ink);background:var(--raise)}
+.settings>nav button[aria-current]{background:var(--raise);color:var(--ink)}
+.settings>header{padding:12px 10px 8px 20px}
+.settings .body{padding:2px 20px 0}
+.settings .pane{padding-bottom:20px}
+.settings .pane>*+*{margin-top:14px}
+.settings .pane .link{margin-top:0}
+.settings table{border-collapse:collapse;width:100%}
+.settings th{font-weight:400;color:var(--ink-3);text-align:left;font-size:12px;padding:4px 8px 5px 0}
+.settings td{border-top:1px solid var(--line);height:34px;padding:2px 8px 2px 0}
+.settings td input{background:transparent;border:1px solid transparent;border-radius:5px;height:26px;width:100%;padding:0 6px;margin-left:-7px}
+.settings td input:hover{border-color:var(--line-2)}
+.settings td input:focus{background:var(--well)}
+.settings td svg{width:34px;height:26px;display:block;overflow:visible;color:var(--ink)}
+.settings td small{font-size:12px;margin-left:9px}
+.settings td .sw{display:block}
+.pane[data-tab=names] td:first-child{width:44px}
+.pane[data-tab=names] td:nth-child(3){width:96px}
+.pane[data-tab=names] td:nth-child(4){width:108px;font-variant-numeric:tabular-nums}
+.pane[data-tab=fluids] td:first-child{width:22px}
+.pane[data-tab=fluids] td:nth-child(3){width:96px}
+.pane[data-tab=fluids] td:nth-child(4){width:60px}
+#number-range{width:120px}
+.edit-box{padding:11px 12px 12px;border-radius:8px;background:var(--well);border:1px solid var(--line)}
+.edit-box .btn{margin-top:9px}
+/* what the last change did, with Undo: a line at the bottom of the window, under the section */
+.said{grid-column:-2/-1;padding:9px 20px 11px;border-top:1px solid var(--line);
+      display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--ink-2);border-radius:0 0 10px 0}
+.said.problem{color:var(--ink)}
+.said>span{flex:1}
+.window .said .link{margin:0;flex:none}
 dl.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 28px}
 dl.keys>div{display:flex;justify-content:space-between;gap:12px;min-height:29px;align-items:center}
 dl.keys dd{font-size:12px;color:var(--ink-3);white-space:nowrap}
@@ -244,6 +294,10 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .set-mark{fill:var(--ink-2);stroke:var(--paper);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 /* two states compared: the parts that differ keep full strength and have a label. The rest is faint. */
 .comparing .line,.comparing .part:not(.differs),.comparing .junction,.comparing .loose,.comparing .set-mark{opacity:.2}
+/* the name of a part beside its symbol */
+.name-label{fill:var(--ink-2);stroke:var(--paper);paint-order:stroke;stroke-linejoin:round;font-family:var(--sans)}
+.name-label.hover,.name-label.selected{fill:var(--sand)}
+.comparing .name-label:not(.differs){opacity:.2}
 .differ-label{fill:var(--sand);stroke:var(--paper);paint-order:stroke;stroke-linejoin:round;font-family:var(--sans);font-weight:600}
 /* another state came on the screen: a ring shows for a moment at each part that changed */
 .flash-ring{fill:none;stroke:var(--sand);stroke-width:1.6px;vector-effect:non-scaling-stroke;opacity:0;animation:flash 1.3s ease-out}
@@ -278,4 +332,8 @@ body.bare #toasts{top:12px}
   #states{bottom:56px;max-width:calc(100% - 20px)}
   #library{max-height:calc(100% - 164px)}
   #side{max-height:calc(100% - 166px)}
+  .window.settings{grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr)}
+  .settings>nav{grid-row:auto;border:0;border-bottom:1px solid var(--line);display:flex;overflow-x:auto;padding:8px}
+  .settings>nav p{display:none}
+  .settings>nav button{width:auto;flex:none}
 }

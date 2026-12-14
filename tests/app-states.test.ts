@@ -366,7 +366,7 @@ describe("step 3: the position card", () => {
     const app = plant();
     app.select(["p2"]);
     expect(card(app)).toMatchObject({
-      title: "Ball valve 2",
+      title: "BV-001",
       stateName: "Default State",
       positions: [{ id: "open", label: "Open", role: "go", current: true }, { id: "closed", label: "Closed", role: "stop", current: false }],
       follow: "default",
@@ -381,7 +381,7 @@ describe("step 3: the position card", () => {
     const app = plant();
     addNewState(app);
     app.select(["p1"]);
-    expect(card(app)).toMatchObject({ title: "Pump 1", follow: "follows", followText: "Follows Default State", normal: null });
+    expect(card(app)).toMatchObject({ title: "PU-001", follow: "follows", followText: "Follows Default State", normal: null });
     switchPositions(app);
     expect(card(app)).toMatchObject({ follow: "set", followText: "Set in this state" });
     expect(card(app)!.positions.map((c) => c.current)).toEqual([false, true]);
@@ -436,7 +436,7 @@ describe("step 3: compare two states on the page", () => {
     expect(startCompare(app)).toBe(true);
     const c = comparison(app)!;
     expect([c.from.name, c.to.name]).toEqual(["Default State", "Drain mode"]);
-    expect(c.differences.map((d) => d.text)).toEqual(["Pump 1: running → stopped", "Ball valve 3: open → closed"]);
+    expect(c.differences.map((d) => d.text)).toEqual(["PU-001: running → stopped", "BV-002: open → closed"]);
     expect(c.differences.map((d) => d.label)).toEqual(["running → stopped", "open → closed"]);
     expect(tabs(app).map((t) => t.compared)).toEqual(["from", "to"]);
   });
@@ -453,7 +453,7 @@ describe("step 3: compare two states on the page", () => {
     startCompare(app);
     swapCompare(app);
     expect([app.compare?.from, app.stateId]).toEqual(["s2", "s1"]);
-    expect(comparison(app)!.differences.map((d) => d.text)).toEqual(["Pump 1: stopped → running", "Ball valve 3: closed → open"]);
+    expect(comparison(app)!.differences.map((d) => d.text)).toEqual(["PU-001: stopped → running", "BV-002: closed → open"]);
   });
 
   it("says nothing differs for two states that are the same", () => {

@@ -1,0 +1,340 @@
+// The window with the settings of the drawing. Its sections are Names,
+// Numbers, Fluids and Symbols. Each change applies at once, is one undo step,
+// and says under the section what it did, with a button that takes it back.
+// The logic is in name-actions.ts and style-actions.ts. This file only makes
+// the markup. Names and letters are the text of the user: they go on the
+// page as text, never as markup.
+
+import type { PartType } from "../core/model";
+import { MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS } from "../core/names";
+import { partTypes } from "../core/parts";
+import type { App } from "./app";
+import { button, element } from "./dom";
+import { frameOf, viewBox } from "./library";
+import type { Outcome } from "./name-actions";
+import {
+  FLUID_NAME_MESSAGES, LETTERS_MESSAGES, chooseArea, chooseNameStyle, fluidRows, nameSettings, namesChanged, numberPartsAgain,
+  numberSettings, setFluidLetter, setFluidName, setTypeLetters, useDefaultLetters,
+} from "./name-actions";
+import { openWindow, seg } from "./overlay-ui";
+import { fluidColour } from "./render";
+import { chooseStyle, styleChoices } from "./style-actions";
+import { svg, symbol } from "./symbol";
+
+const TABS = [["names", "Names"], ["numbers", "Numbers"], ["fluids", "Fluids"], ["symbols", "Symbols"]] as const;
+export type SettingsTab = typeof TABS[number][0];
+
+/** The section that the window showed last. The window opens there again. */
+let lastTab: SettingsTab = "names";
+
+/** One section: its content, and a function that makes the content agree with the drawing again. */
+interface Section { readonly nodes: readonly Node[]; update(): void }
+
+function table(headings: readonly string[]): { readonly node: HTMLTableElement; row(...cells: (Node | string)[]): HTMLTableRowElement } {
+  const node = element("table"), head = element("tr"), body = element("tbody");
+  for (const heading of headings) head.append(element("th", "", heading));
+  const top = element("thead");
+  top.append(head);
+  node.append(top, body);
+  return {
+    node,
+    row(...cells) {
+      const tr = element("tr");
+      for (const cell of cells) { const td = element("td"); td.append(cell); tr.append(td); }
+      body.append(tr);
+      return tr;
+    },
+  };
+}
+
+function picture(app: App, type: PartType): SVGElement {
+  const node = svg("svg", { viewBox: viewBox(frameOf(type)), "aria-hidden": "true" });
+  node.append(symbol(type, app.style));
+  return node;
+}
+
+export function openSettings(app: App, tab: SettingsTab = lastTab): void {
+  const pane = element("div", "pane");
+  const said = element("p", "said");
+  said.setAttribute("role", "status");
+  said.hidden = true;
+  let section: Section = { nodes: [], update() { /* nothing yet */ } };
+
+  /** Say what a change did. With an outcome, the line has a button that takes the change back. */
+  function say(text: string, outcome: Outcome | null = null, problem = false): void {
+    said.replaceChildren();
+    said.classList.toggle("problem", problem);
+    said.hidden = text === "";
+    if (problem) said.append(element("i", "warn-dot"));
+    said.append(element("span", "", text));
+    if (!outcome) return;
+    const undo = button("link", "Undo", "Take this change back");
+    undo.dataset.key = "undo";
+    undo.addEventListener("click", () => {
+      if (outcome.current()) { outcome.undo(); say("The change is undone."); } else say("The drawing changed after that, so use Undo in the top bar.");
+      section.update();
+    });
+    said.append(undo);
+  }
+  /** What a change of the names did, as the line under the section says it. */
+  const done = (what: string, outcome: Outcome | null): void => {
+    if (outcome) say(`${what} ${namesChanged(outcome.names)}`, outcome);
+    section.update();
+  };
+
+  /**
+   * A text field in a table. A change saves at Enter or when the field loses
+   * the focus. `save` returns the reason if the text is not allowed: the
+   * field then shows the old text again. Esc restores the old text.
+   */
+  function field(label: string, key: string, max: number, save: (text: string) => string | null): HTMLInputElement {
+    const node = element("input");
+    node.type = "text";
+    node.spellcheck = false;
+    node.autocomplete = "off";
+    node.maxLength = max;
+    node.dataset.key = key;
+    node.setAttribute("aria-label", label);
+    node.title = `${label}. Enter saves the change, Esc restores the old text.`;
+    node.addEventListener("focus", () => { node.dataset.old = node.value; });
+    node.addEventListener("change", () => {
+      const problem = save(node.value);
+      if (problem !== null) { node.value = node.dataset.old ?? ""; say(problem, null, true); }
+      node.dataset.old = node.value;
+    });
+    node.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); node.blur(); node.focus(); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); node.value = node.dataset.old ?? node.value; node.blur(); }
+    });
+    return node;
+  }
+  /** Put the text of the drawing into a field, unless the user types in it. */
+  const sync = (node: HTMLInputElement, text: string): void => { if (document.activeElement !== node && node.value !== text) node.value = text; };
+
+  // ------------------------------------------------------------------ names
+
+  function names(): Section {
+    const style = element("div"), about = element("p", "note");
+    const list = table(["", "Part", "Letters", "Example"]);
+    const rows = partTypes.map((type) => {
+      const letters = field(`Letters for ${type.name}`, `letters ${type.type}`, MAX_LETTERS, (text) => {
+        const result = setTypeLetters(app, type.type, text);
+        if (typeof result === "string") return LETTERS_MESSAGES[result](MAX_LETTERS);
+        done(`${type.name} has the letters ${text.trim()} now.`, result);
+        return null;
+      });
+      const name = element("div"), note = element("small", "muted"), example = element("span", "example");
+      name.append(element("span", "", type.name), note);
+      const symbolCell = element("div");
+      list.row(symbolCell, name, letters, example).dataset.type = type.type;
+      return { type, letters, note, example, symbolCell };
+    });
+    const reset = button("btn", "Use the default letters");
+    reset.dataset.key = "default-letters";
+    reset.addEventListener("click", () => done("The table has the default letters again.", useDefaultLetters(app)));
+    let shown = "";
+    return {
+      nodes: [style, about, list.node, reset],
+      update() {
+        const model = nameSettings(app);
+        const current = model.styles.find((choice) => choice.current)!;
+        if (shown !== current.id) {
+          const focus = shown !== "" && style.contains(document.activeElement);
+          shown = current.id;
+          style.replaceChildren(element("p", "lab", "Name style"), seg("Name style", model.styles.map((choice) => ({
+            id: choice.id, label: choice.name, current: choice.current, help: `Use the ${choice.name} letters for the names of the parts`,
+          })), (id) => {
+            const name = model.styles.find((choice) => choice.id === id)?.name ?? id;
+            done(`The names have the ${name} style now.`, chooseNameStyle(app, id));
+          }));
+          if (focus) style.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+        }
+        about.textContent = model.about;
+        for (const row of rows) {
+          const now = model.rows.find((r) => r.type.type === row.type.type)!;
+          sync(row.letters, now.letters);
+          row.note.textContent = now.note;
+          row.note.hidden = now.note === "";
+          row.example.textContent = now.example;
+          if (row.symbolCell.dataset.style !== app.style) {
+            row.symbolCell.dataset.style = app.style;
+            row.symbolCell.replaceChildren(picture(app, row.type));
+          }
+        }
+        reset.disabled = !model.edited;
+        reset.title = model.edited ? `Put the letters of the ${current.name} style back in every row` : `Every row has the letters of the ${current.name} style.`;
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------- numbers
+
+  function numbers(): Section {
+    let chosen = app.naming.area;
+    const label = element("label", "lab", "Number range");
+    const range = element("select", "field");
+    range.id = "number-range";
+    label.htmlFor = range.id;
+    range.dataset.key = "range";
+    range.title = "The first digit of every number. A drawing with the range 1XX has names such as WBV-101.";
+    const example = element("p", "note");
+    const preview = element("div", "edit-box"), previewText = element("p");
+    const apply = button("btn main", "");
+    apply.dataset.key = "apply-range";
+    preview.append(previewText, apply);
+    range.addEventListener("change", () => { chosen = Number(range.value); say(""); section.update(); });
+    apply.addEventListener("click", () => {
+      const outcome = chooseArea(app, chosen);
+      if (outcome) say(`The number range is ${range.selectedOptions[0]?.textContent ?? chosen} now. ${namesChanged(outcome.names)}`, outcome);
+      section.update();
+      range.focus();
+    });
+    const again = button("btn", "Number all parts again", "Give every part a new number, as one step that Undo takes back");
+    again.dataset.key = "number-again";
+    again.addEventListener("click", () => {
+      const outcome = numberPartsAgain(app);
+      if (outcome) say(`All parts have new numbers. ${namesChanged(outcome.names)}`, outcome);
+      else say(app.doc.parts.length === 0 ? "The drawing has no parts yet." : "The parts already have these numbers. No name changed.");
+      section.update();
+    });
+    const box = element("div");
+    box.append(label, range, example);
+    const second = element("div");
+    second.append(
+      element("h4", "", "Number again"),
+      element("p", "note above", "The numbers start from 1 again for each set of letters. They go up from left to right, and from top to bottom where parts are one above the other. A name that you typed does not change."),
+      again,
+    );
+    return {
+      nodes: [box, preview, second],
+      update() {
+        const model = numberSettings(app, chosen);
+        range.replaceChildren(...model.ranges.map((entry) => {
+          const option = element("option", "", entry.label);
+          option.value = String(entry.area);
+          option.selected = entry.area === chosen;
+          return option;
+        }));
+        example.textContent = `A name in this range: ${model.example}. Numbers count separately for each set of letters, and a new part takes the lowest free number.`;
+        preview.hidden = model.preview === null;
+        if (model.preview) {
+          const { count, first } = model.preview;
+          previewText.textContent = count === 0 ? `No name on the drawing changes. New parts get names such as ${model.example}.`
+            : `${count} ${count === 1 ? "name changes" : "names change"}. ${first ? `${first.from} becomes ${first.to}.` : ""}`;
+          apply.textContent = count === 0 ? "Use this range" : `Change ${count} ${count === 1 ? "name" : "names"}`;
+        }
+      },
+    };
+  }
+
+  // ----------------------------------------------------------------- fluids
+
+  function fluids(): Section {
+    const list = table(["", "Fluid", "Letter", "Lines"]);
+    const rows = fluidRows(app).map(({ fluid }) => {
+      const id = fluid.id;
+      const dot = element("i", "sw");
+      dot.style.background = fluidColour(fluid) ?? "var(--wire)";
+      const name = field("Name of the fluid", `fluid-name ${id}`, MAX_FLUID_NAME, (text) => {
+        const result = setFluidName(app, id, text);
+        if (typeof result === "string") return FLUID_NAME_MESSAGES[result](text.trim());
+        if (result) say(`The fluid has the name ${text.trim()} now.`, result);
+        section.update();
+        return null;
+      });
+      const letter = field("Letter of the fluid in the names of parts", `fluid-letter ${id}`, MAX_FLUID_LETTER, (text) => {
+        const result = setFluidLetter(app, id, text);
+        if (typeof result === "string") return LETTERS_MESSAGES[result](MAX_FLUID_LETTER);
+        done(`The letter is ${text.trim()} now.`, result);
+        return null;
+      });
+      const count = element("span", "muted");
+      list.row(dot, name, letter, count).dataset.fluid = id;
+      return { id, name, letter, count };
+    });
+    return {
+      nodes: [
+        list.node,
+        element("p", "note", "To give a line its fluid, select the line and choose the fluid in the panel on the right. A line has the colour of its fluid. In the FluidDraw name style, the letter of the fluid starts the names of the parts on the line."),
+      ],
+      update() {
+        const model = fluidRows(app);
+        for (const row of rows) {
+          const now = model.find((entry) => entry.fluid.id === row.id);
+          if (!now) continue;
+          sync(row.name, now.fluid.name);
+          sync(row.letter, now.fluid.letter);
+          row.count.textContent = String(now.lines);
+        }
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------- symbols
+
+  function symbols(): Section {
+    const box = element("div");
+    const fill = (focus: boolean): void => {
+      const choices = styleChoices(app);
+      const current = choices.find((choice) => choice.current);
+      const row = seg("Symbol style", choices.map((choice) => ({ id: choice.id, label: choice.name, current: choice.current, help: choice.about })), (id) => {
+        chooseStyle(app, id);
+        fill(true);
+      });
+      const sheet = element("a", "link", "Open the symbol sheet");
+      sheet.href = "symbols.html";
+      sheet.target = "_blank";
+      sheet.rel = "noopener";
+      sheet.title = "Open the sheet of all the symbols in the three styles, in a new tab";
+      // Every symbol in the chosen style.
+      const preview = element("div", "style-preview");
+      for (const type of partTypes) {
+        const figure = element("div", "figure");
+        figure.append(picture(app, type), element("span", "", type.name));
+        preview.append(figure);
+      }
+      box.replaceChildren(
+        element("p", "lab", "Style"),
+        row,
+        preview,
+        element("p", "note", `${current?.about ?? ""}. A change of the style keeps every connection and every position, and Undo takes it back.`),
+        sheet,
+      );
+      if (focus) row.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    };
+    return { nodes: [box], update: () => fill(false) };
+  }
+
+  const sections: Readonly<Record<SettingsTab, () => Section>> = { names, numbers, fluids, symbols };
+
+  const nav = element("nav");
+  nav.setAttribute("aria-label", "Sections of the settings");
+  nav.append(element("p", "", "Drawing settings"));
+  const win = openWindow({ title: "Drawing settings", width: 700, body: [pane] });
+  win.node.classList.add("settings");
+  // The line that says what a change did is under the section, so it never covers a control.
+  win.node.append(said);
+  const heading = win.node.querySelector("h3")!;
+
+  function show(next: SettingsTab, focus: boolean): void {
+    lastTab = next;
+    say("");
+    heading.textContent = TABS.find(([id]) => id === next)![1];
+    for (const item of nav.querySelectorAll("button")) {
+      if (item.dataset.key === `tab ${next}`) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current");
+    }
+    section = sections[next]();
+    pane.replaceChildren(...section.nodes);
+    pane.dataset.tab = next;
+    section.update();
+    if (focus) nav.querySelector<HTMLElement>("[aria-current]")?.focus();
+  }
+  for (const [id, name] of TABS) {
+    const item = button("", name);
+    item.dataset.key = `tab ${id}`;
+    item.addEventListener("click", () => show(id, true));
+    nav.append(item);
+  }
+  win.node.prepend(nav);
+  show(tab, true);
+}

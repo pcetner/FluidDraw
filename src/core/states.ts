@@ -8,6 +8,7 @@
 // Fields of a state that this version does not know stay on the state.
 
 import type { Document, Part, StyleId } from "./model";
+import type { Fluid, Naming } from "./names";
 import { findPosition, positionsOf } from "./parts";
 
 export interface State {
@@ -18,11 +19,13 @@ export interface State {
   readonly set: Readonly<Record<string, string>>;
 }
 
-/** What undo and redo keep: the drawing, its states and its symbol style. */
+/** What undo and redo keep: the drawing, its states, its symbol style, its fluids and the way its parts get their names. */
 export interface Drawing {
   readonly doc: Document;
   readonly states: readonly State[];
   readonly style: StyleId;
+  readonly fluids: readonly Fluid[];
+  readonly naming: Naming;
 }
 
 export const DEFAULT_STATE_NAME = "Default State";

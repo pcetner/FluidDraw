@@ -258,7 +258,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
 
   function hover(p: Pointer): void {
     const doc = app.doc;
-    const hit = hitTest(doc, p.page, app.view.scale);
+    const hit = hitTest(doc, p.page, app.view.scale, app.labels);
     const reach = PORT_HINT_REACH / app.view.scale;
     const dots = doc.parts
       .filter((part) => inRect(p.page, grow(partBounds(part), reach)))
@@ -299,7 +299,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     capturePointer(canvas, e.pointerId);
     press = {
       pointerId: e.pointerId, button: e.button, client: p.client, page: p.page, shift: e.shiftKey,
-      hit: e.button === 0 && !app.armed ? hitTest(app.doc, p.page, app.view.scale) : { kind: "empty" },
+      hit: e.button === 0 && !app.armed ? hitTest(app.doc, p.page, app.view.scale, app.labels) : { kind: "empty" },
       pending: livePending(),
     };
     track(rawOf(e));   // a tap has no hover before it
@@ -351,7 +351,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     // No menu during a drag or while a part waits for its place.
     if (runner.running || press || app.armed) return;
     const p = runner.pointer(rawOf(e));
-    options.contextMenu?.(hitTest(app.doc, p.page, app.view.scale), p);
+    options.contextMenu?.(hitTest(app.doc, p.page, app.view.scale, app.labels), p);
   });
 
   // Alt switches the snapping of a pending connection off and on with no pointer move.

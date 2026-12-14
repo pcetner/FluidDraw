@@ -139,8 +139,12 @@ describe("step 3: files of step 2 still open", () => {
   "library": {"types": [], "symbols": [], "naming": {}}
 }
 `;
-    // The only changes: lastId gets the number for states, and the file names its symbol style.
-    expect(write(opened(text))).toBe(text.replace('"line": 1}', '"line": 1, "state": 2}').replace('"title": "Loop",', '"title": "Loop",\n  "style": "custom",'));
+    // The only changes: lastId gets the number for states, the file names its symbol style and its fluids,
+    // and the number of a part comes before its place.
+    expect(write(opened(text))).toBe(text.replace('"line": 1}', '"line": 1, "state": 2}').replace('"title": "Loop",', '"title": "Loop",\n  "style": "custom",')
+      .replace('"fluids": [],', '"fluids": [\n    {"id": "water", "name": "Water", "letter": "W"},\n    {"id": "air", "name": "Compressed air", "letter": "A"}\n  ],')
+      .replace('"at": [200, 200], "number": 1}', '"number": 1, "at": [200, 200]}')
+      .replace('"at": [400, 200], "normal": "open", "number": 3}', '"number": 3, "at": [400, 200], "normal": "open"}'));
   });
 });
 
@@ -218,8 +222,8 @@ describe("step 3: a file after edits", () => {
     const doc = setNormal(setNormal(file.doc, ["p2"], undefined), ["p4"], "open");
     const text = write({ ...file, doc, states, lastId: { ...file.lastId, ...ids.last() } });
     expect(text).toContain('"lastId": {"part": 4, "junction": 1, "line": 4, "state": 3}');
-    expect(text).toContain('    {"id": "p2", "type": "ball-valve", "at": [100, 0]},\n');
-    expect(text).toContain('    {"id": "p4", "type": "ball-valve", "at": [-20, 100], "angle": 90, "normal": "open"}\n');
+    expect(text).toContain('    {"id": "p2", "type": "ball-valve", "number": 1, "at": [100, 0]},\n');
+    expect(text).toContain('    {"id": "p4", "type": "ball-valve", "number": 2, "at": [-20, 100], "angle": 90, "normal": "open"}\n');
     expect(text).toContain('    {"id": "s3", "name": "Fill", "set": {"p2": "closed"}}\n');
     expect(opened(text)).toEqual({ ...file, doc, states, lastId: { ...file.lastId, state: 3 } });
   });

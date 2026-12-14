@@ -10,11 +10,14 @@ import { partBounds } from "../core/geometry";
 import { deleteSelection, showItem, turnSelection } from "./actions";
 import type { Page } from "./actions";
 import type { App } from "./app";
+import type { NoticeOptions } from "./chrome";
 import { button, byId, element, focusIn, keepFocus } from "./dom";
 import { iconButton } from "./icons";
 import { TIGHT, clearOf } from "./layout";
+import { PART_NAME_MESSAGES, chooseFluid, renamePart, useSuggestedName } from "./name-actions";
 import { seg } from "./overlay-ui";
-import type { EndInfo, Panel } from "./selection-actions";
+import { fluidColour } from "./render";
+import type { EndInfo, Panel, PartPanel } from "./selection-actions";
 import { autoRoute, panel } from "./selection-actions";
 import type { AlsoChanged, Card, Comparison } from "./state-actions";
 import { comparison, endCompare, followAgain, setNormalPosition, setPositions, switchPositionIn } from "./state-actions";
@@ -24,7 +27,12 @@ export interface SideHost {
   readonly page: Page;
   /** Tell the user that a change of the Default State also changed other states. */
   tell(change: AlsoChanged | null): void;
+  /** Show a message that can have a button. */
+  notice(text: string, options?: NoticeOptions): { close(): void };
 }
+
+/** A message with Undo stays this long, in milliseconds. */
+const UNDO_MS = 9000;
 
 const section = (...nodes: (Node | string)[]): HTMLElement => { const node = element("section"); node.append(...nodes); return node; };
 const rows = (...items: HTMLElement[]): HTMLElement => {
@@ -33,12 +41,23 @@ const rows = (...items: HTMLElement[]): HTMLElement => {
   return list;
 };
 const swatch = (role: string | null): Node => (role ? element("i", `sw ${role}`) : document.createTextNode(""));
+/** A dot in the colour of a fluid. */
+function fluidSwatch(colour: string | null): HTMLElement {
+  const dot = element("i", "sw");
+  dot.style.background = colour ?? "var(--wire)";
+  return dot;
+}
 
 export function installSide(app: App, host: SideHost): void {
   const side = byId("side");
   let key = "";
   /** The selection that the panel last moved the drawing for, in a narrow window. */
   let cleared = "";
+  // The message about the fluid of the lines has an Undo button. It goes away when Undo no longer takes that change back.
+  let fluidSaid: { current(): boolean; close(): void } | null = null;
+  app.watch(() => {
+    if (fluidSaid && !fluidSaid.current()) { fluidSaid.close(); fluidSaid = null; }
+  });
 
   function head(title: string, sub: string, closeHelp: string, close: () => void): HTMLElement {
     const header = element("header");
@@ -49,6 +68,66 @@ export function installSide(app: App, host: SideHost): void {
     x.addEventListener("click", close);
     header.append(text, x);
     return header;
+  }
+
+  /**
+   * The name of a part at the top of the panel. A click on the name puts a
+   * text field in its place. Enter or a click elsewhere saves the name, and
+   * Esc keeps the old name. A name that is not allowed stays in the field,
+   * with the reason under it.
+   */
+  function nameHead(model: PartPanel, header: HTMLElement): void {
+    const id = model.part.id, info = model.name;
+    const h3 = header.querySelector("h3")!, text = h3.parentElement!;
+    const show = button("name-edit", info.name, "Click to type another name for this part");
+    show.dataset.key = "name";
+    h3.replaceChildren(show);
+    if (info.typed) {
+      const line = element("p", "note", "You typed this name. ");
+      const back = button("link", "Use the suggested name", `Remove the typed name. The part gets the name ${info.suggestion} again.`);
+      back.dataset.key = "suggested";
+      back.addEventListener("click", () => useSuggestedName(app, id));
+      line.append(back);
+      text.append(line);
+    }
+    show.addEventListener("click", () => {
+      const field = element("input", "field name-field");
+      field.type = "text";
+      field.spellcheck = false;
+      field.autocomplete = "off";
+      field.value = info.name;
+      field.title = "The name of the part. Enter saves it, Esc keeps the old name.";
+      field.setAttribute("aria-label", `New name for ${info.name}`);
+      const problem = element("p", "note problem");
+      problem.setAttribute("role", "alert");
+      problem.hidden = true;
+      const loads = app.loads;
+      let done = false;
+      const finish = (save: boolean, focus: boolean): void => {
+        if (done || !field.isConnected) return;
+        const why = save && loads === app.loads ? renamePart(app, id, field.value) : undefined;
+        if (why) {
+          problem.replaceChildren(element("i", "warn-dot"), PART_NAME_MESSAGES[why](field.value.trim()));
+          problem.hidden = false;
+          field.setAttribute("aria-invalid", "true");
+          return;
+        }
+        done = true;
+        problem.remove();
+        h3.replaceChildren(show);
+        if (focus) show.focus();
+      };
+      field.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); finish(true, true); }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false, true); }
+      });
+      field.addEventListener("input", () => { problem.hidden = true; field.removeAttribute("aria-invalid"); });
+      field.addEventListener("blur", () => finish(true, false));
+      h3.replaceChildren(field);
+      h3.after(problem);
+      field.focus();
+      field.select();
+    });
   }
 
   function foot(turn: boolean): HTMLElement {
@@ -123,10 +202,12 @@ export function installSide(app: App, host: SideHost): void {
   function fillPanel(model: Panel): void {
     const clear = (): void => app.select([]);
     const scroll = element("div", "scroll");
-    side.append(head(model.title, model.sub, "Close (Esc)", clear), scroll);
+    const header = head(model.title, model.sub, "Close (Esc)", clear);
+    side.append(header, scroll);
     switch (model.kind) {
       case "part": {
         const part = model.part;
+        nameHead(model, header);
         if (model.card) {
           const [position, normal] = positionSections(model.card, true);
           if (model.others.length > 0) {
@@ -148,12 +229,17 @@ export function installSide(app: App, host: SideHost): void {
           scroll.append(position!);
           if (normal) scroll.append(normal);
         }
-        const links = section(element("h4", "", "Connected to"));
+        const heading = element("h4", "", "Connected to");
+        heading.append(element("span", "count", model.ports));
+        const links = section(heading);
         if (model.links.length === 0) links.append(element("p", "note above", "No line joins this part to another part yet. Drag from a dot of the part to draw a line."));
         else links.append(rows(...model.links.map((link) => {
-          const node = button("", "", `Go to ${link.label} and select it`);
+          const node = button("", "", `Go to ${link.label} and select it. A line joins it to the port "${link.port}" of this part.`);
           node.dataset.key = `link ${link.part.id}`;
-          node.append(element("span", "", link.label), element("span", "end muted", `From port ${link.port}`));
+          const end = element("span", "end muted");
+          if (link.fluid) { const dot = fluidSwatch(fluidColour(link.fluid)); dot.title = link.fluid.name; end.append(dot); }
+          end.append(link.type);
+          node.append(element("span", "name", link.label), end);
           node.addEventListener("click", () => showItem(app, host.page, link.part.id));
           return node;
         })));
@@ -162,6 +248,25 @@ export function installSide(app: App, host: SideHost): void {
         break;
       }
       case "line": {
+        const label = element("label", "lab", "Fluid");
+        const choice = element("select", "field");
+        choice.id = "line-fluid";
+        label.htmlFor = choice.id;
+        choice.dataset.key = "fluid";
+        choice.title = "The fluid in this line. Every line that is connected to this line gets the same fluid. A tank stops the change.";
+        for (const fluid of model.fluids) {
+          const option = element("option", "", fluid.label);
+          option.value = fluid.id;
+          option.selected = fluid.current;
+          choice.append(option);
+        }
+        choice.addEventListener("change", () => {
+          const change = chooseFluid(app, model.line.id, choice.value);
+          fluidSaid?.close();
+          fluidSaid = change && { current: change.current, close: host.notice(change.text, { ms: UNDO_MS, action: { label: "Undo", run: () => change.undo() } }).close };
+        });
+        choice.addEventListener("keydown", (e) => { if (e.key === "Escape") choice.blur(); });
+        scroll.append(section(label, choice, element("p", "note", "The parts on the line take the first letter of their names from the fluid.")));
         scroll.append(section(element("h4", "", "Ends"), rows(...model.ends.map(endRow))));
         const route = button("btn wide", "Use the automatic route", model.automatic ? "This line already has the automatic route." : "Remove the corners that you made. FluidDraw finds the route again.");
         route.dataset.key = "auto-route";

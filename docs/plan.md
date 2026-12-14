@@ -1,6 +1,6 @@
 # FluidDraw plan
 
-Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Peter accepted step 2 on 2026-12-14. Steps 3 and 4 work and wait for Peter's comments. The page has the layout in docs/ui. Step 5 is the next work.
+Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Peter accepted step 2 on 2026-12-14. Steps 3 and 4 work and wait for Peter's comments. The page has the layout in docs/ui. Step 5 (names and numbers of parts, and the fluid of a line) works and waits for Peter's comments. Step 6 is the next work.
 
 FluidDraw is a browser tool and a code library for drawing fluid system schematics. A schematic contains parts (pumps, valves, gauges, filters) and the lines that connect the parts. A program or a large language model (LLM) can read and write the same schematic file that a person draws.
 
@@ -105,8 +105,9 @@ Each schematic has a list of fluids. A fluid has a name, a letter for names, and
 ### Names and numbers
 
 - A name has a prefix, an area, and a number. A name that the user typed by hand is stored separately from the suggested name. In the FluidDraw style, the prefix is the fluid letter plus the type code: W + FM gives WFM, and A + PG gives APG.
-- The naming library is an editable table of type codes and a rule such as `{fluid}{type}-{area}{number}`. The ISA style uses a different table and rule, for example PI-101 for a pressure indicator. The ISO style follows ISO 1219-2. I must check both tables against the published standards before step 5 ends.
+- The naming library is an editable table of type codes and a rule such as `{fluid}{type}-{area}{number}`. The ISA style uses a different table and rule, for example PI-101 for a pressure indicator. The ISO style follows ISO 1219-2. The ISA letters come from the text of ANSI/ISA-5.1-2009, and a comment in `src/core/names.ts` names the table or the clause for each code. ISA-5.1 has no letters for a pump, a tank, a filter or a check valve, so the settings mark those rows "Not from ISA-5.1". The ISO letters come from two public descriptions of ISO 1219-2:1995 and are not checked against the standard itself. The settings say so.
 - When the fluid changes, FluidDraw suggests the new prefix. A name that the user typed by hand never changes automatically. After a revision is saved, FluidDraw asks before it changes any name, because the old name can already be on a label in the real system.
+- Numbers count within one prefix, and a new part takes the lowest free number. A part keeps its number. If a change of the fluid or of the letters gives two parts the same name, the part that changed takes the next free number. One command in the settings numbers all parts again from 1, from left to right and from top to bottom, as one undo step.
 - The area digit is separate from the number. One filter skid can therefore appear twice in a parent schematic, as 100-series parts and as 200-series parts, without duplicate names.
 
 ### Named states
@@ -149,7 +150,7 @@ The names of the fields can still change in step 2. One `.fluid.json` file holds
   ],
   "parts": [
     {"id": "a1", "type": "pump", "number": 1, "at": [200, 200]},
-    {"id": "a2", "type": "ball-valve", "number": 3, "at": [400, 200], "normal": "open"}
+    {"id": "a2", "type": "ball-valve", "number": 3, "name": "Drain valve", "at": [400, 200], "normal": "open"}
   ],
   "junctions": [],
   "lines": [
@@ -163,9 +164,11 @@ The names of the fields can still change in step 2. One `.fluid.json` file holds
   ],
   "revisions": [],
   "children": [],
-  "library": {"types": [], "symbols": [], "naming": {}}
+  "library": {"types": [], "symbols": [], "naming": {"style": "fluiddraw", "area": 1, "letters": {"ball-valve": "HV"}}}
 }
 ```
+
+A part has its `number`, and a `name` only if the user typed one. Without the typed name, part `a2` has the name WHV-103: W from the fluid of its line, HV from the letters, 1 from the number range and 03 from the number. `naming` has only the values that differ from the defaults, so `{}` means the FluidDraw style, its own letters and the number range 0. The fluids Water and Compressed air are in every drawing.
 
 ## 5. Symbols
 

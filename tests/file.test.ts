@@ -7,6 +7,7 @@ import { deleteItems, idSource, insertPart, moveItems, splitLine, teePart, turnP
 import type { Schematic } from "../src/core/file";
 import { MAX_SIZE, newSchematic, read, write } from "../src/core/file";
 import { parseJson } from "../src/core/json";
+import { BUILT_IN_FLUIDS, DEFAULT_NAMING, settle } from "../src/core/names";
 import { deepFreeze, part } from "./helpers";
 import { randomDocuments } from "./random-ops";
 
@@ -15,10 +16,10 @@ const example: Schematic = deepFreeze({
   lastId: { part: 5, junction: 1, line: 4, state: 1 },
   doc: {
     parts: [
-      part("p1", "pump", [200, 200]),
-      part("p2", "ball-valve", [400, 200]),
-      part("p3", "pressure-gauge", [300, 140]),
-      part("p5", "pump", [600, 320.25], 180),
+      { ...part("p1", "pump", [200, 200]), number: 1 },
+      { ...part("p2", "ball-valve", [400, 200]), number: 1 },
+      { ...part("p3", "pressure-gauge", [300, 140]), number: 1 },
+      { ...part("p5", "pump", [600, 320.25], 180), number: 2 },
     ],
     junctions: [{ id: "j1", at: [300, 200] }],
     lines: [
@@ -36,12 +37,15 @@ const GOLDEN = `{
   "title": "Cooling water loop",
   "style": "custom",
   "lastId": {"part": 5, "junction": 1, "line": 4, "state": 1},
-  "fluids": [],
+  "fluids": [
+    {"id": "water", "name": "Water", "letter": "W"},
+    {"id": "air", "name": "Compressed air", "letter": "A"}
+  ],
   "parts": [
-    {"id": "p1", "type": "pump", "at": [200, 200]},
-    {"id": "p2", "type": "ball-valve", "at": [400, 200]},
-    {"id": "p3", "type": "pressure-gauge", "at": [300, 140]},
-    {"id": "p5", "type": "pump", "at": [600, 320.25], "angle": 180}
+    {"id": "p1", "type": "pump", "number": 1, "at": [200, 200]},
+    {"id": "p2", "type": "ball-valve", "number": 1, "at": [400, 200]},
+    {"id": "p3", "type": "pressure-gauge", "number": 1, "at": [300, 140]},
+    {"id": "p5", "type": "pump", "number": 2, "at": [600, 320.25], "angle": 180}
   ],
   "junctions": [
     {"id": "j1", "at": [300, 200]}
@@ -96,14 +100,17 @@ describe("step 2: writing a file", () => {
     expect(write(opened(write(again)))).toBe(GOLDEN);
   });
 
-  it("writes a new drawing with the default state and the empty reserved fields", () => {
+  it("writes a new drawing with the default state, the built-in fluids and the empty reserved fields", () => {
     expect(write(newSchematic())).toBe(`{
   "format": "fluiddraw",
   "version": 1,
   "title": "Untitled",
   "style": "custom",
   "lastId": {"part": 0, "junction": 0, "line": 0, "state": 1},
-  "fluids": [],
+  "fluids": [
+    {"id": "water", "name": "Water", "letter": "W"},
+    {"id": "air", "name": "Compressed air", "letter": "A"}
+  ],
   "parts": [],
   "junctions": [],
   "lines": [],
@@ -122,15 +129,15 @@ describe("step 2: writing a file", () => {
       ...newSchematic(),
       lastId: { part: 3, junction: 0, line: 1, state: 1 },
       doc: {
-        parts: [part("p1", "pump", [0.1 + 0.2, -0]), part("p2", "pump", [-1e-9, 1 / 3]), part("p3", "pump", [1234567.125, -2.5])],
+        parts: [part("p1", "pump", [0.1 + 0.2, -0]), part("p2", "pump", [-1e-9, 1 / 3]), part("p3", "pump", [1234567.125, -2.5])].map((p, i) => ({ ...p, number: i + 1 })),
         junctions: [],
         lines: [{ id: "l1", from: { point: [-0, 100.00000049] }, to: { point: [9.9999996, 1e-7] }, bends: [[-0.0000004, 7]] }],
       },
     };
     const text = write(file);
-    expect(text).toContain('{"id": "p1", "type": "pump", "at": [0.3, 0]}');
-    expect(text).toContain('{"id": "p2", "type": "pump", "at": [0, 0.333333]}');
-    expect(text).toContain('{"id": "p3", "type": "pump", "at": [1234567.125, -2.5]}');
+    expect(text).toContain('{"id": "p1", "type": "pump", "number": 1, "at": [0.3, 0]}');
+    expect(text).toContain('{"id": "p2", "type": "pump", "number": 2, "at": [0, 0.333333]}');
+    expect(text).toContain('{"id": "p3", "type": "pump", "number": 3, "at": [1234567.125, -2.5]}');
     expect(text).toContain('"from": {"point": [0, 100]}, "to": {"point": [10, 0]}, "bends": [[0, 7]]');
     expect(text).not.toMatch(/-0[,\]]/);
     expect(text).not.toMatch(/\de[-+]?\d/);
@@ -153,11 +160,14 @@ describe("step 2: reading a file", () => {
       "lines": [{"id": "pipe", "from": {"part": "pump-a", "port": "out"}, "to": {"part": "v", "port": "a"}}]}`);
     expect(file.title).toBe("Untitled");
     expect(file.lastId).toEqual({ part: 0, junction: 0, line: 0, state: 1 });
-    expect(file.doc.parts).toEqual([part("pump-a", "pump", [0, 0]), { type: "ball-valve", id: "v", angle: 90, at: [100, 0] }]);
+    // Each part gets the lowest free number of its letters.
+    expect(file.doc.parts).toEqual([{ ...part("pump-a", "pump", [0, 0]), number: 1 }, { type: "ball-valve", id: "v", angle: 90, at: [100, 0], number: 1 }]);
     expect(file.doc.lines[0]!.bends).toEqual([]);
     expect(file.states).toEqual([{ id: "s1", name: "Default State", set: {} }]);
     expect(file.library).toEqual({ types: [], symbols: [], naming: {} });
-    expect([file.fluids, file.revisions, file.children, file.doc.junctions]).toEqual([[], [], [], []]);
+    expect([file.revisions, file.children, file.doc.junctions]).toEqual([[], [], []]);
+    expect(file.fluids).toEqual(BUILT_IN_FLUIDS);
+    expect(file.naming).toEqual(DEFAULT_NAMING);
     expect(opened('{"format": "fluiddraw", "version": 1}').doc).toEqual({ parts: [], junctions: [], lines: [] });
     // The text may start with the mark that some editors add.
     expect(opened(`﻿${GOLDEN}`)).toEqual(example);
@@ -188,9 +198,9 @@ describe("step 2: reading a file", () => {
     ["a comment", '{"format": "fluiddraw", // my file\n"version": 1}', [
       'The file is not valid JSON. Line 1, column 25: a field name in double quotes must be here, but there is "/". JSON has no comments. Remove the comment.']],
     ["a file that stops early", GOLDEN.slice(0, GOLDEN.indexOf('"pump"') + 3), [
-      "The file is not valid JSON. Line 9, column 26: the text that starts here has no closing double quote."]],
+      "The file is not valid JSON. Line 12, column 26: the text that starts here has no closing double quote."]],
     ["a file that stops after a comma", GOLDEN.slice(0, GOLDEN.indexOf('"pump"') + 7), [
-      "The file is not valid JSON. Line 9, column 33: a field name in double quotes must be here, but the text ends."]],
+      "The file is not valid JSON. Line 12, column 33: a field name in double quotes must be here, but the text ends."]],
     ["text after the end", '{"format": "fluiddraw", "version": 1} x', [
       "The file is not valid JSON. Line 1, column 39: the data ends before this place, but more text follows. Remove the rest."]],
     ["a list", "[1, 2]", ["A FluidDraw file is one object in braces: { ... }. This file is a list."]],
@@ -306,11 +316,12 @@ describe("step 2: data that this version does not know", () => {
   "style": "custom",
   "lastId": {"part": 2, "junction": 0, "line": 1, "state": 2},
   "fluids": [
-    {"id": "water", "name": "Water", "letter": "W", "color": "#2b6cb0"}
+    {"id": "water", "name": "Water", "letter": "W", "color": "#2b6cb0", "density": {"value": "998", "unit": "kg/m3"}},
+    {"id": "air", "name": "Compressed air", "letter": "A"}
   ],
   "parts": [
-    {"id": "p1", "type": "pump", "at": [200, 200], "number": 1, "name": {"typed": "WP-01"}},
-    {"id": "p2", "type": "ball-valve", "at": [400, 200], "angle": 90, "normal": "open"}
+    {"id": "p1", "type": "pump", "number": 1, "name": "WP-01", "at": [200, 200], "maker": {"model": "CR 5-8"}},
+    {"id": "p2", "type": "ball-valve", "number": 7, "at": [400, 200], "angle": 90, "normal": "open"}
   ],
   "junctions": [],
   "lines": [
@@ -337,14 +348,16 @@ describe("step 2: data that this version does not know", () => {
     expect(write(file)).toBe(rich);
     expect(file.more).toEqual({ atmosphere: { value: "14.696", unit: "psia" }, notes: ["Checked by P."] });
     expect(file.states).toHaveLength(2);
-    expect(file.doc.parts[0]).toMatchObject({ id: "p1", number: 1, name: { typed: "WP-01" } });
+    expect(file.doc.parts[0]).toMatchObject({ id: "p1", number: 1, name: "WP-01", maker: { model: "CR 5-8" } });
+    expect(file.fluids[0]).toMatchObject({ id: "water", color: "#2b6cb0", density: { value: "998" } });
+    expect(file.naming).toMatchObject({ style: "fluiddraw", letters: {}, area: 0, rule: "{fluid}{type}-{area}{number}" });
   });
 
   it("writes known fields in the fixed order and unknown fields after them", () => {
     const shuffled = opened(`{"notes": ["n"], "lines": [], "parts": [{"normal": "open", "at": [1, 2], "angle": 90, "type": "ball-valve", "id": "v1"}],
       "version": 1, "title": "T", "format": "fluiddraw"}`);
     const text = write(shuffled);
-    expect(text).toContain('    {"id": "v1", "type": "ball-valve", "at": [1, 2], "angle": 90, "normal": "open"}');
+    expect(text).toContain('    {"id": "v1", "type": "ball-valve", "number": 1, "at": [1, 2], "angle": 90, "normal": "open"}');
     expect(text.indexOf('"format"')).toBeLessThan(text.indexOf('"title"'));
     expect(text.trimEnd().endsWith('"notes": ["n"]\n}')).toBe(true);
     expect(write(opened(text))).toBe(text);
@@ -362,7 +375,7 @@ describe("step 2: data that this version does not know", () => {
     doc = deepFreeze(moveItems(doc, { parts: ["p1", "p2"], junctions: [], lines: [] }, [30, 40]));
     doc = deepFreeze(turnParts(doc, ["p2"], 90));
     expect(extras(doc)).toMatchObject({
-      p1: { number: 1, name: { typed: "WP-01" } },
+      p1: { number: 1, name: "WP-01", maker: { model: "CR 5-8" } },
       p2: { normal: "open", angle: 180 },
       l1: { fluid: "water", data: { pressure: [{ value: "150" }, { value: "142" }] }, from: { part: "p1", port: "out", label: "discharge" } },
     });
@@ -527,17 +540,19 @@ describe("step 2: documents that the editor makes", () => {
       const steps = randomDocuments(seed);
       // The last document of each sequence, and one from the middle.
       for (const doc of [steps[Math.floor(steps.length / 2)]!, steps.at(-1)!]) {
-        const file: Schematic = { ...newSchematic(`Seed ${seed}`), doc, lastId: { part: 99, junction: 99, line: 99, state: 1 } };
+        // Every part has its number before the editor writes a file.
+        const start = newSchematic(`Seed ${seed}`);
+        const file: Schematic = { ...start, doc: settle(doc, start), lastId: { part: 99, junction: 99, line: 99, state: 1 } };
         const text = write(file);
         const result = read(text);
         if (!result.ok) throw new Error(`seed ${seed}: the editor made a document that does not open:\n${result.problems.join("\n")}\n${text}`);
         // The file keeps 6 decimals, so a position such as 119.99999999999999 comes back as 120.
-        expect(result.file).toEqual({ ...file, doc: rounded(doc) });
+        expect(result.file).toEqual({ ...file, doc: rounded(file.doc) });
         expect(write(result.file)).toBe(text);
         expect(text.endsWith("}\n")).toBe(true);
         // One item on each text line.
         const count = doc.parts.length + doc.junctions.length + doc.lines.length;
-        expect(text.split("\n").filter((line) => line.startsWith('    {"id": ')).length).toBe(count + 1);
+        expect(text.split("\n").filter((line) => line.startsWith('    {"id": ')).length).toBe(count + 3);
         documents++;
         items += count;
       }

@@ -147,8 +147,8 @@ describe("the right-click menu", () => {
     expect(filter.at).toEqual([100, 0]);
     expect([...app.selection]).toEqual([filter.id]);
     // The pump now reaches the valve through the filter.
-    expect(connectedParts(app.doc, "p1").map((link) => link.part.id)).toEqual([filter.id]);
-    expect(connectedParts(app.doc, filter.id).map((link) => link.part.id).sort()).toEqual(["p1", "p2"]);
+    expect(connectedParts(app.doc, app.names, "p1").map((link) => link.part.id)).toEqual([filter.id]);
+    expect(connectedParts(app.doc, app.names, filter.id).map((link) => link.part.id).sort()).toEqual(["p1", "p2"]);
     app.undo();
     expect(app.doc.parts.length).toBe(4);
   });
@@ -217,12 +217,14 @@ describe("the main menu", () => {
     const host = (dark: boolean) => ({
       newDrawing: () => calls.push("new"), openFile: () => calls.push("open"), settings: () => calls.push("settings"),
       shortcuts: () => calls.push("shortcuts"), theme: () => calls.push("theme"), dark,
+      names: () => calls.push("names"), namesShown: dark,
     });
     const menu = mainMenu(host(true));
-    expect(labels(menu)).toEqual(["New drawing", "Open file", "-", "Drawing settings", "Shortcuts", "Light theme"]);
+    expect(labels(menu)).toEqual(["New drawing", "Open file", "-", "Drawing settings", "Shortcuts", "Hide the part names", "Light theme"]);
+    expect(labels(mainMenu(host(false))).at(-2)).toBe("Show the part names");
     expect(labels(mainMenu(host(false))).at(-1)).toBe("Dark theme");
     for (const item of items(menu)) item.run!();
-    expect(calls).toEqual(["new", "open", "settings", "shortcuts", "theme"]);
+    expect(calls).toEqual(["new", "open", "settings", "shortcuts", "names", "theme"]);
     expect(find(menu, "shortcuts").keys).toBe("?");
   });
 
@@ -256,7 +258,7 @@ describe("the position of a part in every state", () => {
     app.showState(app.states[0]!.id);
     const valve = app.doc.parts[1]!;
     const changed = switchPositionIn(app, drain.id, valve)!;
-    expect(changed.text).toBe("Ball valve 2 is now closed in Drain mode.");
+    expect(changed.text).toBe("BV-001 is now closed in Drain mode.");
     expect(changed.also).toBeNull();
     expect(app.stateId).toBe(app.states[0]!.id);
     expect(positionsInStates(app, valve).map((row) => [row.position.id, row.set])).toEqual([["open", true], ["closed", true]]);
@@ -270,7 +272,7 @@ describe("the position of a part in every state", () => {
     const valve = app.doc.parts[1]!;
     expect(app.stateId).toBe(drain.id);
     const changed = switchPositionIn(app, app.states[0]!.id, valve)!;
-    expect(changed.text).toBe("Ball valve 2 is now closed in Default State.");
+    expect(changed.text).toBe("BV-001 is now closed in Default State.");
     expect(changed.also?.names).toEqual([drain.name]);
     changed.also!.keepOld();
     expect(positionsInStates(app, valve).map((row) => row.position.id)).toEqual(["closed", "open"]);
@@ -289,22 +291,24 @@ describe("the properties panel", () => {
     expect(panel(plant())).toBeNull();
   });
 
-  it("shows one part: its name and number, the position in the other states, and the connected parts", () => {
+  it("shows one part: its name and its type, the position in the other states, and the connected parts", () => {
     const app = plant();
     addNewState(app);
     app.select(["p2"]);
     const model = panel(app)!;
     if (model.kind !== "part") throw new Error(model.kind);
-    expect(model.title).toBe("Ball valve 2");
-    expect(model.sub).toBe("1 of 2 ports connected");
+    expect(model.title).toBe("BV-001");
+    expect(model.sub).toBe("Ball valve");
+    expect(model.ports).toBe("1 of 2 ports connected");
+    expect(model.name).toEqual({ name: "BV-001", typed: false, suggestion: "BV-001" });
     expect(model.card!.stateName).toBe("State 2");
     expect(model.others.map((row) => row.name)).toEqual(["Default State"]);
-    expect(model.links.map((link) => [link.label, link.port])).toEqual([["Pump 1", "a"]]);
+    expect(model.links.map((link) => [link.label, link.port])).toEqual([["PU-001", "a"]]);
     app.select(["p4"]);
     const gauge = panel(app)!;
     expect(gauge.kind === "part" && gauge.card).toBeNull();
     expect(gauge.kind === "part" && gauge.others).toEqual([]);
-    expect(gauge.sub).toBe("Its port is not connected");
+    expect(gauge.kind === "part" && [gauge.title, gauge.sub, gauge.ports]).toEqual(["PG-001", "Pressure gauge", "Its port is not connected"]);
   });
 
   it("finds the parts on the other side of a junction, one time each", () => {
@@ -321,10 +325,10 @@ describe("the properties panel", () => {
       ],
     };
     app.commit(doc);
-    expect(connectedParts(app.doc, "p2").map((link) => [link.part.id, link.port])).toEqual([["p1", "a"], ["p3", "b"], ["p4", "b"]]);
-    expect(connectedParts(app.doc, "p4").map((link) => link.part.id).sort()).toEqual(["p2", "p3"]);
-    expect(connectedParts(app.doc, "p9")).toEqual([]);
-    expect(lineEnds(app.doc, app.doc.lines[4]!)).toMatchObject([
+    expect(connectedParts(app.doc, app.names, "p2").map((link) => [link.part.id, link.port])).toEqual([["p1", "a"], ["p3", "b"], ["p4", "b"]]);
+    expect(connectedParts(app.doc, app.names, "p4").map((link) => link.part.id).sort()).toEqual(["p2", "p3"]);
+    expect(connectedParts(app.doc, app.names, "p9")).toEqual([]);
+    expect(lineEnds(app.doc, app.names, app.doc.lines[4]!)).toMatchObject([
       { text: "Junction", detail: "4 lines meet", part: null, loose: false },
       { text: "Loose end", part: null, loose: true },
     ]);
@@ -336,8 +340,8 @@ describe("the properties panel", () => {
     const app = plant();
     app.select(["l1"]);
     expect(panel(app)).toMatchObject({
-      kind: "line", title: "Line", sub: "Pump 1 to Ball valve 2", automatic: true,
-      ends: [{ which: "from", text: "Pump 1", detail: "Port out", part: "p1" }, { which: "to", text: "Ball valve 2", detail: "Port a", part: "p2" }],
+      kind: "line", title: "Line", sub: "PU-001 to BV-001", automatic: true,
+      ends: [{ which: "from", text: "PU-001", detail: "Port out", part: "p1" }, { which: "to", text: "BV-001", detail: "Port a", part: "p2" }],
     });
     expect(autoRoute(app, ["l1"])).toBe(0);
   });
@@ -376,7 +380,7 @@ describe("the properties panel", () => {
     const before = app.doc.lines.length;
     const id = addPartAt(app, "filter", middleOf(app.doc, "l2")!);
     expect(app.doc.lines.length).toBe(before + 1);
-    expect(connectedParts(app.doc, id).map((link) => link.part.id).sort()).toEqual(["p3", "p4"]);
+    expect(connectedParts(app.doc, app.names, id).map((link) => link.part.id).sort()).toEqual(["p3", "p4"]);
   });
 
   it("adds a part at a point as one undo step", () => {

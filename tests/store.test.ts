@@ -44,7 +44,8 @@ function tab(store: MemoryStore): Tab {
       let { doc, lastId } = self.file;
       for (let i = 0; i < count; i++) {
         lastId = { ...lastId, part: lastId.part + 1 };
-        doc = { ...doc, parts: [...doc.parts, part(`p${lastId.part}`, "pump", [lastId.part * 100, 0])] };
+        // The pump has its number, as a part that the page made has it.
+        doc = { ...doc, parts: [...doc.parts, { ...part(`p${lastId.part}`, "pump", [lastId.part * 100, 0]), number: lastId.part }] };
       }
       self.file = { ...self.file, doc, lastId };
       self.drawings.changed(self.file);
@@ -547,7 +548,7 @@ describe("step 2: opening a file", () => {
     const t = tab(store);
     await t.drawings.start();
     t.draw();
-    const text = write({ ...newSchematic("Loop"), doc: { parts: [part("a", "pump", [0, 0]), part("b", "pump", [90, 0])], junctions: [], lines: [] } });
+    const text = write({ ...newSchematic("Loop"), doc: { parts: [{ ...part("a", "pump", [0, 0]), number: 1 }, { ...part("b", "pump", [90, 0]), number: 2 }], junctions: [], lines: [] } });
     expect(await t.drawings.addFile(text)).toEqual({ opened: true, problems: [] });
     expect(await t.drawings.addFile(text)).toEqual({ opened: true, problems: [] });
     expect(await t.drawings.addFile(text)).toEqual({ opened: true, problems: [] });

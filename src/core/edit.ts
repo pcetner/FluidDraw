@@ -355,7 +355,10 @@ export function dockPorts(
   return linked.ok ? linked.doc : undefined;
 }
 
-/** Join two lines end to end into one line. The joined line keeps both routes and the ID of `a`. */
+/**
+ * Join two lines end to end into one line. The joined line keeps both routes
+ * and the ID of `a`. Its fluid is that of `a`, or that of `b` if `a` has none.
+ */
 function mergeLines(
   doc: Document, a: Line, aWhich: Which, b: Line, bWhich: Which,
 ): { doc: Document; from: End; to: End; merged: boolean } {
@@ -364,7 +367,8 @@ function mergeLines(
   const tail = bWhich === "from" ? rb : [...rb].reverse();
   const from = a[other(aWhich)], to = b[other(bWhich)];
   const merged = !sameEnd(from, to);
-  const joined: Line = { ...a, from, to, bends: bendsOf([...head, ...tail]) };
+  const fluid = a.fluid ?? b.fluid;
+  const joined: Line = { ...a, from, to, bends: bendsOf([...head, ...tail]), ...(fluid === undefined ? {} : { fluid }) };
   const next = { ...doc, lines: doc.lines.flatMap((l) => (l.id === a.id ? (merged ? [joined] : []) : l.id === b.id ? [] : [l])) };
   return { doc: relax(next, [a.id]), from, to, merged };
 }

@@ -6,6 +6,8 @@ import { looseEnds } from "../core/connect";
 import type { Which } from "../core/edit";
 import { distance, grow, inRect, nearestOnRoute, partBounds, partPorts } from "../core/geometry";
 import { lineRoute } from "../core/route";
+import type { Label } from "./labels";
+import { nameAt } from "./labels";
 
 export interface PortHit { readonly kind: "port"; readonly part: string; readonly port: string; readonly at: Vec }
 export interface LooseHit { readonly kind: "loose"; readonly line: string; readonly which: Which; readonly at: Vec }
@@ -25,6 +27,7 @@ const LOOSE_REACH = 9;
 const JUNCTION_REACH = 8;
 const PORT_REACH = 9;
 const PART_MARGIN = 2;
+const NAME_REACH = 2;
 
 export function nearestPort(
   doc: Document, p: Vec, radius: number, skip?: (part: string, port: string) => boolean,
@@ -80,8 +83,15 @@ export function partAt(doc: Document, p: Vec, margin: number): Part | undefined 
   return undefined;
 }
 
-/** What a press at `p` acts on. Loose ends come first, then ports, junctions, parts and lines. */
-export function hitTest(doc: Document, p: Vec, scale: number): Hit {
+const named = (doc: Document, id: string | undefined): PartHit | undefined =>
+  (id !== undefined && doc.parts.some((part) => part.id === id) ? { kind: "part", id } : undefined);
+
+/**
+ * What a press at `p` acts on. Loose ends come first, then ports, junctions,
+ * parts and lines. The name of a part is the part: `labels` are the names on
+ * the drawing. A line under a name comes before the name.
+ */
+export function hitTest(doc: Document, p: Vec, scale: number, labels: readonly Label[] = []): Hit {
   const px = 1 / scale;
   // A port zone never covers more than 8 units, so a small part can still be grabbed by its body.
   const portReach = Math.max(5, Math.min(PORT_REACH * px, 8));
@@ -91,5 +101,6 @@ export function hitTest(doc: Document, p: Vec, scale: number): Hit {
     ?? nearestJunction(doc, p, JUNCTION_REACH * px)
     ?? (part ? { kind: "part", id: part.id } : undefined)
     ?? nearestLine(doc, p, LINE_REACH * px)
+    ?? named(doc, nameAt(labels, p, NAME_REACH * px))
     ?? { kind: "empty" };
 }

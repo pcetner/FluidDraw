@@ -14,6 +14,7 @@ import { closeMenu } from "./overlay-ui";
 const MESSAGE_MS = 2600;
 const NOTICE_MS = 9000;
 const THEME_KEY = "fluiddraw-theme";
+const NAMES_KEY = "fluiddraw-names";
 
 /** A message that stays until its time is over or until it is closed. */
 export interface Notice { close(): void }
@@ -36,6 +37,8 @@ export interface Chrome {
   dark(): boolean;
   /** Change between the dark and the light colours. The browser keeps the choice. */
   toggleTheme(): void;
+  /** Hide the names of the parts on the drawing, or show them again. The browser keeps the choice. */
+  toggleNames(): void;
   /** Hide every bar and panel, or show them again: Ctrl+\. */
   toggleBars(): void;
 }
@@ -114,6 +117,16 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     try { localStorage.setItem(THEME_KEY, dark() ? "dark" : "light"); } catch { /* the choice lasts until a reload */ }
   };
 
+  // The names of the parts on the drawing: shown until the menu hides them. The browser keeps the choice,
+  // because it is a way to look at a drawing and not a fact of the drawing.
+  try { app.showNames = localStorage.getItem(NAMES_KEY) !== "hidden"; } catch { /* storage is off: show the names */ }
+  const toggleNames = (): void => {
+    app.showNames = !app.showNames;
+    try { localStorage.setItem(NAMES_KEY, app.showNames ? "shown" : "hidden"); } catch { /* the choice lasts until a reload */ }
+    app.message(app.showNames ? "The drawing shows the names of the parts." : "The names of the parts are hidden. The main menu shows them again.");
+    app.invalidate();
+  };
+
   // Ctrl+\: only the drawing stays. The drawing does not move.
   const toggleBars = (): void => {
     closeMenu();
@@ -142,5 +155,5 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     stage.classList.toggle("armed", app.armed !== null);
   });
   window.addEventListener("resize", () => app.invalidate());
-  return { notice, page, dark, toggleTheme, toggleBars };
+  return { notice, page, dark, toggleTheme, toggleNames, toggleBars };
 }

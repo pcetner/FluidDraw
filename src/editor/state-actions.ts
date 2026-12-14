@@ -5,7 +5,8 @@
 
 import type { Part, PartTypeId, Position, Role } from "../core/model";
 import { setNormal } from "../core/edit";
-import { findPosition, normalPositionsOf, partLabel, partType, positionsOf } from "../core/parts";
+import { partLabel } from "../core/names";
+import { findPosition, normalPositionsOf, partType, positionsOf } from "../core/parts";
 import type { Drawing, NameProblem, State } from "../core/states";
 import {
   addState, canMoveState, compareStates, copyName, defaultState, deleteState, duplicateState, findState, followDefault,
@@ -262,7 +263,7 @@ export function positionsInStates(app: App, part: Pick<Part, "id" | "type">): St
 
 /** A change of the position of a part in a state that can be another state than the one on the screen. */
 export interface ChangedIn {
-  /** What the page tells the user, for example "Ball valve 2 is now closed in Drain mode." */
+  /** What the page tells the user, for example "WBV-002 is now closed in Drain mode." */
   readonly text: string;
   readonly also: AlsoChanged | null;
 }
@@ -277,7 +278,7 @@ export function switchPositionIn(app: App, stateId: string, part: Part): Changed
   if (!state || !now) return null;
   const next = nextPosition(part.type, now.position);
   const also = setPositions(app, [part], () => next, stateId);
-  return { text: `${partLabel(part)} is now ${word(part.type, next)} in ${state.name}.`, also };
+  return { text: `${partLabel(app.doc, app.names, part)} is now ${word(part.type, next)} in ${state.name}.`, also };
 }
 
 // ------------------------------------------------------ the position card
@@ -295,7 +296,7 @@ export interface Choice {
 export interface Card {
   /** The selected parts that have positions. They all have one type. */
   readonly parts: readonly Part[];
-  /** "Ball valve 2", or "3 ball valves". */
+  /** "WBV-002", or "3 ball valves". */
   readonly title: string;
   readonly stateName: string;
   readonly positions: readonly Choice[];
@@ -330,7 +331,7 @@ export function card(app: App): Card | null {
   const sameNormal = (id: string | null): boolean => parts.every((part) => (part.normal ?? null) === id);
   return {
     parts,
-    title: parts.length === 1 ? partLabel(first) : `${parts.length} ${plural(first.type)}`,
+    title: parts.length === 1 ? partLabel(app.doc, app.names, first) : `${parts.length} ${plural(first.type)}`,
     stateName: app.state.name,
     positions: positionsOf(first.type).map((position: Position) => ({
       id: position.id, label: position.name, role: position.role,
@@ -359,15 +360,18 @@ export function card(app: App): Card | null {
 export function startCompare(app: App): boolean {
   const first = defaultState(app.states), second = app.states[1];
   if (!second) return false;
-  app.compare = { from: first.id };
+  app.compare = { from: first.id, before: app.compare?.before ?? app.stateId };
   if (app.stateId === first.id) app.showState(second.id);
   app.invalidate();
   return true;
 }
 
+/** Stop the comparison. The state that was on the screen before the comparison is on the screen again. */
 export function endCompare(app: App): boolean {
   if (!app.compare) return false;
+  const before = app.compare.before;
   app.compare = null;
+  if (before !== undefined && before !== app.stateId && findState(app.states, before)) app.showState(before);
   app.invalidate();
   return true;
 }
@@ -375,7 +379,7 @@ export function endCompare(app: App): boolean {
 /** Choose the first state of the comparison. */
 export function compareFrom(app: App, id: string): void {
   if (!app.compare || !findState(app.states, id)) return;
-  app.compare = { from: id };
+  app.compare = { ...app.compare, from: id };
   app.invalidate();
 }
 
@@ -383,7 +387,7 @@ export function compareFrom(app: App, id: string): void {
 export function swapCompare(app: App): void {
   if (!app.compare) return;
   const from = app.compare.from;
-  app.compare = { from: app.stateId };
+  app.compare = { ...app.compare, from: app.stateId };
   app.showState(from);
 }
 
@@ -391,7 +395,7 @@ export interface Difference {
   readonly part: Part;
   /** "open → closed" */
   readonly label: string;
-  /** "Ball valve 2: open → closed" */
+  /** "WBV-002: open → closed" */
   readonly text: string;
   /** The label on the drawing: "Open to closed". */
   readonly change: string;
@@ -422,7 +426,7 @@ export function comparison(app: App, parts: readonly Part[] = app.doc.parts): Co
         return { label: position?.name ?? id, role: position?.role ?? null };
       };
       const from = side(change.from), to = side(change.to);
-      return { part, label, text: `${partLabel(part)}: ${label}`, change: `${from.label} to ${to.label.toLowerCase()}`, from, to };
+      return { part, label, text: `${partLabel(app.doc, app.names, part)}: ${label}`, change: `${from.label} to ${to.label.toLowerCase()}`, from, to };
     }),
   };
 }

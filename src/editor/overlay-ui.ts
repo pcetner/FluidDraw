@@ -41,6 +41,12 @@ export interface MenuOptions {
   readonly width: number;
   /** The name of the menu for a screen reader. */
   readonly label: string;
+  /**
+   * True for a menu that the mouse opened at the pointer. The menu itself
+   * gets the keyboard focus, and no line has the focus ring until the first
+   * arrow key: a ring would look like a choice that the user made.
+   */
+  readonly quiet?: boolean;
   /** Put the content into the menu. It runs again on `refresh`. */
   fill(node: HTMLElement, menu: Menu): void;
 }
@@ -185,7 +191,7 @@ export function openMenu(options: MenuOptions): Menu | null {
   document.addEventListener("pointerdown", outside, true);
   window.addEventListener("resize", onResize);
   window.addEventListener("blur", onResize);
-  menu.focusFirst();
+  if (options.quiet) { node.tabIndex = -1; node.focus(); } else menu.focusFirst();
   return menu;
 }
 

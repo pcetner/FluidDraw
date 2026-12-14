@@ -8,6 +8,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Document } from "../src/core/model";
 import { read, write } from "../src/core/file";
+import { namesProblem } from "../src/core/names";
 import { normalPositionsOf } from "../src/core/parts";
 import type { State } from "../src/core/states";
 import { statesProblem } from "../src/core/states";
@@ -37,6 +38,9 @@ function problem(app: App, defaultId: string, seen: Set<string>, made: string | 
   // Every entry names a part of the drawing and a position that the part has. IDs and names are used once.
   const flaw = statesProblem(app.states, app.doc.parts);
   if (flaw) return flaw;
+  // Step 5: every part has a name, and no two parts have the same name.
+  const names = namesProblem(app.doc, app.names);
+  if (names) return names;
   // The Default State is there, and it is the first state.
   if (app.states[0]!.id !== defaultId) return `the first state is "${app.states[0]!.id}", and the Default State is "${defaultId}"`;
   // The state on the screen is a state of the drawing.

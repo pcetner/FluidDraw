@@ -13,7 +13,7 @@
 // A new part type needs only data: a file in part-types, its ID in model.ts,
 // and a line in the list here.
 
-import type { GroupId, Part, PartSymbol, PartType, PartTypeId, Position, StyleId } from "./model";
+import type { GroupId, PartSymbol, PartType, PartTypeId, Position, StyleId } from "./model";
 import { ballValve } from "./part-types/ball-valve";
 import { checkValve } from "./part-types/check-valve";
 import { filter } from "./part-types/filter";
@@ -92,13 +92,3 @@ export const findPosition = (type: PartTypeId, id: string): Position | undefined
 /** The positions of a type that can be a normal position. Empty for a type with no such fact, such as a pump. */
 export const normalPositionsOf = (type: PartTypeId): readonly Position[] =>
   positionsOf(type).filter((position) => position.normal !== undefined);
-
-/**
- * The name of a part on the page, for example "Ball valve 2". The number is
- * the number of its ID until parts have names of their own.
- */
-export function partLabel(part: Pick<Part, "id" | "type">): string {
-  const name = byId[part.type].name;
-  const match = /^p([1-9]\d*)$/.exec(part.id);
-  return match ? `${name} ${match[1]}` : `${name} "${part.id}"`;
-}
