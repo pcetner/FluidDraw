@@ -5,7 +5,7 @@ import "./menus.js";
 const out = [
   "# FluidDraw menus and panels",
   "",
-  "This list is a proposal. Peter has not accepted it yet. `write-menus.mjs` writes this file from `menus.js`, so change `menus.js` and not this file.",
+  "Peter accepted this design on 2026-12-14. `write-menus.mjs` writes this file from `menus.js`, so change `menus.js` and not this file.",
   "",
   "Open `docs/ui/index.html` in a browser to see each menu in place.",
 ];
