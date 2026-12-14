@@ -697,6 +697,46 @@ describe("step 2: a page that stops before its save ends", () => {
     expect([...b.said, ...c.said]).toEqual([]);
   });
 
+  it("keeps one copy when two tabs start with the same note about a drawing that changed", async () => {
+    const { store, id, note } = await stopped();
+    const other = tab(store);
+    await other.drawings.start(id);
+    other.draw(3);
+    await other.drawings.flush();
+    const b = tab(store), c = tab(store);
+    expect(await Promise.all([b.drawings.recover(note), c.drawings.recover(note)])).toEqual([true, true]);
+    expect(store.records.size).toBe(2);
+    expect([...b.said, ...c.said]).toHaveLength(1);
+  });
+
+  it.each([false, true])("has a note while a new drawing goes to the store for the first time (store ends: %s)", async (ends) => {
+    const store = memoryStore();
+    const a = tab(store);
+    await a.drawings.start();
+    const before = a.drawings.openId;
+    const put = store.put.bind(store);
+    store.put = async (record, count) => { if (ends) await put(record, count); return new Promise<boolean>(() => {}); };
+    const file = newSchematic("From a file");
+    void a.drawings.addFile(write({ ...file, lastId: { ...file.lastId, part: 1 }, doc: { ...file.doc, parts: [part("p1", "pump", [0, 0])] } }));
+    for (let i = 0; i < 50 && a.drawings.openId === before; i++) await Promise.resolve();
+    const id = a.drawings.openId!;
+    expect(id).not.toBe(before);
+    expect(a.drawings.status).toBe("saving");
+    const first = a.drawings.note();
+    expect(first).not.toBeNull();
+    a.draw();
+    const second = a.drawings.note()!;
+    store.put = put;
+    for (const [note, parts] of [[first!, 1], [second, 2]] as const) {
+      const b = tab(store);
+      expect(await b.drawings.recover(note)).toBe(true);
+      expect(partsIn(stored(store, id).text)).toBe(parts);
+      expect(b.said).toEqual([]);
+      if (parts === 1 && !ends) store.records.delete(id);
+    }
+    expect(store.records.size).toBe(2);
+  });
+
   it("keeps the note when the store does not work, and drops a damaged note", async () => {
     const { store, note } = await stopped();
     const b = tab(store);

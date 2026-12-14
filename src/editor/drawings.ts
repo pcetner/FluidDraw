@@ -134,6 +134,17 @@ export function downloadState(row: Row): { readonly text: string; readonly warn:
 const randomId = (): string =>
   globalThis.crypto?.randomUUID?.() ?? `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 
+/** A short number for a text. Two different texts almost never give the same one. */
+function hash(text: string): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+
 const isEmpty = (file: Schematic): boolean =>
   file.doc.parts.length + file.doc.junctions.length + file.doc.lines.length === 0;
 
@@ -312,9 +323,12 @@ export class Drawings {
     this.current = { ...entry, text: null, count: null };
     this.pending = null;
     this.safeText = null;
+    this.sending = text;
+    this.status = "saving";
     if (show) this.host.show(file);
     let stored = false;
     try { stored = await this.store.put(entry, null); } catch { /* handled below */ }
+    this.sending = null;
     if (stored) {
       this.current = entry;
       this.items.set(entry.id, { record: entry, entry, readable: true });
@@ -411,8 +425,10 @@ export class Drawings {
 
   /** A note about the change that the store does not have yet, or null. The page keeps it when it goes away. */
   note(): string | null {
-    if (!this.current || !this.pending) return null;
-    const note: Note = { id: this.current.id, count: this.current.count, sending: this.sending, text: write(this.pending) };
+    // A new drawing on its way to the store has no pending change, only the text that is sent.
+    const text = this.pending ? write(this.pending) : this.sending;
+    if (!this.current || text === null) return null;
+    const note: Note = { id: this.current.id, count: this.current.count, sending: this.sending, text };
     return JSON.stringify(note);
   }
 
@@ -441,8 +457,9 @@ export class Drawings {
           if (await this.store.put(next, entry?.count ?? null)) return true;
         }
         const title = this.unique(`${result.file.title || DEFAULT_TITLE} (copy)`);
-        const copy: Entry = { id: this.newId(), title, text: write({ ...result.file, title }), modified: this.now(), downloaded: null, count: 1 };
-        if (!await this.store.put(copy, null)) return false;
+        // The same note always gives the same ID, so two tabs that start together keep one copy.
+        const copy: Entry = { id: `${note.id}-${hash(note.text)}`, title, text: write({ ...result.file, title }), modified: this.now(), downloaded: null, count: 1 };
+        if (!await this.store.put(copy, null)) return (await this.store.get(copy.id)) !== undefined;
         this.host.say(`Another tab changed or deleted "${result.file.title}" before your last change was saved. Your version is in the list as "${title}".`);
         return true;
       } catch {
