@@ -1,0 +1,29 @@
+{
+  "format": "fluiddraw",
+  "version": 1,
+  "title": "Cooling loop with a drain",
+  "lastId": {"part": 4, "junction": 1, "line": 4, "state": 2},
+  "fluids": [],
+  "parts": [
+    {"id": "p1", "type": "pump", "at": [-140, 0]},
+    {"id": "p2", "type": "ball-valve", "at": [100, 0], "normal": "open"},
+    {"id": "p3", "type": "pressure-gauge", "at": [-20, -60]},
+    {"id": "p4", "type": "ball-valve", "at": [-20, 100], "angle": 90, "normal": "closed"}
+  ],
+  "junctions": [
+    {"id": "j1", "at": [-20, 0]}
+  ],
+  "lines": [
+    {"id": "l1", "from": {"part": "p1", "port": "out"}, "to": {"junction": "j1"}, "bends": []},
+    {"id": "l2", "from": {"junction": "j1"}, "to": {"part": "p2", "port": "a"}, "bends": []},
+    {"id": "l3", "from": {"part": "p3", "port": "process"}, "to": {"junction": "j1"}, "bends": []},
+    {"id": "l4", "from": {"part": "p4", "port": "a"}, "to": {"junction": "j1"}, "bends": []}
+  ],
+  "states": [
+    {"id": "s1", "name": "Default State", "set": {"p1": "running", "p2": "open", "p4": "closed"}},
+    {"id": "s2", "name": "Drain mode", "set": {"p1": "stopped", "p4": "open"}}
+  ],
+  "revisions": [],
+  "children": [],
+  "library": {"types": [], "symbols": [], "naming": {}}
+}

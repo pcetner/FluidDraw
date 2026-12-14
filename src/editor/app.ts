@@ -7,6 +7,8 @@ import type { CountedIds } from "../core/edit";
 import { idSource } from "../core/edit";
 import type { Schematic } from "../core/file";
 import { DEFAULT_TITLE, newSchematic } from "../core/file";
+import type { Drawing, State } from "../core/states";
+import { defaultState, findState, followParts } from "../core/states";
 import { History } from "./history";
 import type { Pending } from "./pending";
 import type { View } from "./view";
@@ -26,9 +28,26 @@ export interface Overlay {
 
 export const noOverlay: Overlay = { guides: [], portDots: [], targets: [], targetLines: [], marquee: null, ghosts: [] };
 
+/** The view that compares two states. The second state is the state on the screen. */
+export interface Compare {
+  /** The ID of the first state. */
+  readonly from: string;
+}
+
+/** The drawing of a page that has not opened one yet. */
+const BLANK = newSchematic();
+
 export class App {
   /** The committed document. */
   doc: Document = emptyDocument;
+  /** The committed states. The first is the Default State. They are one undo step together with the document. */
+  states: readonly State[] = BLANK.states;
+  /** The ID of the state on the screen. It is a view choice: not an undo step, and not in the file. */
+  stateId: string = this.states[0]!.id;
+  /** Set while the page compares two states. */
+  compare: Compare | null = null;
+  /** Goes up by 1 each time a drawing opens. */
+  loads = 0;
   /** The document of the gesture in progress. It is drawn in place of `doc`. */
   preview: Document | null = null;
   overlay: Overlay = noOverlay;
@@ -41,17 +60,20 @@ export class App {
   /** True while a gesture runs. The empty-page hint hides. */
   busy = false;
   /** Gives the IDs of new items. It starts after the highest ID that the open drawing ever had. */
-  ids: CountedIds = idSource();
+  ids: CountedIds = idSource(BLANK.lastId);
   /** The title of the open drawing. It is part of the file, and it is not an undo step. */
   title = DEFAULT_TITLE;
   /** Shows a short message. Set by the page. */
   message: (text: string) => void = () => {};
   /** Runs after every commit, undo and redo. Set by the page, which saves the drawing. */
   changed: () => void = () => {};
+  /** Runs when another state comes on the screen by a choice of the user. Set by the page, which remembers it. */
+  stateShown: () => void = () => {};
 
   /** The open drawing as it was read. It holds the data that this step does not edit. */
-  private base: Schematic = newSchematic();
-  private history = new History<Document>(emptyDocument);
+  private base: Schematic = BLANK;
+  private history = new History<Drawing>({ doc: this.doc, states: this.states });
+  private readonly watchers: (() => void)[] = [];
   private frame = 0;
   private readonly beforeFrame: (() => void)[] = [];
   private readonly onFrame: (() => void)[] = [];
@@ -64,10 +86,14 @@ export class App {
   load(file: Schematic): void {
     this.pending = null;
     this.armed = null;
+    this.loads++;
     this.base = file;
     this.title = file.title;
     this.doc = file.doc;
-    this.history = new History<Document>(file.doc);
+    this.states = file.states;
+    this.stateId = defaultState(file.states).id;
+    this.compare = null;
+    this.history = new History<Drawing>({ doc: file.doc, states: file.states });
     this.ids = idSource(file.lastId);
     this.selection = new Set();
     this.show(null);
@@ -75,8 +101,29 @@ export class App {
 
   /** The open drawing as a file. */
   file(): Schematic {
-    return { ...this.base, title: this.title, lastId: { ...this.base.lastId, ...this.ids.last() }, doc: this.doc };
+    return { ...this.base, title: this.title, lastId: { ...this.base.lastId, ...this.ids.last() }, doc: this.doc, states: this.states };
   }
+
+  /** The document and the states together, as undo and redo keep them. */
+  get drawing(): Drawing { return this.history.present; }
+  /** The state on the screen. */
+  get state(): State { return findState(this.states, this.stateId) ?? defaultState(this.states); }
+
+  /**
+   * Put a state on the screen. An ID that the drawing does not have shows the
+   * Default State. `remember` is false when the page restores the choice of an earlier visit.
+   */
+  showState(id: string, remember = true): void {
+    const next = (findState(this.states, id) ?? defaultState(this.states)).id;
+    if (next !== this.stateId) {
+      this.stateId = next;
+      if (remember) this.stateShown();
+    }
+    this.invalidate();
+  }
+
+  /** Run `fn` after every commit, undo and redo, after `changed`. */
+  watch(fn: () => void): void { this.watchers.push(fn); }
 
   /** The document on the screen. */
   get shown(): Document { return this.preview ?? this.doc; }
@@ -98,19 +145,54 @@ export class App {
     });
   }
 
-  /** Make `doc` the document, as one undo step. A pending connection stops first. */
+  /**
+   * Make `doc` the document, as one undo step. A pending connection stops first.
+   * The states follow the parts: a new part gets its position in the Default
+   * State, and a part that is gone loses its entries.
+   */
   commit(doc: Document, select?: Iterable<string>): void {
+    this.commitDrawing({ doc, states: this.states }, select);
+  }
+
+  /** Make `states` the states, as one undo step. */
+  commitStates(states: readonly State[]): void {
+    this.commitDrawing({ doc: this.doc, states });
+  }
+
+  /**
+   * Make a document and states the drawing, as one undo step. With `amend`,
+   * the change joins the last undo step if `amend` is still the drawing.
+   */
+  commitDrawing(next: Drawing, select?: Iterable<string>, amend?: Drawing): void {
     this.cancelPending();
-    if (doc !== this.doc) {
-      this.history.push(doc);
-      this.doc = doc;
-      this.changed();
+    const states = followParts(next.states, this.doc.parts, next.doc.parts);
+    if (next.doc !== this.doc || states !== this.states) {
+      const drawing: Drawing = { doc: next.doc, states };
+      if (amend && amend === this.history.present && this.history.canUndo) this.history.replace(drawing);
+      else this.history.push(drawing);
+      this.adopt();
+      this.notify();
     }
     this.select(select ?? this.selection);
   }
 
-  undo(): void { this.cancelPending(); if (this.history.undo()) { this.restore(); this.changed(); } }
-  redo(): void { this.cancelPending(); if (this.history.redo()) { this.restore(); this.changed(); } }
+  undo(): void { this.cancelPending(); if (this.history.undo()) { this.restore(); this.notify(); } }
+  redo(): void { this.cancelPending(); if (this.history.redo()) { this.restore(); this.notify(); } }
+
+  private notify(): void {
+    this.changed();
+    for (const fn of this.watchers) fn();
+  }
+
+  /** Take the document and the states of the history. A view of a state that is gone shows the Default State. */
+  private adopt(): void {
+    const { doc, states } = this.history.present;
+    this.doc = doc;
+    this.states = states;
+    const first = defaultState(states).id;
+    if (!findState(states, this.stateId)) this.stateId = first;
+    if (this.compare && !findState(states, this.compare.from)) this.compare = { from: first };
+  }
 
   /**
    * Stop the pending connection. The document does not change, and the page
@@ -124,7 +206,7 @@ export class App {
   }
 
   private restore(): void {
-    this.doc = this.history.present;
+    this.adopt();
     this.preview = null;
     this.overlay = noOverlay;
     this.select(this.selection);

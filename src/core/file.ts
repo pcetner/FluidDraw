@@ -13,7 +13,9 @@ import type { Angle, Document, End, Junction, Line, Part, PartType, Vec } from "
 import { isJunctionEnd, isPortEnd } from "./model";
 import type { Json, JsonObject } from "./json";
 import { FORBIDDEN_NAMES, parseJson } from "./json";
-import { partTypes } from "./parts";
+import { normalPositionsOf, partTypes, positionsOf } from "./parts";
+import type { State } from "./states";
+import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
 
 export type { Json, JsonObject } from "./json";
 
@@ -27,16 +29,17 @@ export const MAX_COORDINATE = 1e7;
 export const DEFAULT_TITLE = "Untitled";
 
 /** The highest number that an ID of each kind ever had. A new ID is higher, so no ID is used twice. */
-export interface LastId { readonly part: number; readonly junction: number; readonly line: number }
+export interface LastId { readonly part: number; readonly junction: number; readonly line: number; readonly state: number }
 
 export interface Schematic {
   readonly title: string;
   readonly lastId: LastId;
   /** The parts, junctions and lines. */
   readonly doc: Document;
+  /** The named states. The first is the Default State. */
+  readonly states: readonly State[];
   // Reserved for later steps. This version keeps what is in them.
   readonly fluids: readonly Json[];
-  readonly states: readonly Json[];
   readonly revisions: readonly Json[];
   readonly children: readonly Json[];
   readonly library: JsonObject;
@@ -48,16 +51,16 @@ export type ReadResult =
   | { readonly ok: true; readonly file: Schematic }
   | { readonly ok: false; readonly problems: readonly string[] };
 
-const defaultStates = (): Json[] => [{ id: "s1", name: "Default State", set: {} }];
 const defaultLibrary = (): JsonObject => ({ types: [], symbols: [], naming: {} });
 
 /** A new, empty schematic. */
 export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
   return {
     title,
-    lastId: { part: 0, junction: 0, line: 0 },
+    lastId: { part: 0, junction: 0, line: 0, state: 1 },
     doc: { parts: [], junctions: [], lines: [] },
-    fluids: [], states: defaultStates(), revisions: [], children: [], library: defaultLibrary(),
+    states: [newState("s1", DEFAULT_STATE_NAME)],
+    fluids: [], revisions: [], children: [], library: defaultLibrary(),
     more: {},
   };
 }
@@ -65,8 +68,9 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 // ----------------------------------------------------------------- write
 
 const TOP = ["format", "version", "title", "lastId", "fluids", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
-const LAST_ID = ["part", "junction", "line"];
-const PART = ["id", "type", "at", "angle"];
+const LAST_ID = ["part", "junction", "line", "state"] as const;
+const PART = ["id", "type", "at", "angle", "normal"];
+const STATE = ["id", "name", "set"];
 const JUNCTION = ["id", "at"];
 const LINE = ["id", "from", "to", "bends"];
 const END = ["part", "port", "junction", "point"];
@@ -102,6 +106,7 @@ function unknown(item: object, known: readonly string[]): Pair[] {
 const partText = (part: Part): string => object([
   ["id", quote(part.id)], ["type", quote(part.type)], ["at", position(part.at)],
   ...(part.angle ? [["angle", String(part.angle)] as const] : []),
+  ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
   ...unknown(part, PART),
 ]);
 const junctionText = (junction: Junction): string =>
@@ -117,6 +122,11 @@ const lineText = (line: Line): string => object([
   ["bends", `[${line.bends.map(position).join(", ")}]`],
   ...unknown(line, LINE),
 ]);
+const stateText = (state: State): string => object([
+  ["id", quote(state.id)], ["name", quote(state.name)],
+  ["set", object(Object.entries(state.set).map(([part, position]) => [part, quote(position)] as const))],
+  ...unknown(state, STATE),
+]);
 
 /** A list with one entry on each text line. */
 const rows = (entries: readonly string[]): string =>
@@ -130,14 +140,14 @@ export function write(file: Schematic): string {
     ["version", String(VERSION)],
     ["title", quote(file.title)],
     ["lastId", object([
-      ...LAST_ID.map((kind) => [kind, String(file.lastId[kind as keyof LastId])] as const),
+      ...LAST_ID.map((kind) => [kind, String(file.lastId[kind])] as const),
       ...unknown(file.lastId, LAST_ID),
     ])],
     ["fluids", rows(file.fluids.map(compact))],
     ["parts", rows(doc.parts.map(partText))],
     ["junctions", rows(doc.junctions.map(junctionText))],
     ["lines", rows(doc.lines.map(lineText))],
-    ["states", rows(file.states.map(compact))],
+    ["states", rows(file.states.map(stateText))],
     ["revisions", rows(file.revisions.map(compact))],
     ["children", rows(file.children.map(compact))],
     ["library", compact(file.library)],
@@ -164,6 +174,7 @@ function show(value: Json | undefined): string {
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const COUNTED_ID = /^([pjl])([1-9]\d{0,14})$/;
+const COUNTED_STATE = /^s([1-9]\d{0,14})$/;
 const COUNTER: Readonly<Record<string, keyof LastId>> = { p: "part", j: "junction", l: "line" };
 const types: ReadonlyMap<string, PartType> = new Map(partTypes.map((type) => [type.type, type]));
 
@@ -287,19 +298,19 @@ function readChecked(text: string): ReadResult {
     problems.push(`"title" must be text in double quotes, but it is ${show(top["title"])}.`);
   }
 
-  const counts = { part: 0, junction: 0, line: 0 };
+  const counts = { part: 0, junction: 0, line: 0, state: 0 };
   let lastIdMore: JsonObject = {};
   const rawLast = top["lastId"];
   if (isObject(rawLast)) {
     lastIdMore = rawLast;
-    for (const kind of ["part", "junction", "line"] as const) {
+    for (const kind of LAST_ID) {
       const n = rawLast[kind];
       if (n === undefined) continue;
       if (typeof n === "number" && Number.isSafeInteger(n) && n >= 0) counts[kind] = n;
       else problems.push(`"lastId": "${kind}" must be a whole number that is 0 or more, but it is ${show(n)}.`);
     }
   } else if (rawLast !== undefined) {
-    problems.push(`"lastId" must be an object such as {"part": 0, "junction": 0, "line": 0}, but it is ${show(rawLast)}.`);
+    problems.push(`"lastId" must be an object such as {"part": 0, "junction": 0, "line": 0, "state": 1}, but it is ${show(rawLast)}.`);
   }
 
   const fluids = listField(top, "fluids", [], problems);
@@ -319,8 +330,24 @@ function readChecked(text: string): ReadResult {
     const angle = raw["angle"] ?? 0;
     const angleOk = angle === 0 || angle === 90 || angle === 180 || angle === 270;
     if (!angleOk) problems.push(`${place}: "angle" is ${show(angle)}, but it must be 0, 90, 180 or 270.`);
+    // The normal position: a fact about the hardware, for a type that has one.
+    const normal = raw["normal"];
+    let normalOk = true;
+    if (normal !== undefined && type) {
+      const allowed = normalPositionsOf(type.type).map((position) => position.id);
+      if (allowed.length === 0) {
+        normalOk = false;
+        problems.push(`${place}: has "normal", but a part of the type "${type.type}" has no normal position. Remove "normal".`);
+      } else if (typeof normal !== "string" || !allowed.includes(normal)) {
+        normalOk = false;
+        problems.push(`${place}: "normal" is ${show(normal)}, but it must be ${allowed.map((name) => `"${name}"`).join(" or ")}. Remove "normal" if the normal position is not known.`);
+      }
+    }
     if (id !== undefined && !partType.has(id)) partType.set(id, type);
-    if (id !== undefined && type && at && angleOk) parts.push({ ...raw, id, type: type.type, at, angle: angle as Angle });
+    if (id !== undefined && type && at && angleOk && normalOk) {
+      const { normal: _normal, ...rest } = raw;
+      parts.push({ ...rest, id, type: type.type, at, angle: angle as Angle, ...(typeof normal === "string" ? { normal } : {}) });
+    }
   }
 
   // Junctions
@@ -432,7 +459,69 @@ function readChecked(text: string): ReadResult {
   }
   reader.duplicates();
 
-  const states = listField(top, "states", defaultStates(), problems);
+  // States
+  const states: State[] = [];
+  /** The states that use each state ID and each name, in file order. */
+  const stateIds = new Map<string, string[]>(), stateNames = new Map<string, string[]>();
+  const note = (map: Map<string, string[]>, key: string, value: string): void => {
+    const list = map.get(key);
+    if (list) list.push(value); else map.set(key, [value]);
+  };
+  for (const [raw, entry] of objects(listField(top, "states", [], problems), "states", '{"id": "s2", "name": "Drain mode", "set": {"p1": "stopped"}}', problems)) {
+    const rawId = raw["id"];
+    let id: string | undefined;
+    if (rawId === undefined) problems.push(`${entry}: the state has no "id". Give it an ID that no other state has, for example "s7".`);
+    else if (typeof rawId !== "string" || !ID.test(rawId) || FORBIDDEN_NAMES.has(rawId)) {
+      problems.push(`${entry}: the ID ${show(rawId)} is not allowed. An ID is text of 1 to 64 letters, digits, "-" or "_", for example "s7".`);
+    } else id = rawId;
+    const place = id === undefined ? entry : `state "${id}"`;
+
+    const rawName = raw["name"];
+    let name: string | undefined;
+    if (rawName === undefined) problems.push(`${place}: has no "name". Add a name, for example "name": "Drain mode".`);
+    else if (typeof rawName !== "string") problems.push(`${place}: "name" must be text in double quotes, for example "Drain mode", but it is ${show(rawName)}.`);
+    else if (rawName.trim() === "") problems.push(`${place}: the name is empty. Give the state a name, for example "Drain mode".`);
+    else if (rawName.length > MAX_STATE_NAME) problems.push(`${place}: the name has ${rawName.length} characters. Use ${MAX_STATE_NAME} characters or fewer.`);
+    else name = rawName;
+
+    const rawSet = raw["set"] ?? {};
+    const set: { [part: string]: string } = {};
+    let setOk = true;
+    if (!isObject(rawSet)) {
+      problems.push(`${place}: "set" must be an object of part IDs and positions such as {"p1": "stopped"}, or {} if the state sets nothing, but it is ${show(rawSet)}.`);
+      setOk = false;
+    } else {
+      for (const [part, position] of Object.entries(rawSet)) {
+        if (!partType.has(part)) {
+          problems.push(`${place}: "set" names part "${part}", but there is no part "${part}". Use the ID of a part in "parts", or remove the entry.`);
+          setOk = false;
+          continue;
+        }
+        const type = partType.get(part);
+        if (!type) continue;   // the part has its own problem
+        const allowed = positionsOf(type.type).map((p) => p.id);
+        if (allowed.length === 0) {
+          problems.push(`${place}: "set" gives part "${part}" a position, but a part of the type "${type.type}" has no positions. Remove the entry.`);
+          setOk = false;
+        } else if (typeof position !== "string" || !allowed.includes(position)) {
+          problems.push(`${place}: "set" gives part "${part}" the position ${show(position)}, but a part of the type "${type.type}" has the positions ${named(allowed)}.`);
+          setOk = false;
+        } else set[part] = position;
+      }
+    }
+    if (id !== undefined) note(stateIds, id, name ?? "with no name");
+    if (name !== undefined) note(stateNames, name, id ?? "with no ID");
+    if (id !== undefined && name !== undefined && setOk) states.push({ ...raw, id, name, set });
+  }
+  for (const [id, names] of stateIds) {
+    if (names.length < 2) continue;
+    problems.push(`The state ID "${id}" is used ${names.length === 2 ? "twice" : `${names.length} times`}: by the states ${named(names)}. Every state needs its own ID. Change all but one.`);
+  }
+  for (const [name, ids] of stateNames) {
+    if (ids.length < 2) continue;
+    problems.push(`The state name "${name}" is used ${ids.length === 2 ? "twice" : `${ids.length} times`}: by the states ${named(ids)}. Every state needs its own name. Change all but one.`);
+  }
+
   const revisions = listField(top, "revisions", [], problems);
   const children = listField(top, "children", [], problems);
   let library = defaultLibrary();
@@ -450,6 +539,12 @@ function readChecked(text: string): ReadResult {
     const kind = COUNTER[match[1]!]!;
     counts[kind] = Math.max(counts[kind], Number(match[2]));
   }
+  for (const id of stateIds.keys()) {
+    const match = COUNTED_STATE.exec(id);
+    if (match) counts.state = Math.max(counts.state, Number(match[1]));
+  }
+  // A file with no states gets the Default State. Its ID was never used before.
+  if (states.length === 0) states.push(newState(`s${++counts.state}`, DEFAULT_STATE_NAME));
 
   const more: { [key: string]: Json } = {};
   for (const [name, value] of Object.entries(top)) if (!TOP.includes(name)) more[name] = value;
@@ -460,7 +555,7 @@ function readChecked(text: string): ReadResult {
       title,
       lastId: { ...lastIdMore, ...counts },
       doc: { parts, junctions, lines },
-      fluids, states, revisions, children, library, more,
+      states, fluids, revisions, children, library, more,
     },
   };
 }

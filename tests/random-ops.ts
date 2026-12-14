@@ -11,7 +11,10 @@ import { grow, partBounds, partPorts, rectsOverlap } from "../src/core/geometry"
 import { partType } from "../src/core/parts";
 import { lineRoute } from "../src/core/route";
 import { lineToMove, planConnect, planLooseEnd, reconnectBase } from "../src/editor/drag-lines";
+import { normalPositionsOf, positionsOf } from "../src/core/parts";
+import type { App } from "../src/editor/app";
 import { makeDrag, newPart, planDrag } from "../src/editor/drag-parts";
+import { addNewState, duplicate, followAgain, move, remove, rename, setNormalPosition, setPositions } from "../src/editor/state-actions";
 
 // ------------------------------------------------------------- operations
 
@@ -208,4 +211,108 @@ export function randomDocuments(seed: number): Document[] {
     out.push(next);
   }
   return out;
+}
+
+// ------------------------------------------------------------------ states
+
+/** An operation on the states. `state` and `pick` are fractions that choose a state and a part. */
+export type StateOp =
+  | { readonly kind: "set-position"; readonly state: number; readonly pick: number; readonly position: number }
+  | { readonly kind: "follow"; readonly state: number; readonly pick: number }
+  | { readonly kind: "add-state" }
+  | { readonly kind: "duplicate-state"; readonly state: number }
+  | { readonly kind: "delete-state"; readonly state: number }
+  | { readonly kind: "move-state"; readonly state: number; readonly by: -1 | 1 }
+  | { readonly kind: "rename-state"; readonly state: number; readonly name: number }
+  | { readonly kind: "normal"; readonly pick: number; readonly value: number };
+
+export type AnyOp = Op | StateOp;
+
+const STATE_KINDS = new Set(["set-position", "follow", "add-state", "duplicate-state", "delete-state", "move-state", "rename-state", "normal"]);
+export const isStateOp = (op: AnyOp): op is StateOp => STATE_KINDS.has(op.kind);
+
+/**
+ * The sequence of `randomOps` for the seed, with operations on the states
+ * between its operations. The operations on the drawing are the same and in
+ * the same order, so the drawing goes through the same documents.
+ */
+export function randomOpsWithStates(seed: number): AnyOp[] {
+  const r = random((seed * 2654435761) ^ 0x5bd1e995);
+  const stateOp = (): StateOp => {
+    const roll = r();
+    if (roll < 0.34) return { kind: "set-position", state: r(), pick: r(), position: r() };
+    if (roll < 0.46) return { kind: "follow", state: r(), pick: r() };
+    if (roll < 0.60) return { kind: "add-state" };
+    if (roll < 0.68) return { kind: "duplicate-state", state: r() };
+    if (roll < 0.76) return { kind: "delete-state", state: r() };
+    if (roll < 0.84) return { kind: "move-state", state: r(), by: r() < 0.5 ? -1 : 1 };
+    if (roll < 0.89) return { kind: "rename-state", state: r(), name: r() };
+    return { kind: "normal", pick: r(), value: r() };
+  };
+  const ops: AnyOp[] = [];
+  for (const op of randomOps(seed)) {
+    ops.push(op);
+    // No state operation before the first parts are there.
+    if (ops.length < 3) continue;
+    for (let more = r(); more < 0.5; more = r() + 0.2) ops.push(stateOp());
+  }
+  return ops;
+}
+
+const NAMES = ["Drain mode", "Fill", "Flush", "Start", "Standby", "Default State", "State 2", " ", ""];
+
+/**
+ * Do one operation on the page state, as the page does it: an operation on
+ * the drawing is one commit, "undo" is the undo of the page, and an operation
+ * on the states runs the command of the state bar or of the position card.
+ * Returns the ID of a state that the operation made, if it made one.
+ */
+export function applyToApp(app: App, op: AnyOp): string | undefined {
+  if (!isStateOp(op)) {
+    if (op.kind === "undo") app.undo();
+    else app.commit(apply({ doc: app.doc, history: [], ids: app.ids }, op));
+    return undefined;
+  }
+  const state = "state" in op ? pickFrom(app.states, op.state) : undefined;
+  const withPositions = app.doc.parts.filter((part) => positionsOf(part.type).length > 0);
+  switch (op.kind) {
+    case "set-position": {
+      const part = pickFrom(withPositions, op.pick);
+      if (!state || !part) return undefined;
+      app.showState(state.id);
+      const position = pickFrom(positionsOf(part.type), op.position)!.id;
+      const also = setPositions(app, [part], () => position);
+      // Half of the time the user keeps the old position in the states that followed.
+      if (also && op.position * 10 % 1 < 0.5) also.keepOld();
+      return undefined;
+    }
+    case "follow": {
+      const part = pickFrom(withPositions, op.pick);
+      if (!state || !part) return undefined;
+      app.showState(state.id);
+      followAgain(app, [part]);
+      return undefined;
+    }
+    case "add-state":
+      return addNewState(app).id;
+    case "duplicate-state":
+      return state && duplicate(app, state.id)?.id;
+    case "delete-state":
+      if (state) remove(app, state.id);
+      return undefined;
+    case "move-state":
+      if (state) move(app, state.id, op.by);
+      return undefined;
+    case "rename-state":
+      if (state) rename(app, state.id, pickFrom(NAMES, op.name)!);
+      return undefined;
+    case "normal": {
+      const valves = app.doc.parts.filter((part) => normalPositionsOf(part.type).length > 0);
+      const part = pickFrom(valves, op.pick);
+      if (!part) return undefined;
+      const choices = [null, ...normalPositionsOf(part.type).map((position) => position.id)];
+      setNormalPosition(app, [part], pickFrom(choices, op.value)!);
+      return undefined;
+    }
+  }
 }

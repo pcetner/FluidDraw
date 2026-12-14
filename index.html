@@ -34,6 +34,19 @@
     </div>
   </header>
 
+  <nav id="states" aria-label="States">
+    <div id="state-tabs" role="tablist" aria-label="The states of the drawing"></div>
+    <button type="button" id="state-add" title="Add a state. Every part follows the first state until you change it there." aria-label="Add a state">+</button>
+    <div id="state-actions" class="row-actions" role="group" aria-label="The state on the screen">
+      <button type="button" id="state-rename" aria-label="Change the name of the state on the screen">Rename</button>
+      <button type="button" id="state-duplicate" aria-label="Make a copy of the state on the screen">Duplicate</button>
+      <button type="button" id="state-left" aria-label="Move the state on the screen one place to the left">&larr;</button>
+      <button type="button" id="state-right" aria-label="Move the state on the screen one place to the right">&rarr;</button>
+      <button type="button" id="state-delete" aria-label="Delete the state on the screen">Delete</button>
+    </div>
+    <button type="button" id="compare-button" aria-pressed="false" aria-controls="compare" aria-label="Compare two states">Compare</button>
+  </nav>
+
   <main id="stage">
     <svg id="canvas" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="The drawing">
       <defs>
@@ -45,6 +58,7 @@
       <g id="world">
         <g id="lines"></g>
         <g id="parts"></g>
+        <g id="flashes"></g>
         <g id="marks"></g>
       </g>
     </svg>
@@ -61,6 +75,9 @@
         <dt>Drag a red dot</dt><dd>Connect a loose end</dd>
         <dt>Drag a line</dt><dd>Move that segment</dd>
         <dt>Double-click a line</dt><dd>Automatic route</dd>
+        <dt>Double-click a part</dt><dd>Change its position</dd>
+        <dt>O</dt><dd>Change the position of the selection</dd>
+        <dt>1 to 9</dt><dd>Show state 1 to 9</dd>
         <dt>Shift + click</dt><dd>Add to the selection</dd>
         <dt>Shift + drag the page</dt><dd>Select with a box</dd>
         <dt>Drag the page</dt><dd>Pan</dd>
@@ -77,6 +94,30 @@
         <dt>F</dt><dd>Fit the drawing</dd>
         <dt>Esc</dt><dd>Cancel</dd>
       </dl>
+    </section>
+    <section id="position-card" class="panel" aria-labelledby="position-title" hidden>
+      <h2 id="position-title"></h2>
+      <p id="position-state"></p>
+      <div id="position-choices" class="choices" role="group" aria-label="Position in the state on the screen"></div>
+      <p id="position-follow"><span id="position-follow-text"></span>
+        <button type="button" id="position-follow-button" title="Remove the position that this state sets. The part then has the position of the first state.">Follow Default State</button></p>
+      <div id="position-normal">
+        <p title="The position of the hardware with no signal and no power. It is the same in every state.">Normal position</p>
+        <div id="position-normal-choices" class="choices" role="group" aria-label="Normal position"></div>
+      </div>
+    </section>
+    <section id="compare" class="panel" aria-labelledby="compare-title" hidden>
+      <header>
+        <h2 id="compare-title">Compare states</h2>
+        <button type="button" id="compare-done" title="Stop the comparison (Esc)" aria-label="Stop the comparison">Done</button>
+      </header>
+      <div class="compare-pick">
+        <label>From <select id="compare-from" title="The first state of the comparison"></select></label>
+        <button type="button" id="compare-swap" title="Swap the two states" aria-label="Swap the two states">Swap</button>
+        <label>To <select id="compare-to" title="The second state. The drawing shows this state."></select></label>
+      </div>
+      <p id="compare-summary" role="status"></p>
+      <ol id="compare-list" aria-label="The parts that change"></ol>
     </section>
     <section id="problems" class="panel" aria-labelledby="problems-title" hidden>
       <header>

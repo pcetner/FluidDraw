@@ -1,0 +1,266 @@
+// Named states. A state gives parts a position, for example "open" or
+// "running". The first state is the Default State. Every other state stores
+// only the positions that the user set there, and a part with no entry in a
+// state follows the Default State.
+//
+// Every function takes the states and returns new states. No function changes
+// its input, and each returns its input when there is nothing to change.
+// Fields of a state that this version does not know stay on the state.
+
+import type { Document, Part } from "./model";
+import { findPosition, positionsOf } from "./parts";
+
+export interface State {
+  /** Permanent. A new name for the state does not change it. */
+  readonly id: string;
+  readonly name: string;
+  /** The position of each part that has one in this state, by part ID. */
+  readonly set: Readonly<Record<string, string>>;
+}
+
+/** What undo and redo keep: the drawing and its states. */
+export interface Drawing {
+  readonly doc: Document;
+  readonly states: readonly State[];
+}
+
+export const DEFAULT_STATE_NAME = "Default State";
+export const MAX_STATE_NAME = 200;
+
+export const newState = (id: string, name: string): State => ({ id, name, set: {} });
+
+/** The Default State: the first state. */
+export const defaultState = (states: readonly State[]): State => states[0]!;
+export const findState = (states: readonly State[], id: string): State | undefined => states.find((s) => s.id === id);
+export const isDefaultState = (states: readonly State[], id: string): boolean => states[0]?.id === id;
+
+const entry = (state: State | undefined, partId: string): string | undefined =>
+  state && Object.hasOwn(state.set, partId) ? state.set[partId] : undefined;
+
+const replaceState = (states: readonly State[], next: State): readonly State[] =>
+  states.map((s) => (s.id === next.id ? next : s));
+
+function withEntry(state: State, partId: string, position: string): State {
+  return entry(state, partId) === position ? state : { ...state, set: { ...state.set, [partId]: position } };
+}
+
+function withoutEntries(state: State, gone: (partId: string) => boolean): State {
+  const kept = Object.entries(state.set).filter(([partId]) => !gone(partId));
+  return kept.length === Object.keys(state.set).length ? state : { ...state, set: Object.fromEntries(kept) };
+}
+
+// -------------------------------------------------------------- positions
+
+export interface Placed {
+  /** The ID of the position, for example "open". */
+  readonly position: string;
+  /** True if this state has its own entry for the part. False if the part follows the Default State. */
+  readonly set: boolean;
+}
+
+/**
+ * The position of a part in a state, and whether the state sets it. A part
+ * with no entry in the Default State has the first position of its type.
+ * Undefined for a part with no positions, such as a gauge.
+ */
+export function positionOf(states: readonly State[], stateId: string, part: Pick<Part, "id" | "type">): Placed | undefined {
+  const first = positionsOf(part.type)[0];
+  if (!first) return undefined;
+  const base = defaultState(states);
+  const state = findState(states, stateId) ?? base;
+  const own = entry(state, part.id);
+  if (own !== undefined) return { position: own, set: true };
+  // In the Default State itself, a missing entry is not "set", and nothing follows.
+  return { position: entry(base, part.id) ?? first.id, set: false };
+}
+
+/**
+ * Give a part a position in a state. The entry stays when it has the same
+ * value as the Default State: that keeps the position in this state. A
+ * position that the type of the part does not have changes nothing.
+ */
+export function setPosition(states: readonly State[], stateId: string, part: Pick<Part, "id" | "type">, position: string): readonly State[] {
+  const state = findState(states, stateId);
+  if (!state || !findPosition(part.type, position)) return states;
+  const next = withEntry(state, part.id, position);
+  return next === state ? states : replaceState(states, next);
+}
+
+/** Remove the entry of a part from a state, so that the part follows the Default State again. Not for the Default State. */
+export function followDefault(states: readonly State[], stateId: string, partId: string): readonly State[] {
+  const state = findState(states, stateId);
+  if (!state || isDefaultState(states, stateId)) return states;
+  const next = withoutEntries(state, (id) => id === partId);
+  return next === state ? states : replaceState(states, next);
+}
+
+/** The other states that follow the Default State for this part. A change of the Default State also changes them. */
+export function statesThatFollow(states: readonly State[], partId: string): State[] {
+  return states.slice(1).filter((state) => entry(state, partId) === undefined);
+}
+
+// ---------------------------------------------------------------- states
+
+export type NameProblem = "empty" | "long" | "taken";
+
+/** Why a state cannot have this name, or undefined. `except` is the state that gets the name. */
+export function nameProblem(states: readonly State[], name: string, except?: string): NameProblem | undefined {
+  if (name.trim() === "") return "empty";
+  if (name.length > MAX_STATE_NAME) return "long";
+  if (states.some((s) => s.name === name && s.id !== except)) return "taken";
+  return undefined;
+}
+
+/** A name that no state has: "State 2", "State 3" and so on. */
+export function nextStateName(states: readonly State[]): string {
+  for (let n = states.length + 1; ; n++) {
+    const name = `State ${n}`;
+    if (!nameProblem(states, name)) return name;
+  }
+}
+
+/** A name for a copy that no state has: "Drain mode (2)", "Drain mode (3)". */
+export function copyName(states: readonly State[], name: string): string {
+  const base = name.replace(/ \(\d+\)$/, "");
+  for (let n = 2; ; n++) {
+    const suffix = ` (${n})`;
+    const copy = base.slice(0, MAX_STATE_NAME - suffix.length).trimEnd() + suffix;
+    if (!nameProblem(states, copy)) return copy;
+  }
+}
+
+/** Add an empty state at the end. Every part follows the Default State in it. */
+export function addState(states: readonly State[], id: string, name: string): readonly State[] {
+  if (findState(states, id) || nameProblem(states, name)) return states;
+  return [...states, newState(id, name)];
+}
+
+/** Add a copy of a state directly after it. The copy has the same entries. */
+export function duplicateState(states: readonly State[], sourceId: string, id: string, name: string): readonly State[] {
+  const index = states.findIndex((s) => s.id === sourceId);
+  if (index < 0 || findState(states, id) || nameProblem(states, name)) return states;
+  const copy: State = { ...states[index]!, id, name };
+  return [...states.slice(0, index + 1), copy, ...states.slice(index + 1)];
+}
+
+export function renameState(states: readonly State[], id: string, name: string): readonly State[] {
+  const state = findState(states, id);
+  if (!state || state.name === name || nameProblem(states, name, id)) return states;
+  return replaceState(states, { ...state, name });
+}
+
+/** Delete a state. The Default State stays. */
+export function deleteState(states: readonly State[], id: string): readonly State[] {
+  if (isDefaultState(states, id) || !findState(states, id)) return states;
+  return states.filter((s) => s.id !== id);
+}
+
+/** True if the state can move one place to the left (-1) or to the right (1). The Default State stays first. */
+export function canMoveState(states: readonly State[], id: string, by: -1 | 1): boolean {
+  const index = states.findIndex((s) => s.id === id);
+  const target = index + by;
+  return index >= 1 && target >= 1 && target < states.length;
+}
+
+/** Move a state one place to the left (-1) or to the right (1). */
+export function moveState(states: readonly State[], id: string, by: -1 | 1): readonly State[] {
+  if (!canMoveState(states, id, by)) return states;
+  const index = states.findIndex((s) => s.id === id);
+  const next = [...states];
+  [next[index], next[index + by]] = [next[index + by]!, next[index]!];
+  return next;
+}
+
+/**
+ * Put a deleted state back at a place in the list. Entries for parts that are
+ * gone, or with a position that the part does not have, are left out.
+ */
+export function restoreState(states: readonly State[], state: State, index: number, parts: readonly Part[]): readonly State[] {
+  if (findState(states, state.id)) return states;
+  const byId = new Map(parts.map((part) => [part.id, part]));
+  const kept = Object.entries(state.set).filter(([partId, position]) => {
+    const part = byId.get(partId);
+    return part !== undefined && findPosition(part.type, position) !== undefined;
+  });
+  const name = nameProblem(states, state.name) ? copyName(states, state.name) : state.name;
+  const at = Math.max(1, Math.min(states.length, index));
+  return [...states.slice(0, at), { ...state, name, set: Object.fromEntries(kept) }, ...states.slice(at)];
+}
+
+// --------------------------------------------------------------- compare
+
+export interface Change {
+  /** The ID of the part. */
+  readonly part: string;
+  /** The position in the first state. */
+  readonly from: string;
+  /** The position in the second state. */
+  readonly to: string;
+}
+
+/** The parts that have another position in state `toId` than in state `fromId`, in the order of the parts. */
+export function compareStates(states: readonly State[], fromId: string, toId: string, parts: readonly Part[]): Change[] {
+  const changes: Change[] = [];
+  for (const part of parts) {
+    const from = positionOf(states, fromId, part), to = positionOf(states, toId, part);
+    if (from && to && from.position !== to.position) changes.push({ part: part.id, from: from.position, to: to.position });
+  }
+  return changes;
+}
+
+// ------------------------------------------------------- parts come and go
+
+/** Remove the entries of these parts from every state. */
+export function withoutParts(states: readonly State[], partIds: Iterable<string>): readonly State[] {
+  const gone = new Set(partIds);
+  if (gone.size === 0) return states;
+  let changed = false;
+  const next = states.map((state) => {
+    const s = withoutEntries(state, (id) => gone.has(id));
+    if (s !== state) changed = true;
+    return s;
+  });
+  return changed ? next : states;
+}
+
+/** Give each of these parts its first position in the Default State, if it has positions and no entry there. */
+export function withNewParts(states: readonly State[], parts: readonly Part[]): readonly State[] {
+  let base = defaultState(states);
+  for (const part of parts) {
+    const first = positionsOf(part.type)[0];
+    if (first && entry(base, part.id) === undefined) base = withEntry(base, part.id, first.id);
+  }
+  return base === states[0] ? states : replaceState(states, base);
+}
+
+/**
+ * The states after the parts of a drawing changed from `before` to `after`:
+ * a part that is gone loses its entries in every state, and a new part gets
+ * an entry in the Default State.
+ */
+export function followParts(states: readonly State[], before: readonly Part[], after: readonly Part[]): readonly State[] {
+  if (before === after) return states;
+  const was = new Set(before.map((part) => part.id)), is = new Set(after.map((part) => part.id));
+  const pruned = withoutParts(states, [...was].filter((id) => !is.has(id)));
+  return withNewParts(pruned, after.filter((part) => !was.has(part.id)));
+}
+
+/** The first rule that the states break for these parts, in words, or undefined. */
+export function statesProblem(states: readonly State[], parts: readonly Part[]): string | undefined {
+  if (states.length === 0) return "there is no Default State";
+  const byId = new Map(parts.map((part) => [part.id, part]));
+  const ids = new Set<string>(), names = new Set<string>();
+  for (const state of states) {
+    if (ids.has(state.id)) return `the state ID "${state.id}" is used twice`;
+    if (names.has(state.name)) return `the state name "${state.name}" is used twice`;
+    if (state.name.trim() === "") return `state "${state.id}" has an empty name`;
+    ids.add(state.id);
+    names.add(state.name);
+    for (const [partId, position] of Object.entries(state.set)) {
+      const part = byId.get(partId);
+      if (!part) return `state "${state.id}" has an entry for part "${partId}", which is not in the drawing`;
+      if (!findPosition(part.type, position)) return `state "${state.id}" gives part "${partId}" the position "${position}", which a ${part.type} does not have`;
+    }
+  }
+  return undefined;
+}

@@ -41,9 +41,14 @@ interface Raw { readonly client: Vec; readonly alt: boolean; readonly shift: boo
 
 const rawOf = (e: MouseEvent): Raw => ({ client: [e.clientX, e.clientY], alt: e.altKey, shift: e.shiftKey });
 
-export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElement, canvas: SVGSVGElement): void {
+export interface CanvasOptions {
+  /** A double-click on a part. */
+  readonly partDoubleClick?: (id: string) => void;
+}
+
+export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElement, canvas: SVGSVGElement, options: CanvasOptions = {}): void {
   let press: Press | null = null;
-  let lastClick: { line: string; time: number; client: Vec } | null = null;
+  let lastClick: { id: string; time: number; client: Vec } | null = null;
   let armed: { part: NewPart; plan: Plan | null } | null = null;
   let hoverKey = "";
   /** The last pointer position on the drawing area. A pending connection is drawn to it. */
@@ -149,11 +154,15 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     if (!p.shift) app.select([id]);
     else app.select(app.selection.has(id) ? [...app.selection].filter((s) => s !== id) : [...app.selection, id]);
 
+    // A double-click on a line gives it the automatic route. A plain double-click on a part changes its position.
+    const twice = hit.kind === "line" || (hit.kind === "part" && !p.shift);
     const now = performance.now();
-    const again = lastClick && hit.kind === "line" && lastClick.line === id && now - lastClick.time < DOUBLE_CLICK_MS
+    const again = lastClick && twice && lastClick.id === id && now - lastClick.time < DOUBLE_CLICK_MS
       && Math.hypot(p.client[0] - lastClick.client[0], p.client[1] - lastClick.client[1]) < 6;
-    lastClick = hit.kind === "line" && !again ? { line: id, time: now, client: p.client } : null;
-    if (again) {
+    lastClick = twice && !again ? { id, time: now, client: p.client } : null;
+    if (again && hit.kind === "part") {
+      options.partDoubleClick?.(id);
+    } else if (again) {
       const line = findLine(app.doc, id);
       if (line && line.bends.length > 0) app.commit(resetRoute(app.doc, id));
       else app.message("This line already has the automatic route.");

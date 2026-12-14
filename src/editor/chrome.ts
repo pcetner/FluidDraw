@@ -19,6 +19,8 @@ export interface Notice { close(): void }
 export interface NoticeOptions {
   /** A button in the message. The message closes after the click. */
   readonly action?: { readonly label: string; readonly run: () => void };
+  /** More buttons, after `action`. */
+  readonly actions?: readonly { readonly label: string; readonly run: () => void }[];
   /** How long the message stays, in milliseconds. 0: until `close` is called. */
   readonly ms?: number;
   /** True for a message about a risk to the work of the user. */
@@ -65,8 +67,7 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
       b.addEventListener("click", () => { close(); run(); });
       node.append(b);
     };
-    const action = options.action;
-    if (action) button(action.label, action.run);
+    for (const action of [...(options.action ? [options.action] : []), ...(options.actions ?? [])]) button(action.label, action.run);
     if (ms > 0) {
       button("Close", () => {});
       closing = window.setTimeout(close, ms);

@@ -1,14 +1,15 @@
 // Draws the document. A drag preview is a document too, so the preview and
 // the committed drawing use this one function.
 
-import type { Document } from "../core/model";
+import type { Document, Part, PartTypeId } from "../core/model";
 import { falseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
-import { GRID } from "../core/geometry";
+import { GRID, partBounds } from "../core/geometry";
 import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
 import type { Overlay } from "./app";
-import { pointList, svg, symbol } from "./symbol";
+import type { Difference, Shown } from "./state-actions";
+import { paint, pointList, svg, symbol } from "./symbol";
 import type { View } from "./view";
 
 export interface Layers {
@@ -25,14 +26,60 @@ export interface Scene {
   readonly selection: ReadonlySet<string>;
   readonly overlay: Overlay;
   readonly view: View;
+  /** The position of a part in the state on the screen. Without it, parts have no position colours. */
+  readonly position?: (part: Part) => Shown | undefined;
+  /** The parts that differ between the two states that the page compares. Null: no comparison. */
+  readonly differences?: readonly Difference[] | null;
 }
 
 // Sizes in screen pixels. They stay the same at every zoom.
 const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10, FALSE_R = 9;
+const SET_MARK_R = 3.5, SET_MARK_GAP = 3, DIFFER_GAP = 8, DIFFER_LABEL_GAP = 7, DIFFER_FONT = 12.5;
 /** Radius of the dot on a junction of three or more lines, in page units. */
 const JUNCTION_R = 3.2;
 
-const classes = (...names: (string | false)[]): string => names.filter(Boolean).join(" ");
+const classes = (...names: (string | false | undefined)[]): string => names.filter(Boolean).join(" ");
+
+/** A part on the page. It stays while the part stays, so that its fill can change smoothly. */
+interface PartNode {
+  readonly g: SVGGElement;
+  readonly type: PartTypeId;
+  readonly symbol: SVGGElement;
+  classes: string;
+  transform: string;
+  position: string | undefined;
+}
+const partNodes = new WeakMap<SVGGElement, Map<string, PartNode>>();
+
+function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<string>): void {
+  const { doc, selection, overlay } = scene;
+  let nodes = partNodes.get(layer);
+  if (!nodes) { nodes = new Map(); partNodes.set(layer, nodes); }
+  const order = doc.parts.map((part) => {
+    const type = partType(part.type);
+    const shown = scene.position?.(part);
+    let node = nodes.get(part.id);
+    if (!node || node.type !== part.type) {
+      const drawn = symbol(type, shown?.position);
+      node = { g: svg("g", {}, [drawn]), type: part.type, symbol: drawn, classes: "", transform: "", position: shown?.position };
+      nodes.set(part.id, node);
+    }
+    const names = classes("part", selection.has(part.id) && "selected", overlay.ghosts.includes(part.id) && "ghost-part",
+      shown && `role-${shown.role}`, differs.has(part.id) && "differs");
+    if (names !== node.classes) { node.g.setAttribute("class", names); node.classes = names; }
+    const transform = `translate(${part.at[0]} ${part.at[1]}) rotate(${part.angle})`;
+    if (transform !== node.transform) { node.g.setAttribute("transform", transform); node.transform = transform; }
+    if (shown?.position !== node.position) { paint(node.symbol, type, shown?.position); node.position = shown?.position; }
+    return node.g;
+  });
+  if (nodes.size > order.length) {
+    const kept = new Set(doc.parts.map((part) => part.id));
+    for (const id of nodes.keys()) if (!kept.has(id)) nodes.delete(id);
+  }
+  // Putting a node in again would stop its change of fill, so the layer changes only when the parts do.
+  const same = layer.children.length === order.length && order.every((g, index) => layer.children[index] === g);
+  if (!same) layer.replaceChildren(...order);
+}
 
 export function render(layers: Layers, scene: Scene): void {
   const { doc, selection, overlay, view } = scene;
@@ -53,12 +100,32 @@ export function render(layers: Layers, scene: Scene): void {
     })];
   }));
 
-  layers.parts.replaceChildren(...doc.parts.map((part) => svg("g", {
-    class: classes("part", selection.has(part.id) && "selected", overlay.ghosts.includes(part.id) && "ghost-part"),
-    transform: `translate(${part.at[0]} ${part.at[1]}) rotate(${part.angle})`,
-  }, [symbol(partType(part.type))])));
+  // While the page compares two states, everything but the parts that differ is faint.
+  const differences = scene.differences ?? null;
+  layers.world.classList.toggle("comparing", differences !== null);
+  renderParts(layers.parts, scene, new Set(differences?.map((d) => d.part.id)));
 
   const marks: SVGElement[] = [];
+  // A dot at the corner of a part whose position is set in the state on the screen, and not in the Default State.
+  if (scene.position) {
+    for (const part of doc.parts) {
+      if (!scene.position(part)?.set) continue;
+      const b = partBounds(part);
+      marks.push(svg("circle", { cx: b.x1 + SET_MARK_GAP * px, cy: b.y0 - SET_MARK_GAP * px, r: SET_MARK_R * px, class: "set-mark" }));
+    }
+  }
+  // A ring and a label such as "open → closed" at each part that differs.
+  for (const difference of differences ?? []) {
+    const b = partBounds(difference.part);
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    const r = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2 + DIFFER_GAP * px;
+    marks.push(svg("circle", { cx, cy, r, class: "differ-ring" }));
+    const label = svg("text", {
+      x: cx, y: cy - r - DIFFER_LABEL_GAP * px, "text-anchor": "middle", "font-size": DIFFER_FONT * px, "stroke-width": 4 * px, class: "differ-label",
+    });
+    label.textContent = difference.label;
+    marks.push(label);
+  }
   for (const junction of doc.junctions) {
     const solid = linesAt(doc, { junction: junction.id }).length >= 3;
     marks.push(svg("circle", {

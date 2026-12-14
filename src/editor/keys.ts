@@ -3,6 +3,7 @@
 import { deleteSelection, disarm, fit, selectAll, turnSelection } from "./actions";
 import type { App } from "./app";
 import type { GestureRunner } from "./gesture";
+import type { StatesUi } from "./states-ui";
 
 function inTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -10,7 +11,7 @@ function inTextField(target: EventTarget | null): boolean {
     || target instanceof HTMLSelectElement || target.isContentEditable;
 }
 
-export function installKeys(app: App, runner: GestureRunner, stage: HTMLElement): void {
+export function installKeys(app: App, runner: GestureRunner, stage: HTMLElement, states: StatesUi): void {
   const modifier = (e: KeyboardEvent): void => {
     if (e.key !== "Alt" && e.key !== "Shift") return;
     // A pending connection reads the Alt key in canvas.ts.
@@ -27,7 +28,10 @@ export function installKeys(app: App, runner: GestureRunner, stage: HTMLElement)
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     let handled = true;
     if (key === "Escape") {
-      if (!runner.cancel() && !app.cancelPending()) disarm(app);
+      // One thing at a time: a drag, a pending connection, the part to place, then the comparison of states.
+      if (runner.cancel() || app.cancelPending()) { /* done */ }
+      else if (app.armed) disarm(app);
+      else if (!states.endCompare()) disarm(app);
     } else if (runner.running) {
       handled = false;                       // no other command during a drag
     } else if (command && key === "z") {
@@ -46,6 +50,10 @@ export function installKeys(app: App, runner: GestureRunner, stage: HTMLElement)
       deleteSelection(app);
     } else if (key === "f") {
       fit(app, stage);
+    } else if (key === "o") {
+      states.switchSelection();
+    } else if (key >= "1" && key <= "9" && key.length === 1) {
+      states.showNumber(Number(key));
     } else {
       handled = false;
     }

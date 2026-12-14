@@ -7,21 +7,21 @@ import { hasLineBetween, linesAt, partIsFree, portIsFree, sameEnd } from "./conn
 import { ANGLES, STUB, add, distance, dot, endPosition, fixedRoute, nearestOnRoute, partPort, resolveEnd, rotate, routeIsBroken, same, sameRoute, scale, simplify, snapToGrid, sub, turn } from "./geometry";
 import { floatParts, lineRoute } from "./route";
 import type { RouteEnd } from "./geometry";
-import { partType } from "./parts";
+import { findPosition, partType } from "./parts";
 
-export type IdKind = "part" | "junction" | "line";
+export type IdKind = "part" | "junction" | "line" | "state";
 /** Gives a new ID on every call. IDs are never used twice. */
 export type IdSource = (kind: IdKind) => string;
 /** An ID source that also tells the highest number that it gave out for each kind. */
 export interface CountedIds extends IdSource { readonly last: () => Record<IdKind, number> }
 
 /**
- * IDs "p1", "j1", "l1" and up. `start` is the highest number that each kind
- * had before, for example in a saved file, so that no old ID comes back.
+ * IDs "p1", "j1", "l1", "s1" and up. `start` is the highest number that each
+ * kind had before, for example in a saved file, so that no old ID comes back.
  */
 export function idSource(start: Partial<Record<IdKind, number>> = {}): CountedIds {
-  const count: Record<IdKind, number> = { part: start.part ?? 0, junction: start.junction ?? 0, line: start.line ?? 0 };
-  const prefix: Record<IdKind, string> = { part: "p", junction: "j", line: "l" };
+  const count: Record<IdKind, number> = { part: start.part ?? 0, junction: start.junction ?? 0, line: start.line ?? 0, state: start.state ?? 0 };
+  const prefix: Record<IdKind, string> = { part: "p", junction: "j", line: "l", state: "s" };
   const next = (kind: IdKind): string => `${prefix[kind]}${++count[kind]}`;
   return Object.assign(next, { last: () => ({ ...count }) });
 }
@@ -100,6 +100,24 @@ export function turnParts(doc: Document, ids: readonly string[], by: 90 | -90): 
     ...doc,
     parts: doc.parts.map((p) => (chosen.has(p.id) ? { ...p, angle: turn(p.angle, by) } : p)),
   });
+}
+
+/**
+ * Set or clear the normal position of parts: the position of the hardware
+ * with no signal, for example "open" for a normally open valve. A part whose
+ * type has no such position does not change.
+ */
+export function setNormal(doc: Document, ids: readonly string[], normal: string | undefined): Document {
+  const chosen = new Set(ids);
+  let changed = false;
+  const parts = doc.parts.map((p) => {
+    if (!chosen.has(p.id) || p.normal === normal) return p;
+    if (normal !== undefined && findPosition(p.type, normal)?.normal === undefined) return p;
+    changed = true;
+    const { normal: _old, ...rest } = p;
+    return normal === undefined ? rest : { ...rest, normal };
+  });
+  return changed ? { ...doc, parts } : doc;
 }
 
 /**

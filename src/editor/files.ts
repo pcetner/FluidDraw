@@ -27,6 +27,8 @@ const PANEL_KEY = "fluiddraw-files";
 const OPEN_KEY = "fluiddraw-open";
 /** The browser can stop the page before a save ends. Each tab keeps its last change under its own key until the next visit. */
 const NOTE_KEY = "fluiddraw-unsaved:";
+/** Each tab remembers the state on the screen of each drawing under its own key. */
+const STATE_KEY = "fluiddraw-state:";
 const UNDO_DELETE_MS = 15_000;
 const MESSAGE_MS = 9000;
 const SHOWN_PROBLEMS = 20;
@@ -53,6 +55,10 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
       runner.cancel();
       disarm(app);
       app.load(file);
+      // The state that this tab showed for this drawing comes back.
+      let shown: string | null = null;
+      try { if (drawings.openId) shown = sessionStorage.getItem(STATE_KEY + drawings.openId); } catch { /* show the Default State */ }
+      if (shown !== null) app.showState(shown, false);
       fit(app, stage);
       showTitle();
     },
@@ -64,6 +70,9 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
     update() { draw(); },
   });
   app.changed = () => drawings.changed(app.file());
+  app.stateShown = () => {
+    try { if (drawings.openId) sessionStorage.setItem(STATE_KEY + drawings.openId, app.stateId); } catch { /* the choice lasts until a reload */ }
+  };
 
   // ------------------------------------------------------------ the title
 

@@ -1,6 +1,6 @@
 # FluidDraw plan
 
-Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Step 2 is built and waits for Peter's comments.
+Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Peter accepted step 2 on 2026-12-14. Step 3 works and waits for Peter's comments. The final layout of the menus comes from docs/ui.
 
 FluidDraw is a browser tool and a code library for drawing fluid system schematics. A schematic contains parts (pumps, valves, gauges, filters) and the lines that connect the parts. A program or a large language model (LLM) can read and write the same schematic file that a person draws.
 
@@ -16,7 +16,7 @@ Section 1 records the decisions that Peter made. Section 2 gives the build steps
 
 ## 2. Build steps
 
-Each step is small enough for Peter to try in one sitting. After each step, Peter receives a way to run FluidDraw, a short list of actions to try, and a list of known problems. The next step starts only after Peter says what to change or says to continue. Peter can reorder the steps after step 2.
+Each step is small enough for Peter to try in one sitting. After each step, Peter receives a way to run FluidDraw, a short list of actions to try, and a list of known problems. On 2026-12-14, Peter asked for the work to continue from step to step without a wait for approval. Peter's comments on a finished step still come first. Peter can reorder the steps after step 2.
 
 | Step | What Peter can try at the end of the step | What Peter decides |
 |---|---|---|
@@ -112,7 +112,7 @@ Each schematic has a list of fluids. A fluid has a name, a letter for names, and
 - Every new schematic has one state, "Default State". Default State stores the position of every part that has positions, for example open, closed, or running.
 - Each valve also stores its normal position (NO or NC). The normal position is a fact about the hardware, so a state does not change the normal position. For example, an NC drain valve can be open in Default State.
 - Every other state stores the positions that the user set in that state. A part that the user did not set follows Default State, so a new valve appears in all states.
-- A change to Default State can affect the other states. FluidDraw lists the affected states before the change, and the user can lock a position in any state.
+- A change to Default State can affect the other states. After the change, FluidDraw lists the affected states, and the user can undo the change or keep the old position in those states.
 - The user defines the positions and the colors for each part type.
 - The transition view compares two states. The page highlights the parts that change, and a list shows each change, for example "WBV-03: open to closed".
 - A parent schematic selects one named state for each child schematic inside each parent state. States have permanent IDs, so a new name for a state does not break the selection.

@@ -19,6 +19,12 @@ export class History<T> {
     this.future = [];
   }
 
+  /** Put `next` in the place of the present. The last step then leads to `next`. */
+  replace(next: T): void {
+    this.present = next;
+    this.future = [];
+  }
+
   undo(): boolean {
     const previous = this.past.pop();
     if (previous === undefined) return false;

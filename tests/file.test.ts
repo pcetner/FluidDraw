@@ -12,7 +12,7 @@ import { randomDocuments } from "./random-ops";
 
 const example: Schematic = deepFreeze({
   ...newSchematic("Cooling water loop"),
-  lastId: { part: 5, junction: 1, line: 4 },
+  lastId: { part: 5, junction: 1, line: 4, state: 1 },
   doc: {
     parts: [
       part("p1", "pump", [200, 200]),
@@ -34,7 +34,7 @@ const GOLDEN = `{
   "format": "fluiddraw",
   "version": 1,
   "title": "Cooling water loop",
-  "lastId": {"part": 5, "junction": 1, "line": 4},
+  "lastId": {"part": 5, "junction": 1, "line": 4, "state": 1},
   "fluids": [],
   "parts": [
     {"id": "p1", "type": "pump", "at": [200, 200]},
@@ -100,7 +100,7 @@ describe("step 2: writing a file", () => {
   "format": "fluiddraw",
   "version": 1,
   "title": "Untitled",
-  "lastId": {"part": 0, "junction": 0, "line": 0},
+  "lastId": {"part": 0, "junction": 0, "line": 0, "state": 1},
   "fluids": [],
   "parts": [],
   "junctions": [],
@@ -118,7 +118,7 @@ describe("step 2: writing a file", () => {
   it("writes numbers without float noise and never writes -0", () => {
     const file: Schematic = {
       ...newSchematic(),
-      lastId: { part: 3, junction: 0, line: 1 },
+      lastId: { part: 3, junction: 0, line: 1, state: 1 },
       doc: {
         parts: [part("p1", "pump", [0.1 + 0.2, -0]), part("p2", "pump", [-1e-9, 1 / 3]), part("p3", "pump", [1234567.125, -2.5])],
         junctions: [],
@@ -150,7 +150,7 @@ describe("step 2: reading a file", () => {
       "parts": [{"id": "pump-a", "type": "pump", "at": [0, 0]}, {"type": "ball-valve", "id": "v", "angle": 90, "at": [100, 0]}],
       "lines": [{"id": "pipe", "from": {"part": "pump-a", "port": "out"}, "to": {"part": "v", "port": "a"}}]}`);
     expect(file.title).toBe("Untitled");
-    expect(file.lastId).toEqual({ part: 0, junction: 0, line: 0 });
+    expect(file.lastId).toEqual({ part: 0, junction: 0, line: 0, state: 1 });
     expect(file.doc.parts).toEqual([part("pump-a", "pump", [0, 0]), { type: "ball-valve", id: "v", angle: 90, at: [100, 0] }]);
     expect(file.doc.lines[0]!.bends).toEqual([]);
     expect(file.states).toEqual([{ id: "s1", name: "Default State", set: {} }]);
@@ -166,8 +166,8 @@ describe("step 2: reading a file", () => {
       d.lastId = { part: 2, junction: 0, line: 9 };
       d.parts.push({ id: "l12", type: "pump", at: [0, 0] }, { id: "p007", type: "pump", at: [0, 90] }, { id: "j99999999999999999999", type: "pump", at: [0, 180] });
     }));
-    expect(file.lastId).toEqual({ part: 5, junction: 1, line: 12 });
-    expect(opened(changed((d) => { delete d.lastId; })).lastId).toEqual({ part: 5, junction: 1, line: 4 });
+    expect(file.lastId).toEqual({ part: 5, junction: 1, line: 12, state: 1 });
+    expect(opened(changed((d) => { delete d.lastId; })).lastId).toEqual({ part: 5, junction: 1, line: 4, state: 1 });
     // A new ID never repeats an old one.
     const ids = idSource(file.lastId);
     expect([ids("part"), ids("junction"), ids("line")]).toEqual(["p6", "j2", "l13"]);
@@ -505,7 +505,7 @@ describe("step 2: documents that the editor makes", () => {
       const steps = randomDocuments(seed);
       // The last document of each sequence, and one from the middle.
       for (const doc of [steps[Math.floor(steps.length / 2)]!, steps.at(-1)!]) {
-        const file: Schematic = { ...newSchematic(`Seed ${seed}`), doc, lastId: { part: 99, junction: 99, line: 99 } };
+        const file: Schematic = { ...newSchematic(`Seed ${seed}`), doc, lastId: { part: 99, junction: 99, line: 99, state: 1 } };
         const text = write(file);
         const result = read(text);
         if (!result.ok) throw new Error(`seed ${seed}: the editor made a document that does not open:\n${result.problems.join("\n")}\n${text}`);

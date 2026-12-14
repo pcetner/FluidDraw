@@ -38,7 +38,7 @@ describe("step 2: IDs after a reload and an undo", () => {
     const app = new App();
     expect([place(app, "pump", 0), place(app, "ball-valve", 200), place(app, "pump", 400)]).toEqual(["p1", "p2", "p3"]);
     app.commit(deleteItems(app.doc, { parts: ["p3"], junctions: [], lines: [] }), []);
-    expect(app.file().lastId).toEqual({ part: 3, junction: 0, line: 0 });
+    expect(app.file().lastId).toEqual({ part: 3, junction: 0, line: 0, state: 1 });
 
     const again = reload(app);
     expect(idsOf(again.doc)).toEqual(["p1", "p2"]);
@@ -79,7 +79,7 @@ describe("step 2: IDs after a reload and an undo", () => {
     const app = new App();
     app.load(result.file);
     expect(place(app, "pump", 400)).toBe("p8");
-    expect(app.file().lastId).toEqual({ part: 8, junction: 0, line: 3 });
+    expect(app.file().lastId).toEqual({ part: 8, junction: 0, line: 3, state: 1 });
   });
 });
 

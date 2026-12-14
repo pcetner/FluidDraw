@@ -9,6 +9,11 @@ export interface Part {
   readonly type: PartTypeId;
   readonly at: Vec;
   readonly angle: Angle;
+  /**
+   * The position of the hardware with no signal and no power, for example
+   * "open" for a normally open (NO) valve. It does not depend on the state.
+   */
+  readonly normal?: string;
 }
 
 export interface Junction {
@@ -46,11 +51,27 @@ export interface Port {
   readonly direction: Vec;
 }
 
-export type Fill = "panel" | "ink" | "none";
+/** "body" takes the colour of the position of the part. A part with no position has a panel body. */
+export type Fill = "panel" | "ink" | "none" | "body";
+/** The fill that a shape has in some positions, by position. It makes the positions differ in shape too. */
+export type FillIn = Readonly<Record<string, Fill>>;
 export type Shape =
-  | { readonly kind: "circle"; readonly centre: Vec; readonly radius: number; readonly fill: Fill }
-  | { readonly kind: "polygon"; readonly points: readonly Vec[]; readonly fill: Fill }
+  | { readonly kind: "circle"; readonly centre: Vec; readonly radius: number; readonly fill: Fill; readonly fillIn?: FillIn }
+  | { readonly kind: "polygon"; readonly points: readonly Vec[]; readonly fill: Fill; readonly fillIn?: FillIn }
   | { readonly kind: "polyline"; readonly points: readonly Vec[] };
+
+/** What a position means for the flow. It selects the colour. */
+export type Role = "go" | "stop";
+
+/** One position that a part can have in a state, for example "open". */
+export interface Position {
+  readonly id: string;
+  /** The name on the page, for example "Open". */
+  readonly name: string;
+  readonly role: Role;
+  /** The short name of this position as a normal position, for example "NO". Without it, the position cannot be one. */
+  readonly normal?: string;
+}
 
 export interface PartType {
   readonly type: PartTypeId;
@@ -60,6 +81,8 @@ export interface PartType {
   readonly ports: readonly Port[];
   /** The symbol at angle 0, drawn in order. */
   readonly shapes: readonly Shape[];
+  /** The positions that a part of this type can have. The first is the position of a new part. */
+  readonly positions?: readonly Position[];
 }
 
 /** The items that an edit acts on, by ID. */

@@ -2,7 +2,7 @@
 
 FluidDraw will be a browser tool and a code library for drawing fluid system schematics, with parts such as pumps, valves, gauges, and filters. FluidDraw is a sister project to [ThermoDraw](https://github.com/pcetner/ThermoDraw).
 
-The project is at step 2 of the plan. The page has three parts to drag and connect. The browser saves each drawing, and you can download a drawing as a text file and open the file again. [examples/cooling-loop.fluid.json](examples/cooling-loop.fluid.json) is an example file.
+The project is at step 3 of the plan. The page has three parts to drag and connect. A drawing can have several named states, such as "Drain mode", and the page shows which valves and pumps change between two states. The browser saves each drawing, and you can download a drawing as a text file and open the file again. The folder [examples](examples) has two example files.
 
 To run the test page, install [Node.js](https://nodejs.org) 22.12 or later and run these commands in this folder:
 
