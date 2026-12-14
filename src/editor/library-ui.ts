@@ -90,6 +90,8 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
     let dragged = false;
     node.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || runner.running) return;
+      app.copy = null;
+      app.invalidate();
       down = { id: e.pointerId, client: [e.clientX, e.clientY] };
       dragged = false;
       capturePointer(node, e.pointerId);
@@ -113,6 +115,7 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
     // A click with no drag arms the symbol. A second click disarms it. The keyboard gets here too.
     node.addEventListener("click", () => {
       if (dragged) { dragged = false; return; }
+      app.copy = null;
       app.cancelPending();
       if (app.armed === type.type) disarm(app);
       else { app.armed = type.type; app.invalidate(); }

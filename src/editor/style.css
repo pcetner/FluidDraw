@@ -69,8 +69,9 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 /* menus */
 .menu:focus{outline:none}
 .menu{padding:5px;z-index:30;min-width:200px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);overflow-y:auto}
-.menu button[role=menuitem]:not(.btn){display:flex;width:100%;align-items:center;gap:10px;min-height:29px;padding:4px 9px;border-radius:6px;color:var(--ink)}
-.menu button[role=menuitem]:not(.btn):hover,.menu button[role=menuitem]:not(.btn):focus-visible{background:var(--raise)}
+.menu button:is([role=menuitem],[role=menuitemradio]):not(.btn){display:flex;width:100%;align-items:center;gap:10px;min-height:29px;padding:4px 9px;border-radius:6px;color:var(--ink)}
+.menu button:is([role=menuitem],[role=menuitemradio]):not(.btn):is(:hover,:focus-visible){background:var(--raise)}
+.menu [role=menuitemradio][aria-checked=true]::after{content:"✓" / "";margin-left:auto}
 .menu button:disabled{opacity:.4;cursor:default}
 .menu button:disabled:hover{background:none}
 .menu kbd{margin-left:auto;padding-left:22px;white-space:nowrap}
@@ -167,9 +168,27 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 .rows .end{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--ink);white-space:nowrap}
 .rows .end.muted{color:var(--ink-3)}
 .rows .warn-dot{margin-right:7px;vertical-align:1px}
+.value-label{width:92px;flex:none;color:var(--ink-2)}
+.value-summary{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.value-display{display:flex;align-items:baseline;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.value-edit{margin:2px 7px 8px}
+.value-pair{display:flex;gap:6px}
+.value-pair .field{min-width:0}
+.value-pair select{max-width:86px}
+.value-entry+.value-entry{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.value-entry .problem:empty{display:none}
+.value-marks{display:flex;flex-wrap:wrap;gap:2px 12px;margin:5px 0}
+.value-marks label{display:flex;align-items:center;gap:4px;overflow-wrap:anywhere}
+.value-marks input:focus-visible{outline:2px solid var(--sand)}
+.value-edit>.link{margin-top:6px}
+.fluid-choice,.fluid-color,.mark-form{display:flex;align-items:center;gap:7px}
+.fluid-choice::after{content:"▾";margin-left:auto;color:var(--ink-3)}
+.fluid-color select{width:8em;flex:none}
+.fluid-action{white-space:nowrap}
+.mark-form input{min-width:0}
 
 /* states bar */
-#states{left:50%;bottom:10px;transform:translateX(-50%);z-index:11;padding:4px;max-width:calc(100% - 250px)}
+#states{left:50%;bottom:10px;transform:translateX(-50%);z-index:11;padding:4px;max-width:calc(100% - 466px)}
 .states-row{display:flex;align-items:center;gap:2px}
 #states .tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:2px;margin:-2px}
 .tab{height:32px;padding:0 13px;border-radius:7px;color:var(--ink-2);white-space:nowrap;display:flex;align-items:center;gap:6px;flex:none;
@@ -185,6 +204,10 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 
 /* zoom */
 #view{right:10px;bottom:10px;z-index:11;display:flex;padding:4px;align-items:center}
+#display-units{border-right:1px solid var(--line);border-radius:0}
+.menu [aria-checked=true]{background:var(--raise)}
+.keyboard-target:not(:focus){position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.keyboard-target:focus{width:auto;max-width:130px}
 #zoom-fit{padding:0 4px;min-width:46px;justify-content:center;font-variant-numeric:tabular-nums}
 
 /* messages: under the top bar, in the middle. The newest is on top. */
@@ -192,6 +215,11 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
         width:max-content;max-width:min(680px,calc(100% - 20px));pointer-events:none}
 .toast{position:static;pointer-events:auto;display:flex;align-items:center;gap:8px;min-height:42px;padding:5px 14px;max-width:100%}
 .toast.notice{padding:5px 6px 5px 14px}
+body:not(.bare) #side:not([hidden])~#toasts:has(#copy-message:not([hidden])){
+  left:var(--copy-left,232px);right:298px;transform:none;width:auto;max-width:none}
+body.no-library{--copy-left:104px}
+#copy-message{flex-wrap:wrap}
+#copy-message>span{flex:1 1 130px}
 .toast.notice>span{margin-right:4px}
 .toast.warn{border-color:var(--stop)}
 
@@ -324,6 +352,7 @@ body.bare #toasts{top:12px}
   #save-status:not([data-status="unsaved"]){display:none}
 }
 @media (max-width:759px){
+  body:not(.no-library){--copy-left:94px}
   #library{width:74px}
   #library .tiles{grid-template-columns:1fr}
   #library header .field{display:none}
@@ -336,4 +365,11 @@ body.bare #toasts{top:12px}
   .settings>nav{grid-row:auto;border:0;border-bottom:1px solid var(--line);display:flex;overflow-x:auto;padding:8px}
   .settings>nav p{display:none}
   .settings>nav button{width:auto;flex:none}
+}
+/* Stack the message above the panel when there is too little room beside it. */
+@media (max-width:580px){
+  body:not(.bare):has(#copy-message:not([hidden])){display:grid;grid-template-rows:54px auto minmax(0,1fr) 110px}
+  body:not(.bare) #side:not([hidden])~#toasts:has(#copy-message:not([hidden])){
+    position:relative;grid-row:2;inset:auto;margin:0 10px}
+  body:has(#copy-message:not([hidden])) #side{grid-row:3;top:6px;max-height:calc(100% - 6px)}
 }

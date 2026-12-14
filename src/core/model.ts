@@ -1,5 +1,7 @@
 // The schematic as plain data. Nothing here knows about the page.
 
+import type { Values } from "./values";
+
 export type Vec = readonly [number, number];
 export type Angle = 0 | 90 | 180 | 270;
 export type PartTypeId =
@@ -16,7 +18,7 @@ export type StyleId = "custom" | "iso1219" | "isa";
 /** A group of part types in the parts library. */
 export type GroupId = "pumps-tanks" | "valves" | "instruments" | "treatment";
 
-export interface Part {
+export interface Part extends Pick<Values, "size" | "pressureRating" | "makerModel"> {
   readonly id: string;
   readonly type: PartTypeId;
   readonly at: Vec;
@@ -46,7 +48,7 @@ export interface PointEnd { readonly point: Vec }
 /** A line end is at a port, at a junction, or at a free point (a loose end). */
 export type End = PortEnd | JunctionEnd | PointEnd;
 
-export interface Line {
+export interface Line extends Pick<Values, "size" | "material" | "pressure" | "pressureRating" | "length"> {
   readonly id: string;
   readonly from: End;
   readonly to: End;
@@ -57,6 +59,8 @@ export interface Line {
 }
 
 export interface Document {
+  readonly atmosphericPressure?: string;
+  readonly extraMarks?: readonly string[];
   readonly parts: readonly Part[];
   readonly junctions: readonly Junction[];
   readonly lines: readonly Line[];

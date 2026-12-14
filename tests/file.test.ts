@@ -13,6 +13,7 @@ import { randomDocuments } from "./random-ops";
 
 const example: Schematic = deepFreeze({
   ...newSchematic("Cooling water loop"),
+  fluids: BUILT_IN_FLUIDS,
   lastId: { part: 5, junction: 1, line: 4, state: 1 },
   doc: {
     parts: [
@@ -108,8 +109,11 @@ describe("step 2: writing a file", () => {
   "style": "custom",
   "lastId": {"part": 0, "junction": 0, "line": 0, "state": 1},
   "fluids": [
-    {"id": "water", "name": "Water", "letter": "W"},
-    {"id": "air", "name": "Compressed air", "letter": "A"}
+    {"id": "water", "name": "Water", "letter": "W", "color": "#4885b4"},
+    {"id": "air", "name": "Compressed air", "letter": "A", "color": "#9770c7"},
+    {"id": "nitrogen", "name": "Nitrogen", "letter": "N", "color": "#298d9d"},
+    {"id": "oil", "name": "Hydraulic oil", "letter": "H", "color": "#b57142"},
+    {"id": "glycol", "name": "Glycol mix", "letter": "G", "color": "#707ac4"}
   ],
   "parts": [],
   "junctions": [],
@@ -552,7 +556,7 @@ describe("step 2: documents that the editor makes", () => {
         expect(text.endsWith("}\n")).toBe(true);
         // One item on each text line.
         const count = doc.parts.length + doc.junctions.length + doc.lines.length;
-        expect(text.split("\n").filter((line) => line.startsWith('    {"id": ')).length).toBe(count + 3);
+        expect(text.split("\n").filter((line) => line.startsWith('    {"id": ')).length).toBe(count + file.fluids.length + file.states.length);
         documents++;
         items += count;
       }

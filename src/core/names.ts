@@ -29,11 +29,43 @@ export interface Fluid {
   readonly color?: string;
 }
 
-/** The fluids that every drawing has. */
+/** The implicit fluids of early files. */
 export const BUILT_IN_FLUIDS: readonly Fluid[] = [
   { id: "water", name: "Water", letter: "W" },
   { id: "air", name: "Compressed air", letter: "A" },
 ];
+
+/** Mid-tone colours for strokes on both backgrounds. */
+export const FLUID_PALETTE = [
+  { name: "Blue", color: "#4885b4" }, { name: "Violet", color: "#9770c7" },
+  { name: "Cyan", color: "#298d9d" }, { name: "Copper", color: "#b57142" },
+  { name: "Indigo", color: "#707ac4" },
+] as const;
+export const NEW_DRAWING_FLUIDS: readonly Fluid[] = [
+  ...BUILT_IN_FLUIDS.map((fluid, index) => ({ ...fluid, color: FLUID_PALETTE[index]!.color })),
+  { id: "nitrogen", name: "Nitrogen", letter: "N", color: FLUID_PALETTE[2].color },
+  { id: "oil", name: "Hydraulic oil", letter: "H", color: FLUID_PALETTE[3].color },
+  { id: "glycol", name: "Glycol mix", letter: "G", color: FLUID_PALETTE[4].color },
+];
+
+export function addFluid(fluids: readonly Fluid[]): readonly Fluid[] {
+  const taken = new Set(fluids.map((f) => f.name.toLowerCase()));
+  let n = 1;
+  while (findFluid(fluids, `fluid-${n}`) || taken.has(`fluid ${n}`)) n++;
+  return [...fluids, { id: `fluid-${n}`, name: `Fluid ${n}`, letter: "F", color: FLUID_PALETTE[fluids.length % FLUID_PALETTE.length]!.color }];
+}
+
+/** One fluid always stays, because an empty list in a file means the built-in fluids. */
+export function removeFluid(doc: Document, fluids: readonly Fluid[], id: string): readonly Fluid[] {
+  if (fluids.length < 2 || !findFluid(fluids, id) || doc.lines.some((line) => line.fluid === id)) return fluids;
+  return fluids.filter((fluid) => fluid.id !== id);
+}
+
+export function setFluidColor(fluids: readonly Fluid[], id: string, color: string): readonly Fluid[] {
+  const old = findFluid(fluids, id);
+  if (!old || old.color === color || !FLUID_PALETTE.some((entry) => entry.color === color)) return fluids;
+  return fluids.map((fluid) => fluid === old ? { ...fluid, color } : fluid);
+}
 
 export const MAX_FLUID_NAME = 60;
 /** The letter of a fluid has at most this many characters. */

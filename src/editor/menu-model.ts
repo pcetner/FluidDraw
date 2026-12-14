@@ -11,6 +11,7 @@ import type { IconName } from "./icons";
 import { addPartAt, autoRoute, hasOwnRoute } from "./selection-actions";
 import type { AlsoChanged, Removed } from "./state-actions";
 import { card, duplicate, move, remove, setPositions, tabCommands } from "./state-actions";
+import { startCopy } from "./value-actions";
 
 /** One line of a menu that does something. */
 export interface Item {
@@ -132,6 +133,7 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
     }
     case "line":
       return [
+        ...(app.selection.size === 1 ? [{ kind: "item", id: "copy-line-data", label: "Copy line data", icon: "copy", keys: "Ctrl+Shift+C", run: () => { startCopy(app); } } as const] : []),
         route(),
         { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", help: "Put a part into this line", items: partItems(app, at) },
         separator, remove,
@@ -221,6 +223,7 @@ export function mainMenu(host: MainHost): Entry[] {
 
 /** The keys and mouse actions, as the shortcuts window lists them. */
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
+  ["Copy line data", "Ctrl + Shift + C"],
   ["Move a part", "Drag"],
   ["Draw a line", "Drag from a dot"],
   ["Connect two dots", "Click, then click"],

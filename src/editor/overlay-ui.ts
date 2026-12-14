@@ -163,7 +163,7 @@ export function openMenu(options: MenuOptions): Menu | null {
     },
     focusFirst() {
       const all = stops(node);
-      (all.find((item) => item.getAttribute("aria-pressed") === "true" || item.getAttribute("aria-current") === "true") ?? all[0])?.focus();
+      (all.find((item) => item.getAttribute("aria-pressed") === "true" || item.getAttribute("aria-current") === "true" || item.getAttribute("aria-checked") === "true") ?? all[0])?.focus();
     },
   };
   const outside = (e: PointerEvent): void => {

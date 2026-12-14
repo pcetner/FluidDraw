@@ -6,7 +6,7 @@ import { addLine, deleteItems, idSource, insertPart, joinLooseEnds, moveItems } 
 import { newSchematic, read, write } from "../src/core/file";
 import type { Names, Naming } from "../src/core/names";
 import {
-  BUILT_IN_FLUIDS, DEFAULT_NAMING, connectedLines, exampleName, lettersOf, lettersProblem, nameStyles, namesProblem, numberAgain,
+  BUILT_IN_FLUIDS, DEFAULT_NAMING, NEW_DRAWING_FLUIDS, connectedLines, exampleName, lettersOf, lettersProblem, nameStyles, namesProblem, numberAgain,
   partFluid, partLabel, partNameProblem, partNames, prefixOf, resetLetters, setArea, setFluid, setLetters, setNameStyle, setPartName,
   settle, suggestedName,
 } from "../src/core/names";
@@ -444,7 +444,7 @@ describe("step 5: the fluid of a line", () => {
     expect(appNames(app)).toEqual(["WPU-001", "WBV-001", "WBV-002", "PG-001"]);
     // The same fluid again, and a fluid that the drawing does not have: nothing happens.
     expect(chooseFluid(app, "l1", "water")).toBeNull();
-    expect(chooseFluid(app, "l1", "oil")).toBeNull();
+    expect(chooseFluid(app, "l1", "missing")).toBeNull();
     expect(chooseFluid(app, "l9", "water")).toBeNull();
     // After another change, the Undo of the message does nothing.
     place(app, "pump", 900);
@@ -456,11 +456,11 @@ describe("step 5: the fluid of a line", () => {
   it("lists the fluids for a line, with the fluid that the line has", () => {
     const app = plant();
     expect(fluidChoices(app, app.doc.lines[0]!)).toEqual([
-      { id: "", label: "Not set", current: true }, { id: "water", label: "Water", current: false }, { id: "air", label: "Compressed air", current: false },
+      { id: "", label: "Not set", current: true }, ...NEW_DRAWING_FLUIDS.map((f) => ({ id: f.id, label: f.name, current: false })),
     ]);
     chooseFluid(app, "l1", "air");
-    expect(fluidChoices(app, app.doc.lines[0]!).map((c) => c.current)).toEqual([false, false, true]);
-    expect(fluidRows(app).map((row) => [row.fluid.name, row.fluid.letter, row.lines])).toEqual([["Water", "W", 0], ["Compressed air", "A", 1]]);
+    expect(fluidChoices(app, app.doc.lines[0]!).filter((c) => c.current).map((c) => c.id)).toEqual(["air"]);
+    expect(fluidRows(app).map((row) => [row.fluid.name, row.fluid.letter, row.lines])).toEqual(NEW_DRAWING_FLUIDS.map((f) => [f.name, f.letter, f.id === "air" ? 1 : 0]));
   });
 });
 
@@ -561,7 +561,7 @@ describe("step 5: the settings of the names", () => {
     expect(namesProblem(app.doc, app.names)).toBeUndefined();
     for (let i = 0; i < 4; i++) app.undo();
     expect(appNames(app)).toEqual(["WPU-001", "WBV-001", "BV-002", "PG-001"]);
-    expect(app.fluids).toEqual(BUILT_IN_FLUIDS);
+    expect(app.fluids).toEqual(NEW_DRAWING_FLUIDS);
   });
 });
 
@@ -599,7 +599,7 @@ describe("step 5: names and fluids in the file", () => {
     chooseArea(app, 1);
     setFluidLetter(app, "water", "H");
     const text = write(app.file());
-    expect(text).toContain('    {"id": "water", "name": "Water", "letter": "H"},\n    {"id": "air", "name": "Compressed air", "letter": "A"}\n');
+    expect(text).toContain('    {"id": "water", "name": "Water", "letter": "H", "color": "#4885b4"},\n    {"id": "air", "name": "Compressed air", "letter": "A", "color": "#9770c7"},\n');
     expect(text).toContain('    {"id": "p1", "type": "pump", "number": 1, "at": [0, 0]},\n');
     expect(text).toContain('    {"id": "p3", "type": "ball-valve", "number": 2, "name": "Drain \\"A\\" <b>", "at": [400, 0]},\n');
     expect(text).toContain('"bends": [], "fluid": "air"}\n');
@@ -645,13 +645,13 @@ describe("step 5: names and fluids in the file", () => {
     expect(write(opened(text))).toBe(text);
   });
 
-  it("keeps the fluids of the file, and adds the built-in fluids that it does not have", () => {
+  it("keeps the list of fluids that the file declares", () => {
     const file = opened(`{"format": "fluiddraw", "version": 1,
       "fluids": [{"id": "oil", "name": "Hydraulic oil", "letter": "H", "color": "#b7791f"}, {"id": "air", "name": "Shop air", "letter": "SA"}],
       "parts": [{"id": "p1", "type": "pump", "at": [0, 0]}],
       "lines": [{"id": "l1", "from": {"part": "p1", "port": "out"}, "to": {"point": [100, 0]}, "fluid": "oil"}]}`);
     expect(file.fluids.map((f) => [f.id, f.name, f.letter, f.color])).toEqual([
-      ["oil", "Hydraulic oil", "H", "#b7791f"], ["air", "Shop air", "SA", undefined], ["water", "Water", "W", undefined],
+      ["oil", "Hydraulic oil", "H", "#b7791f"], ["air", "Shop air", "SA", undefined],
     ]);
     expect(names(file.doc, file)).toEqual(["HPU-001"]);
   });
@@ -687,9 +687,9 @@ describe("step 5: names and fluids in the file", () => {
     ["a typed name that is the name of another part", (d) => { d.parts[0].name = "wbv-001"; },
       ['The name "wbv-001" is used twice: by the parts "p1" and "p2". Every part needs its own name. Change the "number" or the "name" of all but one, or remove "number" there.']],
     ["a line with a fluid that the file does not have", (d) => { d.lines[0].fluid = "oil"; },
-      ['line "l1": "fluid" is "oil", but the drawing has no such fluid. The fluids are "water" and "air". Add the fluid to "fluids", or remove "fluid" from the line.']],
+      ['line "l1": "fluid" is "oil", but the drawing has no such fluid. The fluids are "water". Add the fluid to "fluids", or remove "fluid" from the line.']],
     ["a fluid that is not text", (d) => { d.lines[0].fluid = 3; },
-      ['line "l1": "fluid" is 3, but the drawing has no such fluid. The fluids are "water" and "air". Add the fluid to "fluids", or remove "fluid" from the line.']],
+      ['line "l1": "fluid" is 3, but the drawing has no such fluid. The fluids are "water". Add the fluid to "fluids", or remove "fluid" from the line.']],
     ["a fluid with no letter", (d) => { delete d.fluids[0].letter; },
       ['fluid "water": has no "letter". Add the letter that starts the names of its parts, for example "letter": "W".']],
     ["a fluid with a long letter", (d) => { d.fluids[0].letter = "WATER"; },
@@ -697,7 +697,7 @@ describe("step 5: names and fluids in the file", () => {
     ["a fluid with no name", (d) => { d.fluids[0].name = ""; },
       ['fluid "water": "name" is "", but it must be text of 1 to 60 characters, for example "Water".']],
     ["a fluid with a colour that is no colour", (d) => { d.fluids[0].color = "url(x)"; },
-      ['fluid "water": "color" is "url(x)", but it must be a colour such as "#2b6cb0". Remove "color", and FluidDraw chooses the colour.']],
+      ['fluid "water": "color" is "url(x)", but it must be a color such as "#2b6cb0". Remove "color", and FluidDraw chooses the color.']],
     ["two fluids with one ID", (d) => { d.fluids.push({ id: "water", name: "More water", letter: "M" }); },
       ['The fluid ID "water" is used twice. Every fluid needs its own ID. Change all but one.']],
     ["a name style that FluidDraw does not have", (d) => { d.library.naming = { style: "din" }; },
@@ -722,7 +722,7 @@ describe("step 5: names and fluids in the file", () => {
 
   it("writes a new drawing with the built-in fluids and the default naming", () => {
     const file = newSchematic();
-    expect([file.fluids, file.naming]).toEqual([BUILT_IN_FLUIDS, DEFAULT_NAMING]);
+    expect([file.fluids, file.naming]).toEqual([NEW_DRAWING_FLUIDS, DEFAULT_NAMING]);
     expect(opened(write(file))).toEqual(file);
   });
 

@@ -294,7 +294,7 @@ export interface Choice {
 
 /** What the position card shows for the selection. */
 export interface Card {
-  /** The selected parts that have positions. They all have one type. */
+  /** The selected parts that share the same position IDs and labels. */
   readonly parts: readonly Part[];
   /** "WBV-002", or "3 ball valves". */
   readonly title: string;
@@ -315,23 +315,26 @@ const plural = (type: PartTypeId): string => `${partType(type).name.toLowerCase(
 
 /**
  * The card for the selection, or null if there is nothing to show: no selected
- * part has positions, or the selected parts with positions have several types.
+ * part has positions, or the position IDs or their labels differ.
  */
 export function card(app: App): Card | null {
   const parts = selectedParts(app);
   const first = parts[0];
-  if (!first || parts.some((part) => part.type !== first.type)) return null;
+  if (!first) return null;
+  const positions = positionsOf(first.type);
+  if (parts.some((part) => positionsOf(part.type).length !== positions.length ||
+    positions.some((p) => !positionsOf(part.type).some((other) => other.id === p.id && other.name === p.name)))) return null;
   const states = app.states, stateId = app.stateId;
   const placed = parts.map((part) => positionOf(states, stateId, part)!);
   const base = defaultState(states);
   const inDefault = isDefaultState(states, stateId);
   const allSet = placed.every((p) => p.set), noneSet = placed.every((p) => !p.set);
   const follow = inDefault ? "default" : allSet ? "set" : noneSet ? "follows" : "mixed";
-  const normals = normalPositionsOf(first.type);
+  const normals = normalPositionsOf(first.type).filter((p) => parts.every((part) => normalPositionsOf(part.type).some((other) => other.id === p.id && other.normal === p.normal)));
   const sameNormal = (id: string | null): boolean => parts.every((part) => (part.normal ?? null) === id);
   return {
     parts,
-    title: parts.length === 1 ? partLabel(app.doc, app.names, first) : `${parts.length} ${plural(first.type)}`,
+    title: parts.length === 1 ? partLabel(app.doc, app.names, first) : `${parts.length} ${parts.every((p) => p.type === first.type) ? plural(first.type) : "selected parts"}`,
     stateName: app.state.name,
     positions: positionsOf(first.type).map((position: Position) => ({
       id: position.id, label: position.name, role: position.role,

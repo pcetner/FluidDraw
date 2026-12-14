@@ -3,7 +3,7 @@
 
 import type { Document, PartTypeId, Rect, Selection, StyleId, Vec } from "../core/model";
 import { emptyDocument } from "../core/model";
-import type { CountedIds } from "../core/edit";
+import type { CountedIds, LineJoin } from "../core/edit";
 import { idSource } from "../core/edit";
 import type { Schematic } from "../core/file";
 import { DEFAULT_TITLE, newSchematic } from "../core/file";
@@ -15,6 +15,9 @@ import { History } from "./history";
 import type { Label } from "./labels";
 import type { Pending } from "./pending";
 import type { View } from "./view";
+import type { DisplayChoice } from "../core/units";
+import type { CopyRun } from "./value-actions";
+import { joinMessage, savedDisplay, splitMessage } from "./value-actions";
 
 /** Marks drawn over the document while the pointer hovers or drags. */
 export interface Overlay {
@@ -43,6 +46,8 @@ export interface Compare {
 const BLANK = newSchematic();
 
 export class App {
+  displayUnits: DisplayChoice = savedDisplay();
+  copy: CopyRun | null = null;
   /** The committed document. */
   doc: Document = emptyDocument;
   /** The committed states. The first is the Default State. They are one undo step together with the document. */
@@ -101,6 +106,7 @@ export class App {
    * highest ID that the drawing ever had.
    */
   load(file: Schematic): void {
+    this.copy = null;
     this.pending = null;
     this.armed = null;
     this.loads++;
@@ -176,8 +182,10 @@ export class App {
    * The states follow the parts: a new part gets its position in the Default
    * State, and a part that is gone loses its entries.
    */
-  commit(doc: Document, select?: Iterable<string>): void {
+  commit(doc: Document, select?: Iterable<string>, joins: readonly LineJoin[] = []): void {
+    const note = [joinMessage(joins), splitMessage(this.doc, doc)].filter(Boolean).join(" ");
     this.commitDrawing({ doc, states: this.states }, select);
+    if (note) this.message(note);
   }
 
   /** Make `states` the states, as one undo step. */
@@ -211,6 +219,7 @@ export class App {
     const doc = settle(next.doc, { fluids, naming }, { doc: this.doc, names: this.names });
     const states = followParts(next.states, this.doc.parts, doc.parts);
     if (doc !== this.doc || states !== this.states || style !== this.style || fluids !== this.fluids || naming !== this.naming) {
+      this.copy = null;
       const drawing: Drawing = { doc, states, style, fluids, naming };
       if (amend && amend === this.history.present && this.history.canUndo) this.history.replace(drawing);
       else this.history.push(drawing);
@@ -253,6 +262,7 @@ export class App {
   }
 
   private restore(): void {
+    this.copy = null;
     this.adopt();
     this.preview = null;
     this.overlay = noOverlay;
@@ -264,6 +274,7 @@ export class App {
     const known = new Set<string>();
     for (const list of [this.doc.parts, this.doc.junctions, this.doc.lines]) for (const item of list) known.add(item.id);
     this.selection = new Set([...ids].filter((id) => known.has(id)));
+    if (this.copy && (this.selection.size !== 1 || !this.selection.has(this.copy.source.id))) this.copy = null;
     this.invalidate();
   }
 

@@ -15,8 +15,9 @@ import type { Hit } from "./hit";
 import { freeCentre } from "./layout";
 import type { Target } from "./menu-model";
 import { SHORTCUTS, contextMenu, mainMenu, selectFor, targetOf } from "./menu-model";
-import { fillMenu, openMenu, openWindow } from "./overlay-ui";
-import { middleOf } from "./selection-actions";
+import { fillMenu, menuLine, openMenu, openWindow } from "./overlay-ui";
+import { chooseDisplay, copyTo, DISPLAY_CHOICES, endCopy } from "./value-actions";
+import { lineEnds, middleOf } from "./selection-actions";
 import type { StatesUi } from "./states-ui";
 import { openSettings } from "./settings-ui";
 import { toPage, toScreen } from "./view";
@@ -31,6 +32,48 @@ export interface MenusUi {
 }
 
 export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files: FilesUi, states: StatesUi): MenusUi {
+  const units = byId("display-units");
+  units.addEventListener("click", () => openMenu({
+    anchor: units, side: "above", width: 210, label: "Display units",
+    fill(node, menu) {
+      for (const choice of DISPLAY_CHOICES) {
+        const item = menuLine(choice.label);
+        item.setAttribute("role", "menuitemradio");
+        item.setAttribute("aria-checked", String(app.displayUnits === choice.id));
+        item.addEventListener("click", () => { chooseDisplay(app, choice.id); menu.close(true); });
+        node.append(item);
+      }
+      node.append(element("hr"), element("p", "note", "This choice changes only the display."));
+    },
+  }));
+  const message = byId("copy-message"), done = byId("copy-done"), target = byId("copy-target");
+  done.addEventListener("click", () => endCopy(app));
+  target.addEventListener("click", () => openMenu({
+    anchor: target, side: "below", width: 270, label: "Choose a line to receive the data",
+    fill(node, menu) {
+      const run = app.copy;
+      if (!run) return;
+      for (const [i, line] of app.doc.lines.entries()) {
+        if (line.id === run.source.id) continue;
+        const ends = lineEnds(app.doc, app.names, line).map((e) => e.text);
+        const item = menuLine(`Line ${i + 1} · ${ends.join(" to ")}`);
+        item.disabled = run.targets.has(line.id);
+        item.addEventListener("click", () => { menu.close(true); copyTo(app, line.id); });
+        node.append(item);
+      }
+      if (!node.querySelector("button:not(:disabled)")) node.append(element("p", "note", "There are no more lines to copy to."));
+    },
+  }));
+  let seen: App["copy"] = null;
+  app.draw(() => {
+    units.textContent = app.displayUnits === "as typed" ? "Units as typed" : DISPLAY_CHOICES.find((c) => c.id === app.displayUnits)!.label;
+    if (seen === app.copy) return;
+    const starting = !seen, hadFocus = message.contains(document.activeElement);
+    seen = app.copy;
+    message.hidden = !seen;
+    if (seen && starting) done.focus();
+    if (!seen && hadFocus) document.querySelector<HTMLElement>('[data-key="copy-line-data"]')?.focus();
+  });
   function shortcuts(): void {
     const list = element("dl", "keys");
     for (const [what, keys] of SHORTCUTS) {

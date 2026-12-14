@@ -25,11 +25,14 @@ import { FORBIDDEN_NAMES, parseJson } from "./json";
 import type { Fluid, Naming } from "./names";
 import {
   BUILT_IN_FLUIDS, COLOR, DEFAULT_NAMING, MAX_AREA, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS, MAX_NAME, MAX_NUMBER,
-  findFluid, findNameStyle, lettersProblem, nameKey, nameStyles, partNames, settle, withBuiltInFluids,
+  NEW_DRAWING_FLUIDS, findFluid, findNameStyle, lettersProblem, nameKey, nameStyles, partNames, settle,
 } from "./names";
 import { DEFAULT_STYLE, findStyle, normalPositionsOf, partTypes, positionsOf, styles } from "./parts";
 import type { State } from "./states";
 import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
+import type { Field, ValueEntry, Values } from "./values";
+import { addMark, atmospherePsia, EXAMPLES, LINE_FIELDS, marksOf, PART_FIELDS, setAtmosphere, unitField, valueEntry } from "./values";
+import { DEFAULT_ATMOSPHERE_PSIA, readValue } from "./units";
 
 export type { Json, JsonObject } from "./json";
 
@@ -54,7 +57,7 @@ export interface Schematic {
   readonly doc: Document;
   /** The named states. The first is the Default State. */
   readonly states: readonly State[];
-  /** The fluids that a line can have. The built-in fluids are always in the list. */
+  /** The fluids that a line can have. An empty list is valid. */
   readonly fluids: readonly Fluid[];
   /** How the parts get their names. In the file it is `library.naming`. */
   readonly naming: Naming;
@@ -81,21 +84,21 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
     lastId: { part: 0, junction: 0, line: 0, state: 1 },
     doc: { parts: [], junctions: [], lines: [] },
     states: [newState("s1", DEFAULT_STATE_NAME)],
-    fluids: BUILT_IN_FLUIDS, naming: DEFAULT_NAMING, revisions: [], children: [], library: defaultLibrary(),
+    fluids: NEW_DRAWING_FLUIDS, naming: DEFAULT_NAMING, revisions: [], children: [], library: defaultLibrary(),
     more: {},
   };
 }
 
 // ----------------------------------------------------------------- write
 
-const TOP = ["format", "version", "title", "style", "lastId", "fluids", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
+const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
-const PART = ["id", "type", "number", "name", "at", "angle", "normal"];
+const PART = ["id", "type", "number", "name", "at", "angle", "normal", ...PART_FIELDS];
 const FLUID = ["id", "name", "letter", "color"];
 const NAMING = ["style", "letters", "area"];
 const STATE = ["id", "name", "set"];
 const JUNCTION = ["id", "at"];
-const LINE = ["id", "from", "to", "bends", "fluid"];
+const LINE = ["id", "from", "to", "bends", "fluid", ...LINE_FIELDS];
 const END = ["part", "port", "junction", "point"];
 
 type Pair = readonly [name: string, text: string];
@@ -142,6 +145,16 @@ const libraryText = (library: JsonObject, naming: Naming): string => object([
   ...Object.entries(library).map(([name, value]) => [name, name === "naming" ? namingText(naming) : compact(value)] as const),
   ...(has(library, "naming") ? [] : [["naming", namingText(naming)] as const]),
 ]);
+function valueFields(item: Values, keys: readonly Field[]): Pair[] {
+  return keys.flatMap((key): Pair[] => {
+    const entries = item[key]?.map((entry) => {
+      const { value, marks, ...other } = entry;
+      return !marks.length && !Object.keys(other).length ? quote(value)
+        : compact({ value, ...(marks.length ? { marks } : {}), ...other });
+    });
+    return entries?.length ? [[key, entries.length === 1 ? entries[0]! : `[${entries.join(", ")}]`]] : [];
+  });
+}
 const partText = (part: Part): string => object([
   ["id", quote(part.id)], ["type", quote(part.type)],
   ...(part.number !== undefined ? [["number", String(part.number)] as const] : []),
@@ -149,7 +162,7 @@ const partText = (part: Part): string => object([
   ["at", position(part.at)],
   ...(part.angle ? [["angle", String(part.angle)] as const] : []),
   ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
-  ...unknown(part, PART),
+  ...valueFields(part, PART_FIELDS), ...unknown(part, PART),
 ]);
 const junctionText = (junction: Junction): string =>
   object([["id", quote(junction.id)], ["at", position(junction.at)], ...unknown(junction, JUNCTION)]);
@@ -163,7 +176,7 @@ const lineText = (line: Line): string => object([
   ["id", quote(line.id)], ["from", endText(line.from)], ["to", endText(line.to)],
   ["bends", `[${line.bends.map(position).join(", ")}]`],
   ...(line.fluid !== undefined ? [["fluid", quote(line.fluid)] as const] : []),
-  ...unknown(line, LINE),
+  ...valueFields(line, LINE_FIELDS), ...unknown(line, LINE),
 ]);
 const stateText = (state: State): string => object([
   ["id", quote(state.id)], ["name", quote(state.name)],
@@ -178,6 +191,7 @@ const rows = (entries: readonly string[]): string =>
 /** The text of a schematic file. The same schematic always gives the same text. */
 export function write(file: Schematic): string {
   const { doc } = file;
+  const atmosphere = atmospherePsia(doc.atmosphericPressure);
   const fields: Pair[] = [
     ["format", quote(FORMAT)],
     ["version", String(VERSION)],
@@ -188,6 +202,9 @@ export function write(file: Schematic): string {
       ...unknown(file.lastId, LAST_ID),
     ])],
     ["fluids", rows(file.fluids.map(fluidText))],
+    ...(doc.atmosphericPressure && (!atmosphere.ok || atmosphere.value !== DEFAULT_ATMOSPHERE_PSIA)
+      ? [["atmosphericPressure", quote(doc.atmosphericPressure)] as const] : []),
+    ...(doc.extraMarks?.length ? [["extraMarks", compact(doc.extraMarks)] as const] : []),
     ["parts", rows(doc.parts.map(partText))],
     ["junctions", rows(doc.junctions.map(junctionText))],
     ["lines", rows(doc.lines.map(lineText))],
@@ -369,7 +386,8 @@ function readChecked(text: string): ReadResult {
   // Fluids
   const ownFluids: Fluid[] = [];
   const fluidIds = new Map<string, number>();
-  for (const [raw, entry] of objects(listField(top, "fluids", [], problems), "fluids", '{"id": "water", "name": "Water", "letter": "W"}', problems)) {
+  const rawFluids = listField(top, "fluids", [], problems);
+  for (const [raw, entry] of objects(rawFluids, "fluids", '{"id": "water", "name": "Water", "letter": "W"}', problems)) {
     const rawId = raw["id"];
     let id: string | undefined;
     if (rawId === undefined) problems.push(`${entry}: the fluid has no "id". Give it an ID that no other fluid has, for example "oil".`);
@@ -391,7 +409,7 @@ function readChecked(text: string): ReadResult {
     }
     if (color !== undefined && (typeof color !== "string" || !COLOR.test(color))) {
       ok = false;
-      problems.push(`${place}: "color" is ${show(color)}, but it must be a colour such as "#2b6cb0". Remove "color", and FluidDraw chooses the colour.`);
+      problems.push(`${place}: "color" is ${show(color)}, but it must be a color such as "#2b6cb0". Remove "color", and FluidDraw chooses the color.`);
     }
     if (id !== undefined) fluidIds.set(id, (fluidIds.get(id) ?? 0) + 1);
     if (ok) ownFluids.push({ ...raw, id: id!, name: name as string, letter: letter as string, ...(typeof color === "string" ? { color } : {}) });
@@ -399,7 +417,54 @@ function readChecked(text: string): ReadResult {
   for (const [id, count] of fluidIds) {
     if (count > 1) problems.push(`The fluid ID "${id}" is used ${count === 2 ? "twice" : `${count} times`}. Every fluid needs its own ID. Change all but one.`);
   }
-  const fluids = withBuiltInFluids(ownFluids);
+  const rawLines = listField(top, "lines", [], problems);
+  // An empty list meant both built-ins in early files. A partial list can also refer to an implicit fluid.
+  const implicit = BUILT_IN_FLUIDS.filter((f) => !fluidIds.has(f.id) && rawLines.some((l) => isObject(l) && l["fluid"] === f.id));
+  const fluids = rawFluids.length === 0 ? BUILT_IN_FLUIDS : [...ownFluids, ...implicit];
+
+  let settings: Document = { parts: [], lines: [], junctions: [] };
+  const atm = top["atmosphericPressure"];
+  if (atm !== undefined) {
+    const result = typeof atm === "string" && setAtmosphere(settings, atm);
+    if (result && result.ok) settings = result.value;
+    else problems.push(`"atmosphericPressure": ${result ? result.reason : "Enter a pressure in double quotes."} For example, "14.696 psia".`);
+  }
+  for (const mark of listField(top, "extraMarks", [], problems)) {
+    const result = typeof mark === "string" && mark.trim() === mark && addMark(settings, mark);
+    if (result && result.ok) settings = result.value;
+    else problems.push(`"extraMarks": ${result ? result.reason : "Give each mark a name in double quotes."} For example, ["tested"].`);
+  }
+  const pressure = atmospherePsia(settings.atmosphericPressure);
+  const atmosphere = pressure.ok ? pressure.value : DEFAULT_ATMOSPHERE_PSIA;
+  const allowedMarks = marksOf(settings);
+  function readValues(raw: JsonObject, place: string, keys: readonly Field[]): Values {
+    const values: Partial<Record<Field, ValueEntry[]>> = {};
+    for (const key of keys) {
+      const saved = raw[key];
+      if (saved === undefined) continue;
+      const entries = isList(saved) ? saved : [saved];
+      const report = (why: string) => problems.push(`${place}: "${key}": ${why} For example, "${EXAMPLES[key]}".`);
+      if (!entries.length) report("Enter a value or remove this field.");
+      for (const entry of entries) {
+        let value = isObject(entry) ? entry["value"] : entry;
+        let marks = isObject(entry) && has(entry, "marks") ? entry["marks"] : [];
+        if (typeof entry === "string" && unitField(key) && entry.includes("[")) {
+          const inline = readValue(entry, key, undefined, atmosphere);
+          if (!inline.ok) { report(inline.reason); continue; }
+          value = entry.slice(0, entry.indexOf("[")).trimEnd();
+          marks = inline.value.marks;
+        }
+        if (typeof value !== "string") { report("Give the value as text in double quotes."); continue; }
+        if (!isList(marks) || !marks.every((m): m is string => typeof m === "string")) {
+          report('Give the marks as a list of names, for example ["design"].'); continue;
+        }
+        const parsed = valueEntry(key, value, marks, allowedMarks, atmosphere);
+        if (!parsed.ok) { report(parsed.reason); continue; }
+        (values[key] ??= []).push({ ...(isObject(entry) ? entry : {}), ...parsed.value });
+      }
+    }
+    return values;
+  }
 
   // Parts
   const parts: Part[] = [];
@@ -448,7 +513,7 @@ function readChecked(text: string): ReadResult {
     if (id !== undefined && type && at && angleOk && normalOk && nameOk) {
       const { normal: _normal, number: _number, name: _name, ...rest } = raw;
       parts.push({
-        ...rest, id, type: type.type, at, angle: angle as Angle,
+        ...rest, ...readValues(raw, place, PART_FIELDS), id, type: type.type, at, angle: angle as Angle,
         ...(typeof normal === "string" ? { normal } : {}),
         ...(typeof number === "number" ? { number } : {}),
         ...(typeof name === "string" ? { name } : {}),
@@ -521,7 +586,7 @@ function readChecked(text: string): ReadResult {
   const endName = (end: End): string =>
     isPortEnd(end) ? `port "${end.port}" of part "${end.part}"` : isJunctionEnd(end) ? `junction "${end.junction}"` : "a free point";
 
-  for (const [raw, entry] of objects(listField(top, "lines", [], problems), "lines",
+  for (const [raw, entry] of objects(rawLines, "lines",
     '{"id": "l1", "from": {"part": "p1", "port": "out"}, "to": {"point": [300, 100]}}', problems)) {
     const id = reader.id(raw, "line", entry);
     const place = id === undefined ? entry : `line "${id}"`;
@@ -547,11 +612,13 @@ function readChecked(text: string): ReadResult {
     }
     const fluid = raw["fluid"];
     if (fluid !== undefined && (typeof fluid !== "string" || !findFluid(fluids, fluid))) {
-      problems.push(`${place}: "fluid" is ${show(fluid)}, but the drawing has no such fluid. The fluids are ${named(fluids.map((f) => f.id))}. Add the fluid to "fluids", or remove "fluid" from the line.`);
+      if (typeof fluid === "string" && fluidIds.has(fluid)) continue; // The declaration already has a problem.
+      const available = fluids.length ? `The fluids are ${named(fluids.map((f) => f.id))}.` : "The list of fluids is empty.";
+      problems.push(`${place}: "fluid" is ${show(fluid)}, but the drawing has no such fluid. ${available} Add the fluid to "fluids", or remove "fluid" from the line.`);
       continue;
     }
     const { fluid: _fluid, ...rest } = raw;
-    if (id !== undefined && bendsOk) lines.push({ ...rest, id, from, to, bends, ...(typeof fluid === "string" ? { fluid } : {}) });
+    if (id !== undefined && bendsOk) lines.push({ ...rest, ...readValues(raw, place, LINE_FIELDS), id, from, to, bends, ...(typeof fluid === "string" ? { fluid } : {}) });
   }
 
   for (const junction of junctionIds) {
@@ -660,7 +727,7 @@ function readChecked(text: string): ReadResult {
 
   // No two parts have the same name. A part with no number gets the lowest free number of its prefix.
   const names = { fluids, naming };
-  const read: Document = { parts, junctions, lines };
+  const read: Document = { ...settings, parts, junctions, lines };
   const users = new Map<string, { name: string; parts: string[] }>();
   for (const [id, name] of partNames(read, names)) {
     if (name === "") continue;

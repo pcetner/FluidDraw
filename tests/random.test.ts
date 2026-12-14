@@ -18,7 +18,7 @@ import { idSource } from "../src/core/edit";
 import { partBounds, resolveEnd, routeIsBroken, routeLength, same, simplify } from "../src/core/geometry";
 import type { NameStyleId, Names } from "../src/core/names";
 import {
-  BUILT_IN_FLUIDS, DEFAULT_NAMING, namesProblem, numberAgain, partNameProblem, setArea, setFluid, setLetters, setNameStyle, setPartName, settle,
+  NEW_DRAWING_FLUIDS, DEFAULT_NAMING, namesProblem, numberAgain, partNameProblem, setArea, setFluid, setLetters, setNameStyle, setPartName, settle,
 } from "../src/core/names";
 import { partType, partTypes } from "../src/core/parts";
 import { conflictsOf, isBlocked, isUserRouted, lineRoute } from "../src/core/route";
@@ -26,7 +26,8 @@ import { runPoints, tapOf } from "../src/core/slide";
 import { clearRouteExists, entersRect, overlaps, throughBodies } from "./clear";
 import { deepFreeze, routeProblem } from "./helpers";
 import type { Op, State } from "./random-ops";
-import { apply, pickFrom, random, randomOps, somePorts } from "./random-ops";
+import { apply, fillNewPipes, pickFrom, random, randomOps, somePorts } from "./random-ops";
+import { LINE_FIELDS } from "../src/core/values";
 
 // ------------------------------------------------- names and fluids (step 5)
 
@@ -57,7 +58,7 @@ function withNameOps(seed: number): Step[] {
     out.push(op);
     if (i < 3 || r() > 0.45) continue;
     const roll = r();
-    if (roll < 0.34) out.push({ kind: "fluid", pick: r(), fluid: [BUILT_IN_FLUIDS[0]!.id, BUILT_IN_FLUIDS[1]!.id, undefined][int(3)] });
+    if (roll < 0.34) out.push({ kind: "fluid", pick: r(), fluid: NEW_DRAWING_FLUIDS[int(NEW_DRAWING_FLUIDS.length + 1)]?.id });
     else if (roll < 0.58) out.push({ kind: "type-name", pick: r(), text: TYPED[int(TYPED.length)]! });
     else if (roll < 0.66) out.push({ kind: "suggested-name", pick: r() });
     else if (roll < 0.80) out.push({ kind: "letters", type: partTypes[int(partTypes.length)]!.type, text: LETTERS[int(LETTERS.length)]! });
@@ -106,6 +107,35 @@ function nameFlaw(doc: Document, names: Names, before: Document, changed: string
 
 
 // ------------------------------------------------------------------ rules
+
+/** Check inheritance before a new pipe gets its test values. This oracle uses ends and IDs, never the value edit helpers. */
+function valueFlaw(before: Document, after: Document): string | undefined {
+  const old = new Map(before.lines.map((line) => [line.id, line]));
+  const removed = before.lines.filter((line) => !after.lines.some((l) => l.id === line.id));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const at = (end: End) => "part" in end ? end.part : "junction" in end ? end.junction : undefined;
+  for (const [index, line] of after.lines.entries()) {
+    const was = old.get(line.id);
+    if (!was || was === line) continue;
+    const sibling = after.lines[index + 1];
+    const tail = sibling && !old.has(sibling.id) && was.to !== line.to && at(line.to) !== undefined && at(line.to) === at(sibling.from) ? sibling : undefined;
+    // Joining loose ends takes the far end of a removed pipe. Junction cleanup joins its neighbours.
+    const partners = removed.filter((l) => [l.from, l.to].includes(tail?.to ?? line.to));
+    for (const key of LINE_FIELDS) {
+      const expected = (tail || partners.length) && key === "length" ? undefined : was[key];
+      if (expected || !partners.length || key === "length") {
+        if (!same(line[key], expected)) return `line ${line.id} changed ${key}: ${JSON.stringify(expected)} -> ${JSON.stringify(line[key])}`;
+      } else if (partners.length === 1 && !same(line[key], partners[0]![key])) {
+        return `line ${line.id} did not take ${key} of joined line ${partners[0]!.id}`;
+      } else if (line[key] && !removed.some((l) => same(l[key], line[key]))) return `line ${line.id} acquired an unrelated ${key}`;
+      if (tail) {
+        const inherited = key === "length" ? [] : line[key]?.filter((e) => !e.marks.includes("measured")) ?? [];
+        if (!same(tail[key] ?? [], inherited)) return `second half ${tail.id} lost or changed ${key} of ${was.id}`;
+      }
+    }
+  }
+  return undefined;
+}
 
 const describeLine = (doc: Document, id: string): string => {
   const line = doc.lines.find((l) => l.id === id)!;
@@ -248,7 +278,7 @@ interface Stats {
 function run(ops: readonly Step[], stats?: Stats): string | undefined {
   const state: State = { doc: deepFreeze({ ...emptyDocument }), history: [], ids: idSource() };
   // The fluids and the naming of the drawing. Undo brings them back with the document, as on the page.
-  let names: Names = { fluids: BUILT_IN_FLUIDS, naming: DEFAULT_NAMING };
+  let names: Names = { fluids: NEW_DRAWING_FLUIDS, naming: DEFAULT_NAMING };
   const namesHistory: Names[] = [];
   for (const [step, op] of ops.entries()) {
     const before = state.doc, namesBefore = names;
@@ -263,8 +293,13 @@ function run(ops: readonly Step[], stats?: Stats): string | undefined {
         let made: Document;
         if (isNameOp(op)) ({ doc: made, names, changed: renamed } = applyName(before, names, op));
         else made = apply(state, op);
+        const valueProblem = valueFlaw(before, made);
+        if (valueProblem) return `step ${step} ${JSON.stringify(op)}: ${valueProblem}\nbefore:\n${dump(before)}\nafter:\n${dump(made)}`;
+        made = fillNewPipes(made, before, step * 7919 + before.lines.length);
         // The page gives new parts their numbers and new lines their fluid at every change.
         next = deepFreeze(settle(deepFreeze(made), names, { doc: before, names: namesBefore }));
+        const settledProblem = valueFlaw(made, next);
+        if (settledProblem) return `step ${step}: assigning names and fluids: ${settledProblem}`;
       }
     } catch (error) {
       return `step ${step} ${JSON.stringify(op)} threw: ${error instanceof Error ? error.stack ?? error.message : String(error)}`;
@@ -334,10 +369,10 @@ describe("item 6: random sequences of edits", () => {
       + `Line states ${stats.lines}: ${stats.user} user-routed, ${stats.blocked} with no clear route `
       + `(${(100 * stats.blocked / Math.max(1, stats.lines)).toFixed(1)}%). Junction states ${stats.junctions}. Why no clear route: ${JSON.stringify(stats.why)}. `
       + `Operations on names ${stats.nameOps}, of which ${stats.nameChanges} changed something. Typed-name states ${stats.typed}. Line states with a fluid ${stats.fluidLines}.`);
+    if (failures.length) throw new Error(`\n${failures.join("\n\n")}`);
     expect(stats.nameChanges).toBeGreaterThan(count);
     expect(stats.typed).toBeGreaterThan(count);
     expect(stats.fluidLines).toBeGreaterThan(count);
-    if (failures.length) throw new Error(`\n${failures.join("\n\n")}`);
   }, 60_000 + count * 200);
 
   it("the same seed gives the same sequence", () => {

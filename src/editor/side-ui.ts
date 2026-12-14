@@ -5,7 +5,7 @@
 // state-actions.ts. This file only makes the markup.
 
 import type { Part } from "../core/model";
-import { findPart } from "../core/model";
+import { findLine, findPart } from "../core/model";
 import { partBounds } from "../core/geometry";
 import { deleteSelection, showItem, turnSelection } from "./actions";
 import type { Page } from "./actions";
@@ -14,8 +14,10 @@ import type { NoticeOptions } from "./chrome";
 import { button, byId, element, focusIn, keepFocus } from "./dom";
 import { iconButton } from "./icons";
 import { TIGHT, clearOf } from "./layout";
-import { PART_NAME_MESSAGES, chooseFluid, renamePart, useSuggestedName } from "./name-actions";
-import { seg } from "./overlay-ui";
+import { PART_NAME_MESSAGES, chooseFluid, fluidChoices, renamePart, useSuggestedName } from "./name-actions";
+import { menuLine, openMenu, seg } from "./overlay-ui";
+import { startCopy } from "./value-actions";
+import { valueSection } from "./value-ui";
 import { fluidColour } from "./render";
 import type { EndInfo, Panel, PartPanel } from "./selection-actions";
 import { autoRoute, panel } from "./selection-actions";
@@ -50,6 +52,7 @@ function fluidSwatch(colour: string | null): HTMLElement {
 
 export function installSide(app: App, host: SideHost): void {
   const side = byId("side");
+  const values = valueSection(app);
   let key = "";
   /** The selection that the panel last moved the drawing for, in a narrow window. */
   let cleared = "";
@@ -149,14 +152,15 @@ export function installSide(app: App, host: SideHost): void {
 
   /** The position in the state on the screen, and the normal position. */
   function positionSections(model: Card, single: boolean): HTMLElement[] {
-    const parts: readonly Part[] = model.parts;
+    const ids = new Set(model.parts.map((part) => part.id));
+    const currentParts = (): Part[] => app.doc.parts.filter((part) => ids.has(part.id));
     const out: HTMLElement[] = [];
     const position = section(element("h4", "", `Position in ${model.stateName}`));
     if (!single) position.append(element("p", "note above", `For ${model.title}.`));
     position.append(seg(`Position in ${model.stateName}`, model.positions.map((choice) => ({
       id: choice.id!, label: choice.label, role: choice.role, current: choice.current,
       help: choice.current ? `Position: ${choice.label}` : `Position: change to ${choice.label}`,
-    })), (id) => host.tell(setPositions(app, parts, () => id)), "position"));
+    })), (id) => host.tell(setPositions(app, currentParts(), () => id)), "position"));
     if (!model.positions.some((choice) => choice.current)) {
       position.append(element("p", "note", "The selected parts have different positions. A choice here sets all of them."));
     }
@@ -165,7 +169,7 @@ export function installSide(app: App, host: SideHost): void {
       if (model.follow !== "follows") {
         const follow = button("link", `Follow ${app.states[0]!.name}`, "Remove the position that this state sets. The part then has the position of the first state.");
         follow.dataset.key = "follow";
-        follow.addEventListener("click", () => followAgain(app, parts));
+        follow.addEventListener("click", () => followAgain(app, currentParts()));
         line.append(follow);
       }
       position.append(line);
@@ -175,7 +179,7 @@ export function installSide(app: App, host: SideHost): void {
       const normal = section(element("h4", "", "Normal position"));
       normal.append(seg("Normal position", model.normal.map((choice) => ({
         id: choice.id ?? "", label: choice.label, current: choice.current, help: `Normal position: ${choice.label}`,
-      })), (id) => setNormalPosition(app, parts, id === "" ? null : id), "normal"));
+      })), (id) => setNormalPosition(app, currentParts(), id === "" ? null : id), "normal"));
       normal.append(element("p", "note", "The position of the hardware with no signal and no power. It is the same in every state."));
       out.push(normal);
     }
@@ -206,7 +210,7 @@ export function installSide(app: App, host: SideHost): void {
     side.append(header, scroll);
     switch (model.kind) {
       case "part": {
-        const part = model.part;
+        const partId = model.part.id;
         nameHead(model, header);
         if (model.card) {
           const [position, normal] = positionSections(model.card, true);
@@ -218,6 +222,8 @@ export function installSide(app: App, host: SideHost): void {
               end.append(swatch(row.position.role), row.position.label);
               node.append(element("span", "second name", row.name), end);
               node.addEventListener("click", () => {
+                const part = findPart(app.doc, partId);
+                if (!part) return;
                 const changed = switchPositionIn(app, row.id, part);
                 if (!changed) return;
                 app.message(changed.text);
@@ -235,49 +241,69 @@ export function installSide(app: App, host: SideHost): void {
         if (model.links.length === 0) links.append(element("p", "note above", "No line joins this part to another part yet. Drag from a dot of the part to draw a line."));
         else links.append(rows(...model.links.map((link) => {
           const node = button("", "", `Go to ${link.label} and select it. A line joins it to the port "${link.port}" of this part.`);
-          node.dataset.key = `link ${link.part.id}`;
+          const id = link.part.id;
+          node.dataset.key = `link ${id}`;
           const end = element("span", "end muted");
           if (link.fluid) { const dot = fluidSwatch(fluidColour(link.fluid)); dot.title = link.fluid.name; end.append(dot); }
           end.append(link.type);
           node.append(element("span", "name", link.label), end);
-          node.addEventListener("click", () => showItem(app, host.page, link.part.id));
+          node.addEventListener("click", () => showItem(app, host.page, id));
           return node;
         })));
-        scroll.append(links);
+        scroll.append(values.node, links);
         side.append(foot(true));
         break;
       }
       case "line": {
+        const lineId = model.line.id;
         const label = element("label", "lab", "Fluid");
-        const choice = element("select", "field");
+        const choice = button("field fluid-choice", "");
         choice.id = "line-fluid";
         label.htmlFor = choice.id;
         choice.dataset.key = "fluid";
         choice.title = "The fluid in this line. Every line that is connected to this line gets the same fluid. A tank stops the change.";
-        for (const fluid of model.fluids) {
-          const option = element("option", "", fluid.label);
-          option.value = fluid.id;
-          option.selected = fluid.current;
-          choice.append(option);
-        }
-        choice.addEventListener("change", () => {
-          const change = chooseFluid(app, model.line.id, choice.value);
-          fluidSaid?.close();
-          fluidSaid = change && { current: change.current, close: host.notice(change.text, { ms: UNDO_MS, action: { label: "Undo", run: () => change.undo() } }).close };
-        });
-        choice.addEventListener("keydown", (e) => { if (e.key === "Escape") choice.blur(); });
+        const current = model.fluids.find((f) => f.current)!;
+        const dot = (id: string) => fluidSwatch(fluidColour(app.fluids.find((f) => f.id === id)));
+        choice.append(dot(current.id), current.label);
+        choice.setAttribute("aria-label", `Fluid: ${current.label}`);
+        choice.setAttribute("aria-haspopup", "menu");
+        choice.setAttribute("aria-expanded", "false");
+        choice.addEventListener("click", () => openMenu({
+          anchor: choice, side: "below", width: choice.offsetWidth, label: "Fluid",
+          fill(node, menu) {
+            const line = findLine(app.doc, lineId);
+            if (!line) return;
+            for (const fluid of fluidChoices(app, line)) {
+              const item = menuLine(fluid.label);
+              item.prepend(dot(fluid.id));
+              item.setAttribute("role", "menuitemradio");
+              item.setAttribute("aria-checked", String(fluid.current));
+              item.addEventListener("click", () => {
+                menu.close(true);
+                const change = chooseFluid(app, lineId, fluid.id);
+                fluidSaid?.close();
+                fluidSaid = change && { current: change.current, close: host.notice(change.text, { ms: UNDO_MS, action: { label: "Undo", run: () => change.undo() } }).close };
+              });
+              node.append(item);
+            }
+          },
+        }));
         scroll.append(section(label, choice, element("p", "note", "The parts on the line take the first letter of their names from the fluid.")));
-        scroll.append(section(element("h4", "", "Ends"), rows(...model.ends.map(endRow))));
+        scroll.append(values.node, section(element("h4", "", "Ends"), rows(...model.ends.map(endRow))));
         const route = button("btn wide", "Use the automatic route", model.automatic ? "This line already has the automatic route." : "Remove the corners that you made. FluidDraw finds the route again.");
         route.dataset.key = "auto-route";
         route.disabled = model.automatic;
-        route.addEventListener("click", () => { autoRoute(app, [model.line.id]); });
+        route.addEventListener("click", () => { autoRoute(app, [lineId]); });
         scroll.append(section(
           element("h4", "", "Route"),
           element("p", "note above", model.automatic ? "FluidDraw finds the route of this line." : "This line has corners that you made."),
           route,
         ));
-        side.append(foot(false));
+        const footer = foot(false), copy = button("btn", "Copy line data", "Copy size, material and pressure rating to other lines (Ctrl+Shift+C).");
+        copy.dataset.key = "copy-line-data";
+        copy.addEventListener("click", () => startCopy(app));
+        footer.prepend(copy);
+        side.append(footer);
         break;
       }
       case "junction":
@@ -286,6 +312,7 @@ export function installSide(app: App, host: SideHost): void {
         break;
       case "several": {
         if (model.card) scroll.append(...positionSections(model.card, false));
+        if (!values.node.hidden) scroll.append(values.node);
         if (model.ownRoute) {
           const route = button("btn wide", "Use the automatic route", "Remove the corners that you made in the selected lines.");
           route.dataset.key = "auto-route";
@@ -307,11 +334,12 @@ export function installSide(app: App, host: SideHost): void {
     if (count === 0) { scroll.append(section(element("p", "second", "The two states are the same."))); return; }
     scroll.append(section(rows(...model.differences.map((difference) => {
       const node = button("", "", "Show this part in the middle of the drawing and select it");
-      node.dataset.key = `change ${difference.part.id}`;
+      const id = difference.part.id;
+      node.dataset.key = `change ${id}`;
       const end = element("span", "end");
       end.append(swatch(difference.from.role), difference.from.label, element("span", "muted", "to"), swatch(difference.to.role), difference.to.label);
       node.append(element("span", "name", difference.text.slice(0, difference.text.indexOf(":"))), end);
-      node.addEventListener("click", () => { if (findPart(app.doc, difference.part.id)) showItem(app, host.page, difference.part.id); });
+      node.addEventListener("click", () => showItem(app, host.page, id));
       return node;
     }))));
   }
@@ -333,6 +361,7 @@ export function installSide(app: App, host: SideHost): void {
     const compared = comparison(app);
     const model = compared ? null : panel(app);
     if (!compared && !model) {
+      values.close();
       // A button of the panel must not keep the focus when the panel goes away.
       focusIn(side)?.blur();
       side.hidden = true;
@@ -340,10 +369,15 @@ export function installSide(app: App, host: SideHost): void {
       cleared = "";
       return;
     }
+    if (!compared) values.update();
+    // The value list updates its own rows. Only rebuild the surrounding panel when its content changes.
     const next = JSON.stringify(compared
       ? ["compare", compared.from.name, compared.to.name, compared.differences.map((d) => [d.part.id, d.text])]
-      : [model, app.state.name, app.states[0]!.name]);
+      : [model, [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
+        field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
+        : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
     if (next !== key) {
+      values.close();
       key = next;
       const scroll = side.querySelector(".scroll")?.scrollTop ?? 0;
       keepFocus(side, () => {

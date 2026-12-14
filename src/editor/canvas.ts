@@ -19,6 +19,7 @@ import type { Dot, Pending } from "./pending";
 import { dotOf, lookAt, secondClick, startPending } from "./pending";
 import type { View } from "./view";
 import { panBy, zoomAt } from "./view";
+import { copyTo } from "./value-actions";
 
 /** A press becomes a drag after this many screen pixels. */
 const DRAG_START = 4;
@@ -35,6 +36,7 @@ interface Press {
   readonly hit: Hit;
   /** The connection that was pending at the press. */
   readonly pending: Pending | null;
+  readonly copy: App["copy"];
 }
 
 interface Raw { readonly client: Vec; readonly alt: boolean; readonly shift: boolean }
@@ -133,6 +135,11 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   function click(p: Press, at: Pointer): void {
     const hit = p.hit;
     if (p.button !== 0) return;
+    if (p.copy) {
+      if (app.copy === p.copy && (hit.kind === "line" || hit.kind === "loose")) copyTo(app, hit.kind === "line" ? hit.id : hit.line);
+      lastClick = null;
+      return;
+    }
     // The connection stopped while the button was down, for example with Escape. The click does nothing more.
     if (p.pending !== app.pending) return;
     const pending = livePending();
@@ -193,7 +200,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     switch (outcome.kind) {
       case "connect":
         app.cancelPending();
-        app.commit(outcome.doc);
+        app.commit(outcome.doc, undefined, outcome.joins);
         return true;
       case "refuse":
         app.message(refusals[outcome.reason]);
@@ -260,14 +267,15 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     const doc = app.doc;
     const hit = hitTest(doc, p.page, app.view.scale, app.labels);
     const reach = PORT_HINT_REACH / app.view.scale;
-    const dots = doc.parts
+    const dots = app.copy ? [] : doc.parts
       .filter((part) => inRect(p.page, grow(partBounds(part), reach)))
       .flatMap((part) => partPorts(part).map((port) => ({
         at: port.at,
         hot: hit.kind === "port" && hit.part === part.id && hit.port === port.name,
       })));
     const several = app.selection.size > 1;
-    const cursor = hit.kind === "loose" || hit.kind === "port" ? "crosshair"
+    const cursor = app.copy ? (hit.kind === "line" || hit.kind === "loose" ? "copy" : "default")
+      : hit.kind === "loose" || hit.kind === "port" ? "crosshair"
       : hit.kind === "part" || hit.kind === "junction" ? "move"
       : hit.kind === "line" ? (several && app.selection.has(hit.id) ? "move" : hit.horizontal ? "ns-resize" : "ew-resize")
       : "default";
@@ -300,7 +308,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     press = {
       pointerId: e.pointerId, button: e.button, client: p.client, page: p.page, shift: e.shiftKey,
       hit: e.button === 0 && !app.armed ? hitTest(app.doc, p.page, app.view.scale, app.labels) : { kind: "empty" },
-      pending: livePending(),
+      pending: livePending(), copy: app.copy,
     };
     track(rawOf(e));   // a tap has no hover before it
   });
@@ -316,7 +324,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       // A pan keeps the pending connection. Every other drag stops it and acts on the committed document.
       const pans = press.button === 1 || (press.hit.kind === "empty" && !press.shift);
       if (!pans) app.cancelPending();
-      const gesture = startGesture(press);
+      const gesture = press.copy ? panGesture(press.client) : startGesture(press);
       // After Escape the button is still down. The rest of that press does nothing.
       runner.begin({ ...gesture, cancel() { gesture.cancel?.(); press = null; } }, rawOf(e));
       return;
@@ -349,7 +357,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     // No menu during a drag or while a part waits for its place.
-    if (runner.running || press || app.armed) return;
+    if (runner.running || press || app.armed || app.copy) return;
     const p = runner.pointer(rawOf(e));
     options.contextMenu?.(hitTest(app.doc, p.page, app.view.scale, app.labels), p);
   });

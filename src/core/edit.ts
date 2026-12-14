@@ -2,6 +2,7 @@
 // No function changes its input.
 
 import type { Angle, Document, End, Line, Part, Selection, Vec } from "./model";
+import { joinValues, splitValues } from "./values";
 import { findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
 import { hasLineBetween, linesAt, partIsFree, portIsFree, sameEnd } from "./connect";
 import { ANGLES, STUB, add, distance, dot, endPosition, fixedRoute, nearestOnRoute, partPort, resolveEnd, rotate, routeIsBroken, same, sameRoute, scale, simplify, snapToGrid, sub, turn } from "./geometry";
@@ -33,7 +34,9 @@ const MARGIN = 10;
 
 export type Which = "from" | "to";
 export type Refusal = "same-end" | "duplicate" | "missing";
-export type EditResult = { readonly ok: true; readonly doc: Document } | { readonly ok: false; readonly reason: Refusal };
+/** The two input lines and the line left by a join. Closing a loop can remove both lines. */
+export interface LineJoin { readonly first: Line; readonly second: Line; readonly result: Line | null }
+export type EditResult = { readonly ok: true; readonly doc: Document; readonly joins?: readonly LineJoin[] } | { readonly ok: false; readonly reason: Refusal };
 
 const refuse = (reason: Refusal): EditResult => ({ ok: false, reason });
 const other = (which: Which): Which => (which === "from" ? "to" : "from");
@@ -131,6 +134,7 @@ export function moveItems(doc: Document, sel: Selection, delta: Vec): Document {
     isPortEnd(end) ? parts.has(end.part) : isJunctionEnd(end) ? junctions.has(end.junction) : lines.has(line.id);
   const shifted = (end: End): End => (isPointEnd(end) ? { point: add(end.point, delta) } : end);
   return normalise({
+    ...doc,
     parts: doc.parts.map((p) => (parts.has(p.id) ? { ...p, at: add(p.at, delta) } : p)),
     junctions: doc.junctions.map((j) => (junctions.has(j.id) ? { ...j, at: add(j.at, delta) } : j)),
     lines: doc.lines.map((line) => {
@@ -239,9 +243,9 @@ export function splitLine(
   const withJunction: Document = { ...doc, junctions: [...doc.junctions, { id: junction, at: point }] };
   const before = route.slice(0, hit.segment + 1).filter((p) => !same(p, point));
   const after = route.slice(hit.segment + 1).filter((p) => !same(p, point));
-  // Both halves keep the other data of the line.
-  const half1: Line = { ...line, to: end, bends: bendsOf([...before, point]) };
-  const half2: Line = { ...line, id: ids("line"), from: end, bends: bendsOf([point, ...after]) };
+  const [firstValues, secondValues] = splitValues(line);
+  const half1: Line = { ...firstValues, to: end, bends: bendsOf([...before, point]) };
+  const half2: Line = { ...secondValues, id: ids("line"), from: end, bends: bendsOf([point, ...after]) };
   const next = { ...withJunction, lines: doc.lines.flatMap((l) => (l.id === line.id ? [half1, half2] : [l])) };
   return { doc: relax(next, [half1.id, half2.id]), junction };
 }
@@ -290,9 +294,9 @@ export function insertPart(
   const base = replacePart(doc, placed);
   const end1: End = { part: part.id, port: first.name }, end2: End = { part: part.id, port: second.name };
   const at1 = partPort(placed, first.name)!.at, at2 = partPort(placed, second.name)!.at;
-  // Both halves keep the other data of the line.
-  const half1: Line = { ...line, to: end1, bends: bendsOf([...route.slice(0, hit.segment + 1), at1]) };
-  const half2: Line = { ...line, id: ids("line"), from: end2, bends: bendsOf([at2, ...route.slice(hit.segment + 1)]) };
+  const [firstValues, secondValues] = splitValues(line);
+  const half1: Line = { ...firstValues, to: end1, bends: bendsOf([...route.slice(0, hit.segment + 1), at1]) };
+  const half2: Line = { ...secondValues, id: ids("line"), from: end2, bends: bendsOf([at2, ...route.slice(hit.segment + 1)]) };
   const next = { ...base, lines: doc.lines.flatMap((l) => (l.id === line.id ? [half1, half2] : [l])) };
   return relax(next, [half1.id, half2.id]);
 }
@@ -361,16 +365,16 @@ export function dockPorts(
  */
 function mergeLines(
   doc: Document, a: Line, aWhich: Which, b: Line, bWhich: Which,
-): { doc: Document; from: End; to: End; merged: boolean } {
+): { doc: Document; from: End; join: LineJoin } {
   const ra = lineRoute(doc, a), rb = lineRoute(doc, b);
   const head = aWhich === "to" ? ra : [...ra].reverse();
   const tail = bWhich === "from" ? rb : [...rb].reverse();
   const from = a[other(aWhich)], to = b[other(bWhich)];
   const merged = !sameEnd(from, to);
   const fluid = a.fluid ?? b.fluid;
-  const joined: Line = { ...a, from, to, bends: bendsOf([...head, ...tail]), ...(fluid === undefined ? {} : { fluid }) };
+  const joined: Line = { ...joinValues(a, b), from, to, bends: bendsOf([...head, ...tail]), ...(fluid === undefined ? {} : { fluid }) };
   const next = { ...doc, lines: doc.lines.flatMap((l) => (l.id === a.id ? (merged ? [joined] : []) : l.id === b.id ? [] : [l])) };
-  return { doc: relax(next, [a.id]), from, to, merged };
+  return { doc: relax(next, [a.id]), from, join: { first: a, second: b, result: merged ? joined : null } };
 }
 
 /** Join the free end of line `a` to the free end of line `b`. The two lines become one line. */
@@ -386,7 +390,8 @@ export function joinLooseEnds(doc: Document, aId: string, aWhich: Which, bId: st
   const from = a[other(aWhich)], to = b2[other(bWhich)];
   if (sameEnd(from, to)) return refuse("same-end");
   if (hasLineBetween(moved.doc, from, to)) return refuse("duplicate");
-  return { ok: true, doc: mergeLines(moved.doc, a, aWhich, b2, bWhich).doc };
+  const merge = mergeLines(moved.doc, a, aWhich, b2, bWhich);
+  return { ok: true, doc: merge.doc, joins: [merge.join] };
 }
 
 // --------------------------------------------------------------- deletion
@@ -396,7 +401,7 @@ export function joinLooseEnds(doc: Document, aId: string, aWhich: Which, bId: st
  * line, a junction with one line becomes a free end, and a junction with no
  * lines is removed.
  */
-export function cleanUpJunctions(doc: Document, ids: Iterable<string>): Document {
+export function cleanUpJunctions(doc: Document, ids: Iterable<string>, onJoin?: (join: LineJoin) => void): Document {
   const queue = [...ids];
   let d = doc;
   for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
@@ -415,8 +420,9 @@ export function cleanUpJunctions(doc: Document, ids: Iterable<string>): Document
     } else {
       const merge = mergeLines(d, a, sameEnd(a.to, end) ? "to" : "from", b, sameEnd(b.from, end) ? "from" : "to");
       d = { ...merge.doc, junctions };
+      onJoin?.(merge.join);
       // The two lines made a loop on one junction, and the loop is gone. Check that junction too.
-      if (!merge.merged && isJunctionEnd(merge.from)) queue.push(merge.from.junction);
+      if (!merge.join.result && isJunctionEnd(merge.from)) queue.push(merge.from.junction);
     }
   }
   return d;
@@ -426,7 +432,7 @@ export function cleanUpJunctions(doc: Document, ids: Iterable<string>): Document
  * Delete parts, junctions and lines. The lines of a deleted part or junction
  * stay, with free ends at the old positions. Deleted lines clean up their junctions.
  */
-export function deleteItems(doc: Document, sel: Selection): Document {
+export function deleteItems(doc: Document, sel: Selection, onJoin?: (join: LineJoin) => void): Document {
   const parts = new Set(sel.parts), junctions = new Set(sel.junctions), lines = new Set(sel.lines);
   const touched = new Set<string>();
   for (const line of doc.lines) {
@@ -442,6 +448,7 @@ export function deleteItems(doc: Document, sel: Selection): Document {
   };
   const loosened: string[] = [];
   const next: Document = {
+    ...doc,
     parts: doc.parts.filter((p) => !parts.has(p.id)),
     junctions: doc.junctions.filter((j) => !junctions.has(j.id)),
     lines: doc.lines.filter((l) => !lines.has(l.id)).map((line) => {
@@ -452,5 +459,5 @@ export function deleteItems(doc: Document, sel: Selection): Document {
       return { ...line, from, to, bends: bendsOf(lineRoute(doc, line)) };
     }),
   };
-  return cleanUpJunctions(relax(next, loosened), touched);
+  return cleanUpJunctions(relax(next, loosened), touched, onJoin);
 }

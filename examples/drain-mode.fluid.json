@@ -10,7 +10,7 @@
   ],
   "parts": [
     {"id": "p1", "type": "pump", "number": 1, "at": [-140, 0]},
-    {"id": "p2", "type": "ball-valve", "number": 1, "at": [100, 0], "normal": "open"},
+    {"id": "p2", "type": "ball-valve", "number": 1, "at": [100, 0], "normal": "open", "size": "1 in", "pressureRating": "16 bar g", "makerModel": "Sample valve 25"},
     {"id": "p3", "type": "pressure-gauge", "number": 1, "at": [-20, -60]},
     {"id": "p4", "type": "ball-valve", "number": 2, "at": [-20, 100], "angle": 90, "normal": "closed"}
   ],
@@ -18,7 +18,7 @@
     {"id": "j1", "at": [-20, 0]}
   ],
   "lines": [
-    {"id": "l1", "from": {"part": "p1", "port": "out"}, "to": {"junction": "j1"}, "bends": [], "fluid": "water"},
+    {"id": "l1", "from": {"part": "p1", "port": "out"}, "to": {"junction": "j1"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel 316", "pressure": [{"value": "150 psig", "marks": ["design"]}, {"value": "142 psig", "marks": ["measured"]}], "pressureRating": "16 bar g", "length": {"value": "3.50 ft", "marks": ["approximate"]}},
     {"id": "l2", "from": {"junction": "j1"}, "to": {"part": "p2", "port": "a"}, "bends": [], "fluid": "water"},
     {"id": "l3", "from": {"part": "p3", "port": "process"}, "to": {"junction": "j1"}, "bends": [], "fluid": "water"},
     {"id": "l4", "from": {"part": "p4", "port": "a"}, "to": {"junction": "j1"}, "bends": [], "fluid": "water"}

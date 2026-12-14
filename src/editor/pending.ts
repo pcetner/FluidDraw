@@ -5,12 +5,12 @@
 
 import type { Document, End } from "../core/model";
 import { sameEnd } from "../core/connect";
-import type { Refusal } from "../core/edit";
+import type { LineJoin, Refusal } from "../core/edit";
 import { partPorts } from "../core/geometry";
 import type { Overlay } from "./app";
 import { noOverlay } from "./app";
 import type { At, LinePlan, Planner } from "./drag-lines";
-import { lineToMove, planConnect, planLooseEnd, reconnectBase } from "./drag-lines";
+import { lineToMove, planConnect, planLooseEnd, reconnectPlan } from "./drag-lines";
 import type { Hit, JunctionHit, LooseHit, PortHit } from "./hit";
 import { hitTest } from "./hit";
 
@@ -47,8 +47,7 @@ export function startPending(doc: Document, start: Dot): Pending {
   const from = endOf(start);
   const move = start.kind === "port" ? lineToMove(doc, { part: start.part, port: start.port }) : undefined;
   if (move) {
-    const base = reconnectBase(doc, move.line, move.which, start.at);
-    return { doc, start, plan: (ctx, p) => planLooseEnd(ctx, base, move.line, move.which, p) };
+    return { doc, start, plan: reconnectPlan(doc, move.line, move.which, start.at) };
   }
   return { doc, start, plan: (ctx, p) => planConnect(ctx, doc, from, start.at, p) };
 }
@@ -89,7 +88,7 @@ export function lookAt(ctx: Planner, pending: Pending, p: At): Look {
 /** What the second click does. */
 export type Outcome =
   /** The click connects. `doc` is the new document: one undo step. */
-  | { readonly kind: "connect"; readonly doc: Document }
+  | { readonly kind: "connect"; readonly doc: Document; readonly joins?: readonly LineJoin[] }
   /** The connection is refused, and stays pending. */
   | { readonly kind: "refuse"; readonly reason: Refusal }
   /** The click cannot connect here and says nothing. The connection stays pending. */
@@ -108,5 +107,5 @@ export function secondClick(ctx: Planner, pending: Pending, p: At): Outcome {
   if (look.plan.target.kind === "point") return { kind: "cancel", onStart: false };
   const result = look.plan.commit();
   if (!result) return { kind: "none" };
-  return result.ok ? { kind: "connect", doc: result.doc } : { kind: "refuse", reason: result.reason };
+  return result.ok ? { kind: "connect", doc: result.doc, joins: result.joins } : { kind: "refuse", reason: result.reason };
 }

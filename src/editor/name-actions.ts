@@ -9,7 +9,7 @@ import type { Fluid, LettersProblem, NameStyleId, Names, PartNameProblem } from 
 import {
   MAX_AREA, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS, MAX_NAME, exampleName, findFluid, findNameStyle, lettersOf, lettersProblem,
   nameStyles, numberAgain, partLabel, partNameProblem, partNames, resetLetters, setArea, setFluid, setLetters, setNameStyle,
-  setPartName, settle, suggestionFor,
+  setPartName, settle, suggestionFor, addFluid, removeFluid, setFluidColor,
 } from "../core/names";
 import { partTypes } from "../core/parts";
 import type { Drawing } from "../core/states";
@@ -250,6 +250,10 @@ export interface FluidRow {
 export function fluidRows(app: App): FluidRow[] {
   return app.fluids.map((fluid) => ({ fluid, lines: app.doc.lines.filter((line) => line.fluid === fluid.id).length }));
 }
+
+export const createFluid = (app: App): Outcome | null => commit(app, { fluids: addFluid(app.fluids) });
+export const deleteFluid = (app: App, id: string): Outcome | null => commit(app, { fluids: removeFluid(app.doc, app.fluids, id) });
+export const chooseFluidColor = (app: App, id: string, color: string): Outcome | null => commit(app, { fluids: setFluidColor(app.fluids, id, color) });
 
 /** Give a fluid another letter. Returns the problem, or what changed, or null for no change. */
 export function setFluidLetter(app: App, id: string, text: string): LettersProblem | Outcome | null {

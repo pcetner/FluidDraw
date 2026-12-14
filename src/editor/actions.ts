@@ -2,6 +2,7 @@
 // acts on the selection stops a pending connection first.
 
 import { deleteItems, turnParts } from "../core/edit";
+import type { LineJoin } from "../core/edit";
 import { documentBounds } from "../core/route";
 import type { App } from "./app";
 import type { Room, Size } from "./layout";
@@ -22,7 +23,10 @@ export function turnSelection(app: App, by: 90 | -90): void {
 
 export function deleteSelection(app: App): void {
   app.cancelPending();
-  if (app.selection.size > 0) app.commit(deleteItems(app.doc, app.selected()), []);
+  if (!app.selection.size) return;
+  const joins: LineJoin[] = [];
+  const doc = deleteItems(app.doc, app.selected(), (join) => joins.push(join));
+  app.commit(doc, [], joins);
 }
 
 export function selectAll(app: App): void {

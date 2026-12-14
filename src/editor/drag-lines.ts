@@ -4,7 +4,7 @@ import type { Document, End, PortEnd, Vec } from "../core/model";
 import { findLine, findPart } from "../core/model";
 import { linesAt, sameEnd } from "../core/connect";
 import { partType } from "../core/parts";
-import type { EditResult, IdSource, Refusal, Which } from "../core/edit";
+import type { EditResult, IdSource, LineJoin, Refusal, Which } from "../core/edit";
 import { addLine, joinLooseEnds, moveSegment, setEnd, splitLine } from "../core/edit";
 import { detachEnd } from "../core/slide";
 import { distance, same, snapPoint, snapToGrid } from "../core/geometry";
@@ -168,8 +168,20 @@ export function lineToMove(doc: Document, port: PortEnd): { line: string; which:
  * what it was connected to, and at `at`. What it leaves is cleaned up, so the
  * run that it was on is one line again. Move the end with `planLooseEnd`.
  */
-export function reconnectBase(doc: Document, lineId: string, which: Which, at: Vec): Document {
-  return detachEnd(doc, lineId, which, at);
+export const reconnectBase = detachEnd;
+
+/** Keep any joins made by detaching the old end until the user finishes the connection. */
+export function reconnectPlan(doc: Document, lineId: string, which: Which, at: Vec) {
+  const joins: LineJoin[] = [];
+  const base = reconnectBase(doc, lineId, which, at, (join) => joins.push(join));
+  return (ctx: Planner, p: At): LinePlan => {
+    const plan = planLooseEnd(ctx, base, lineId, which, p);
+    if (!joins.length) return plan;
+    return { ...plan, commit() {
+      const result = plan.commit();
+      return result?.ok ? { ...result, joins: [...joins, ...(result.joins ?? [])] } : result;
+    } };
+  };
 }
 
 function lineGesture(app: App, plan: (p: Pointer) => LinePlan, quiet = false): Gesture {
@@ -183,7 +195,7 @@ function lineGesture(app: App, plan: (p: Pointer) => LinePlan, quiet = false): G
     finish() {
       const result = last?.commit();
       if (!result) return;
-      if (result.ok) app.commit(result.doc);
+      if (result.ok) app.commit(result.doc, undefined, result.joins);
       // A line moved back to its own port is not an error: nothing changes.
       else if (!quiet || result.reason !== "same-end") app.message(refusals[result.reason]);
     },
@@ -198,8 +210,8 @@ export function connectGesture(app: App, from: PortEnd, fromAt: Vec): Gesture {
 
 /** Drag from the port of a one-port part that has its line: the far end of the line follows the pointer. */
 export function reconnectGesture(app: App, lineId: string, which: Which, at: Vec): Gesture {
-  const base = reconnectBase(app.doc, lineId, which, at);
-  return lineGesture(app, (p) => planLooseEnd(app, base, lineId, which, p), true);
+  const plan = reconnectPlan(app.doc, lineId, which, at);
+  return lineGesture(app, (p) => plan(app, p), true);
 }
 
 /** Drag a loose end to a port, a junction, a line, another loose end, or a new position. */

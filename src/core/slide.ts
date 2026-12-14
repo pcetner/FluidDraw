@@ -7,7 +7,7 @@
 import type { Angle, Document, Junction, Line, Part, Rect, Vec } from "./model";
 import { findJunction, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { linesAt, sameEnd } from "./connect";
-import type { Which } from "./edit";
+import type { LineJoin, Which } from "./edit";
 import { bendsOf, cleanUpJunctions, normalise, relax, replaceLine, replacePart, withEnd } from "./edit";
 import type { WorldPort } from "./geometry";
 import {
@@ -376,10 +376,10 @@ export function inlineRun(doc: Document, partId: string): InlineRun | undefined 
  * Take one end of a line off what it is connected to and put it at a free
  * point. A junction that it leaves is cleaned up: two lines left become one line.
  */
-export function detachEnd(doc: Document, lineId: string, which: Which, point: Vec): Document {
+export function detachEnd(doc: Document, lineId: string, which: Which, point: Vec, onJoin?: (join: LineJoin) => void): Document {
   const line = doc.lines.find((l) => l.id === lineId);
   if (!line) return doc;
   const old = line[which];
   const next = replaceLine(doc, { ...withEnd(line, which, { point }), bends: [] });
-  return isJunctionEnd(old) ? cleanUpJunctions(next, [old.junction]) : next;
+  return isJunctionEnd(old) ? cleanUpJunctions(next, [old.junction], onJoin) : next;
 }

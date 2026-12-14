@@ -6,7 +6,8 @@
 // page as text, never as markup.
 
 import type { PartType } from "../core/model";
-import { MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS } from "../core/names";
+import { FLUID_PALETTE, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS } from "../core/names";
+import { markInUse, marksOf } from "../core/values";
 import { partTypes } from "../core/parts";
 import type { App } from "./app";
 import { button, element } from "./dom";
@@ -14,14 +15,15 @@ import { frameOf, viewBox } from "./library";
 import type { Outcome } from "./name-actions";
 import {
   FLUID_NAME_MESSAGES, LETTERS_MESSAGES, chooseArea, chooseNameStyle, fluidRows, nameSettings, namesChanged, numberPartsAgain,
-  numberSettings, setFluidLetter, setFluidName, setTypeLetters, useDefaultLetters,
+  numberSettings, setFluidLetter, setFluidName, setTypeLetters, useDefaultLetters, createFluid, deleteFluid, chooseFluidColor,
 } from "./name-actions";
-import { openWindow, seg } from "./overlay-ui";
+import { closeWindow, openWindow, seg } from "./overlay-ui";
 import { fluidColour } from "./render";
 import { chooseStyle, styleChoices } from "./style-actions";
 import { svg, symbol } from "./symbol";
+import { changeAtmosphere, chooseDisplay, createMark, deleteMark, DISPLAY_CHOICES } from "./value-actions";
 
-const TABS = [["names", "Names"], ["numbers", "Numbers"], ["fluids", "Fluids"], ["symbols", "Symbols"]] as const;
+const TABS = [["names", "Names"], ["numbers", "Numbers"], ["fluids", "Fluids"], ["units", "Units and values"], ["symbols", "Symbols"]] as const;
 export type SettingsTab = typeof TABS[number][0];
 
 /** The section that the window showed last. The window opens there again. */
@@ -87,12 +89,12 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
    * the focus. `save` returns the reason if the text is not allowed: the
    * field then shows the old text again. Esc restores the old text.
    */
-  function field(label: string, key: string, max: number, save: (text: string) => string | null): HTMLInputElement {
+  function field(label: string, key: string, max: number | undefined, save: (text: string) => string | null): HTMLInputElement {
     const node = element("input");
     node.type = "text";
     node.spellcheck = false;
     node.autocomplete = "off";
-    node.maxLength = max;
+    if (max !== undefined) node.maxLength = max;
     node.dataset.key = key;
     node.setAttribute("aria-label", label);
     node.title = `${label}. Enter saves the change, Esc restores the old text.`;
@@ -230,11 +232,25 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
   // ----------------------------------------------------------------- fluids
 
   function fluids(): Section {
-    const list = table(["", "Fluid", "Letter", "Lines"]);
-    const rows = fluidRows(app).map(({ fluid }) => {
-      const id = fluid.id;
+    const list = table(["Color", "Fluid", "Letter", "Lines", ""]);
+    function makeRow(id: string) {
       const dot = element("i", "sw");
-      dot.style.background = fluidColour(fluid) ?? "var(--wire)";
+      const colors = element("select", "field"), palette = element("div", "fluid-color");
+      const current = element("option", "", "Current");
+      current.value = "";
+      current.disabled = true;
+      colors.append(current);
+      for (const entry of FLUID_PALETTE) {
+        const option = element("option", "", entry.name);
+        option.value = entry.color;
+        colors.append(option);
+      }
+      colors.addEventListener("change", () => {
+        const outcome = chooseFluidColor(app, id, colors.value);
+        say("The line color changed.", outcome);
+        section.update();
+      });
+      palette.append(dot, colors);
       const name = field("Name of the fluid", `fluid-name ${id}`, MAX_FLUID_NAME, (text) => {
         const result = setFluidName(app, id, text);
         if (typeof result === "string") return FLUID_NAME_MESSAGES[result](text.trim());
@@ -249,23 +265,116 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
         return null;
       });
       const count = element("span", "muted");
-      list.row(dot, name, letter, count).dataset.fluid = id;
-      return { id, name, letter, count };
+      const remove = button("link", "Delete");
+      const reason = element("span", "muted", "In use"), action = element("div", "fluid-action");
+      action.append(remove, reason);
+      const row = list.row(palette, name, letter, count, action);
+      row.dataset.fluid = id;
+      remove.addEventListener("click", () => {
+        const outcome = deleteFluid(app, id);
+        if (outcome) say(`${name.value} was deleted.`, outcome);
+        section.update();
+        add.focus();
+      });
+      return { name, letter, count, colors, current, dot, remove, reason, row };
+    }
+    const rows = new Map<string, ReturnType<typeof makeRow>>();
+    const add = button("btn", "Add a fluid");
+    add.addEventListener("click", () => {
+      const outcome = createFluid(app);
+      say("A fluid was added. You can change its name and letter.", outcome);
+      section.update();
+      const name = rows.get(app.fluids.at(-1)!.id)!.name;
+      name.focus(); name.select();
     });
     return {
       nodes: [
-        list.node,
-        element("p", "note", "To give a line its fluid, select the line and choose the fluid in the panel on the right. A line has the colour of its fluid. In the FluidDraw name style, the letter of the fluid starts the names of the parts on the line."),
+        list.node, add,
+        element("p", "note", "To give a line its fluid, select the line and choose the fluid in the panel on the right. A line has the color of its fluid. In the FluidDraw name style, the letter of the fluid starts the names of the parts on the line."),
       ],
       update() {
         const model = fluidRows(app);
-        for (const row of rows) {
-          const now = model.find((entry) => entry.fluid.id === row.id);
-          if (!now) continue;
+        for (const [id, row] of rows) {
+          if (!model.some((entry) => entry.fluid.id === id)) { row.row.remove(); rows.delete(id); }
+        }
+        for (const now of model) {
+          const { id } = now.fluid;
+          const row = rows.get(id) ?? makeRow(id);
+          rows.set(id, row);
           sync(row.name, now.fluid.name);
           sync(row.letter, now.fluid.letter);
           row.count.textContent = String(now.lines);
+          row.colors.setAttribute("aria-label", `Line color for ${now.fluid.name}`);
+          row.dot.style.background = fluidColour(now.fluid) ?? "var(--wire)";
+          row.current.textContent = now.fluid.color ?? "Automatic";
+          row.colors.value = FLUID_PALETTE.some((c) => c.color === now.fluid.color) ? now.fluid.color! : "";
+          const last = model.length === 1;
+          row.remove.hidden = now.lines > 0 || last;
+          row.reason.hidden = !row.remove.hidden;
+          row.reason.textContent = now.lines ? "In use" : "Last fluid";
+          row.remove.setAttribute("aria-label", `Delete ${now.fluid.name}`);
+          row.remove.title = `Delete ${now.fluid.name}.`;
+          row.reason.title = now.lines ? "Change the fluid of every line that uses it before deleting it." : "A drawing keeps at least one fluid. Add another fluid to delete this one.";
+          row.count.title = row.remove.hidden ? row.reason.title : row.remove.title;
         }
+      },
+    };
+  }
+
+  function units(): Section {
+    const display = element("div"), label = element("label", "lab", "Atmospheric pressure");
+    const pressure = field("Atmospheric pressure", "atmosphere", undefined, (text) => {
+      const why = changeAtmosphere(app, text);
+      if (!why) say("The atmospheric pressure was saved.");
+      return why;
+    });
+    pressure.className = "field";
+    pressure.id = "atmospheric-pressure";
+    label.htmlFor = pressure.id;
+    const air = element("div");
+    air.append(label, pressure, element("p", "note", "Gauge pressure is measured from this pressure. Absolute pressure is measured from a perfect vacuum."));
+    const list = element("div"), form = element("form", "mark-form");
+    const input = element("input", "field"), add = button("btn", "Add mark");
+    input.setAttribute("aria-label", "Name of the new mark");
+    input.placeholder = "New mark";
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault(); e.stopPropagation();
+      if (input.value) input.value = ""; else closeWindow();
+    });
+    add.type = "submit";
+    form.append(input, add);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const why = createMark(app, input.value);
+      if (why) say(why, null, true);
+      else { say(`The mark “${input.value.trim()}” was added.`); input.value = ""; section.update(); }
+      input.focus();
+    });
+    return {
+      nodes: [display, air, list, form],
+      update() {
+        display.replaceChildren(element("p", "lab", "Show values in"), seg("Display units", DISPLAY_CHOICES.map((c) => ({
+          ...c, current: c.id === app.displayUnits,
+        })), (id) => {
+          chooseDisplay(app, id);
+          section.update();
+          display.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+        }));
+        sync(pressure, app.doc.atmosphericPressure ?? "14.696 psia");
+        const marks = table(["Mark", ""]);
+        for (const mark of marksOf(app.doc)) {
+          if (!app.doc.extraMarks?.includes(mark)) { marks.row(mark, "Built in"); continue; }
+          const remove = button("link", "Remove");
+          remove.setAttribute("aria-label", `Remove the mark ${mark}`);
+          remove.disabled = markInUse(app.doc, mark);
+          const cell = element("div");
+          cell.append(remove);
+          if (remove.disabled) cell.append(element("small", "muted", "A value uses this mark."));
+          remove.addEventListener("click", () => { deleteMark(app, mark); say(`The mark “${mark}” was removed.`); section.update(); input.focus(); });
+          marks.row(mark, cell);
+        }
+        list.replaceChildren(element("p", "lab", "Checkboxes for values"), marks.node);
       },
     };
   }
@@ -305,7 +414,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
     return { nodes: [box], update: () => fill(false) };
   }
 
-  const sections: Readonly<Record<SettingsTab, () => Section>> = { names, numbers, fluids, symbols };
+  const sections: Readonly<Record<SettingsTab, () => Section>> = { names, numbers, fluids, units, symbols };
 
   const nav = element("nav");
   nav.setAttribute("aria-label", "Sections of the settings");

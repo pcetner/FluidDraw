@@ -1,6 +1,6 @@
 # FluidDraw plan
 
-Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Peter accepted step 2 on 2026-12-14. Steps 3 and 4 work and wait for Peter's comments. The page has the layout in docs/ui. Step 5 (names and numbers of parts, and the fluid of a line) works and waits for Peter's comments. Step 6 is the next work.
+Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Peter accepted step 2 on 2026-12-14. Steps 3 and 4 work and wait for Peter's comments. The page has the layout in docs/ui. Steps 5 and 6 are ready for review.
 
 FluidDraw is a browser tool and a code library for drawing fluid system schematics. A schematic contains parts (pumps, valves, gauges, filters) and the lines that connect the parts. A program or a large language model (LLM) can read and write the same schematic file that a person draws.
 
@@ -91,7 +91,9 @@ flowchart LR
 
 ### Fluids
 
-Each schematic has a list of fluids. A fluid has a name, a letter for names, and a color. Each line refers to one fluid. When the user sets the fluid on one line, FluidDraw offers to apply the fluid to the connected lines in the same path.
+Each schematic has its own list of fluids. New drawings start with Water, Compressed air, Nitrogen, Hydraulic oil and Glycol mix. Each fluid has a name, a letter for part names and a line colour. Setting the fluid on a line also sets the fluid on connected lines in the same path. A fluid can be deleted when no line uses it.
+
+Opening a file with an empty fluid list restores Water and Compressed air. Earlier versions wrote an empty list for these two fluids. The page keeps at least one fluid in each drawing, so it does not write an empty list.
 
 ### Values and units
 
@@ -100,7 +102,8 @@ Each schematic has a list of fluids. A fluid has a name, a letter for names, and
 - The same rule applies to `bar` and every other pressure unit. FluidDraw never converts a value without a stated reference between gauge and absolute pressure.
 - A conversion between gauge and absolute pressure needs the atmospheric pressure. The schematic stores the atmospheric pressure as a visible setting with a default of 14.696 psia.
 - Each value has optional checkboxes for "design", "measured", and "approximate". Users can add more checkboxes.
-- "Copy line data" copies the size, material, and pressure rating. The length is not copied by default, because two lines rarely have the same length. When a new part splits a line, both halves keep the size, material, and pressure rating. FluidDraw marks the length and the measured values for review.
+- “Copy line data” replaces the size, material and pressure rating on each destination, including empty fields. Pressure, fluid and length stay as they were. One Undo takes back the run.
+- When a part or junction splits a line, both halves lose the length. Both keep size, material, pressure and pressure rating, except that entries marked “measured” stay on the first half only. Until there is a problem list, a short page message names the removed values. When two lines join, the first line keeps its entries for each field and takes entries from the second where that field is empty. The joined line has no length.
 
 ### Names and numbers
 
@@ -138,7 +141,7 @@ Each schematic has a list of fluids. A fluid has a name, a letter for names, and
 
 ### File example
 
-The names of the fields can still change in step 2. One `.fluid.json` file holds everything that the schematic needs, including the naming tables and every symbol in use. Built-in symbols are included, so a later FluidDraw version cannot change an old drawing. FluidDraw starts to include them after Peter accepts the symbols, because a copy would keep old drafts. The example leaves the library empty to save space.
+One version 1 `.fluid.json` file holds the schematic and its naming settings. The editor supplies the built-in symbols. After Peter accepts the symbols, files will include a copy of each symbol in use.
 
 ```json
 {
@@ -154,9 +157,7 @@ The names of the fields can still change in step 2. One `.fluid.json` file holds
   ],
   "junctions": [],
   "lines": [
-    {"id": "b1", "from": {"part": "a1", "port": "out"}, "to": {"part": "a2", "port": "in"}, "bends": [], "fluid": "water",
-     "data": {"pressure": [{"value": "150", "unit": "psig", "marks": ["design"]},
-                           {"value": "142", "unit": "psig", "marks": ["measured"]}]}}
+    {"id": "b1", "from": {"part": "a1", "port": "out"}, "to": {"part": "a2", "port": "a"}, "bends": [], "fluid": "water", "size": "1 in", "pressure": [{"value": "150 psig", "marks": ["design"]}, {"value": "142 psig", "marks": ["measured"]}]}
   ],
   "states": [
     {"id": "s1", "name": "Default State", "set": {"a1": "running", "a2": "open"}},
@@ -168,7 +169,9 @@ The names of the fields can still change in step 2. One `.fluid.json` file holds
 }
 ```
 
-A part has its `number`, and a `name` only if the user typed one. Without the typed name, part `a2` has the name WHV-103: W from the fluid of its line, HV from the letters, 1 from the number range and 03 from the number. `naming` has only the values that differ from the defaults, so `{}` means the FluidDraw style, its own letters and the number range 0. The fluids Water and Compressed air are in every drawing.
+A part has its `number`, and a `name` only if the user typed one. Without the typed name, part `a2` has the name WHV-103: W from the fluid of its line, HV from the letters, 1 from the number range and 03 from the number. `naming` has only the values that differ from the defaults, so `{}` means the FluidDraw style, its own letters and the number range 0.
+
+A line can have `size`, `material`, `pressure`, `pressureRating` and `length`. A part can have `size`, `pressureRating` and `makerModel`. Omit an empty field. Write a single entry as text or as an object with `value` and `marks`. Write multiple entries as a list in display order. Each entry keeps its typed text. Drawing-wide `extraMarks` lists additional names, for example `["tested"]`. Drawing-wide `atmosphericPressure` holds an absolute pressure such as `"13.8 psia"`. Omit the default atmosphere and an empty list of extra marks. The browser remembers the display units.
 
 ## 5. Symbols
 

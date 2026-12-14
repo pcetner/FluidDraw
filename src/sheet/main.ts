@@ -189,7 +189,7 @@ const theme = need<HTMLButtonElement>("#theme");
 const setTheme = (dark: boolean): void => {
   root.dataset.theme = dark ? "dark" : "light";
   theme.textContent = dark ? "Light" : "Dark";
-  theme.title = `Use ${dark ? "light" : "dark"} colours`;
+  theme.title = `Use ${dark ? "light" : "dark"} colors`;
 };
 let saved: string | null = null;
 try { saved = localStorage.getItem(THEME_KEY); } catch { /* storage is off: use dark */ }

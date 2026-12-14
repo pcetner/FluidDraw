@@ -60,7 +60,8 @@
 
   <nav id="states" class="float" aria-label="States"></nav>
 
-  <div id="view" class="float" role="group" aria-label="Zoom">
+  <div id="view" class="float" role="group" aria-label="Display units and zoom">
+    <button type="button" class="text" id="display-units" aria-haspopup="menu" aria-expanded="false" title="Choose display units">Units as typed</button>
     <button type="button" class="icon" id="zoom-out" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
     <button type="button" class="text" id="zoom-fit" title="Fit the drawing (F)">100%</button>
     <button type="button" class="icon" id="zoom-in" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
@@ -68,6 +69,11 @@
 
   <!-- Messages: under the top bar, in the middle. -->
   <div id="toasts">
+    <div id="copy-message" class="float toast" hidden>
+      <span role="status">Click each line that gets the size, material, and pressure rating of this line</span>
+      <button type="button" class="btn keyboard-target" id="copy-target" aria-haspopup="menu" aria-expanded="false">Choose a line</button>
+      <button type="button" class="btn" id="copy-done">Done</button>
+    </div>
     <div id="status" class="float toast" role="status" hidden></div>
     <div id="toast" class="float toast" role="status" aria-live="polite" hidden></div>
   </div>

@@ -10,6 +10,7 @@ import { deleteItems, idSource, moveSegment, turnParts } from "../src/core/edit"
 import { grow, partBounds, partPorts, rectsOverlap } from "../src/core/geometry";
 import { partType, partTypes, styles } from "../src/core/parts";
 import { lineRoute } from "../src/core/route";
+import { NEW_DRAWING_FLUIDS } from "../src/core/names";
 import { lineToMove, planConnect, planLooseEnd, reconnectBase } from "../src/editor/drag-lines";
 import { normalPositionsOf, positionsOf } from "../src/core/parts";
 import type { App } from "../src/editor/app";
@@ -203,12 +204,34 @@ export function apply(state: State, op: Op): Document {
   }
 }
 
+/** Give a newly drawn pipe a reproducible set of typed values. A split inherits its data in the edit itself. */
+export function fillNewPipes(doc: Document, before: Document, seed: number): Document {
+  const r = random(seed), ids = new Set(before.lines.map((line) => line.id));
+  let changed = false;
+  const lines = doc.lines.map((line) => {
+    if (ids.has(line.id) || line.size) return line;
+    changed = true;
+    const n = 1 + Math.floor(r() * 110);
+    const fluid = pickFrom(NEW_DRAWING_FLUIDS, r())!.id;
+    return {
+      ...line, fluid: line.fluid ?? fluid,
+      size: [{ value: `${n}.00 mm`, marks: ["design"] }],
+      ...(r() < 0.7 ? { material: [{ value: r() < 0.5 ? "Copper" : "316 steel", marks: [] }] } : {}),
+      ...(r() < 0.6 ? { pressureRating: [{ value: `${n + 3}.0 bar g`, marks: r() < 0.3 ? ["measured"] : [] }] } : {}),
+      pressure: [{ value: `${n}.0 psig`, marks: ["design"] }, { value: `${n - 1}.00 PSI`, marks: ["measured", "approximate"] }],
+      length: [{ value: `1 ${n}/128 ft`, marks: [] }],
+    };
+  });
+  return changed ? { ...doc, lines } : doc;
+}
+
 /** The document after each operation of the sequence of a seed. Undo steps go back as the page does. */
 export function randomDocuments(seed: number): Document[] {
   const state: State = { doc: { ...emptyDocument }, history: [], ids: idSource() };
   const out: Document[] = [];
-  for (const op of randomOps(seed)) {
-    const next = apply(state, op);
+  for (const [step, op] of randomOps(seed).entries()) {
+    const made = apply(state, op);
+    const next = op.kind === "undo" ? made : fillNewPipes(made, state.doc, seed * 101 + step);
     if (op.kind !== "undo" && next !== state.doc) state.history.push(state.doc);
     state.doc = next;
     out.push(next);

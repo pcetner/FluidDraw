@@ -30,7 +30,7 @@ export const ballValve: PartType = {
       status: "not checked against the standard",
       sources: [abdex, tubesInternational, hydraulicsOnline, machineDesign, fluidPower.stopValve],
       note: "The public charts of fluid power symbols show one shut-off valve, and no ball valve of its own. Three sources draw a closed "
-        + "valve with black triangles. FluidDraw keeps the triangles for the colour of the position and adds a black centre.",
+        + "valve with black triangles. FluidDraw keeps the triangles for the color of the position and adds a black centre.",
       shapes: [
         ...bowTie(),
         ...only(["closed"], circle([0, 0], 4, "ink")),

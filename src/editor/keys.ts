@@ -10,6 +10,7 @@ import type { LibraryUi } from "./library-ui";
 import type { MenusUi } from "./menus-ui";
 import { closeMenu, closeWindow, menuIsOpen, windowIsOpen } from "./overlay-ui";
 import type { StatesUi } from "./states-ui";
+import { endCopy, startCopy } from "./value-actions";
 
 export interface KeyHost {
   readonly chrome: Chrome;
@@ -31,6 +32,7 @@ export function installKeys(app: App, runner: GestureRunner, host: KeyHost): voi
 
   /** Esc closes one thing at a time. */
   function escape(): void {
+    if (app.copy && !menuIsOpen() && !windowIsOpen()) { endCopy(app); return; }
     const step = escStep({
       drag: runner.running, menu: menuIsOpen(), window: windowIsOpen(), connection: app.pending !== null,
       armed: app.armed !== null, compare: app.compare !== null, selection: app.selection.size > 0,
@@ -59,10 +61,14 @@ export function installKeys(app: App, runner: GestureRunner, host: KeyHost): voi
       handled = false;                       // the keys belong to the menu or to the window
     } else if (runner.running) {
       handled = false;                       // no other command during a drag
+    } else if (command && e.shiftKey && key === "c") {
+      handled = startCopy(app);
     } else if (command && key === "z") {
       if (e.shiftKey) app.redo(); else app.undo();
     } else if (command && key === "y") {
       app.redo();
+    } else if (app.copy) {
+      handled = false;
     } else if (command && key === "a") {
       selectAll(app);
     } else if (command && key === "\\") {
