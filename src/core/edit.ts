@@ -115,7 +115,7 @@ export function setNormal(doc: Document, ids: readonly string[], normal: string 
   let changed = false;
   const parts = doc.parts.map((p) => {
     if (!chosen.has(p.id) || p.normal === normal) return p;
-    if (normal !== undefined && findPosition(p.type, normal)?.normal === undefined) return p;
+    if (normal !== undefined && findPosition(p.type, normal, doc)?.normal === undefined) return p;
     changed = true;
     const { normal: _old, ...rest } = p;
     return normal === undefined ? rest : { ...rest, normal };
@@ -261,7 +261,7 @@ export function insertPart(
 ): Document | undefined {
   const part = findPart(doc, partId), line = findLine(doc, lineId);
   if (!part || !line || !partIsFree(doc, partId)) return undefined;
-  const ports = partType(part.type).ports;
+  const ports = partType(part.type, doc).ports;
   const p0 = ports[0], p1 = ports[1];
   if (ports.length !== 2 || !p0 || !p1) return undefined;
   const axis = sub(p1.at, p0.at);
@@ -293,7 +293,7 @@ export function insertPart(
 
   const base = replacePart(doc, placed);
   const end1: End = { part: part.id, port: first.name }, end2: End = { part: part.id, port: second.name };
-  const at1 = partPort(placed, first.name)!.at, at2 = partPort(placed, second.name)!.at;
+  const at1 = partPort(placed, first.name, doc)!.at, at2 = partPort(placed, second.name, doc)!.at;
   const [firstValues, secondValues] = splitValues(line);
   const half1: Line = { ...firstValues, to: end1, bends: bendsOf([...route.slice(0, hit.segment + 1), at1]) };
   const half2: Line = { ...secondValues, id: ids("line"), from: end2, bends: bendsOf([at2, ...route.slice(hit.segment + 1)]) };
@@ -311,7 +311,7 @@ export function teePart(
 ): Document | undefined {
   const part = findPart(doc, partId), line = findLine(doc, lineId);
   if (!part || !line) return undefined;
-  const ports = partType(part.type).ports;
+  const ports = partType(part.type, doc).ports;
   const port = ports[0];
   if (ports.length !== 1 || !port || !portIsFree(doc, partId, port.name)) return undefined;
   // The route as it is without this part in its way.
@@ -349,7 +349,7 @@ export function dockPorts(
 ): Document | undefined {
   const part = findPart(doc, partId), target = findPart(doc, targetPartId);
   if (!part || !target || partId === targetPartId) return undefined;
-  const port = partPort(part, portName), targetPort = partPort(target, targetPortName);
+  const port = partPort(part, portName, doc), targetPort = partPort(target, targetPortName, doc);
   if (!port || !targetPort) return undefined;
   if (!portIsFree(doc, partId, portName) || !portIsFree(doc, targetPartId, targetPortName)) return undefined;
   const wanted = add(targetPort.at, scale(targetPort.direction, LINK));

@@ -5,7 +5,7 @@ import { equalData } from "./json";
 
 export interface Difference {
   kind: "added" | "removed" | "moved" | "changed";
-  entity: "drawing" | "part" | "junction" | "line" | "state" | "fluid";
+  entity: "drawing" | "part" | "junction" | "line" | "state" | "fluid" | "type" | "symbol";
   id: string;
   name: string;
   field?: string;
@@ -48,6 +48,9 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
   }
   compare("junction", before.doc.junctions, after.doc.junctions, () => "Junction");
   compare("line", before.doc.lines, after.doc.lines, () => "Line");
+  compare("type", before.doc.library?.types ?? [], after.doc.library?.types ?? [], (t) => t.name);
+  const symbols = (file: Schematic) => (file.doc.library?.symbols ?? []).map((s) => ({ ...s, id: s.type + "/" + s.style }));
+  compare("symbol", symbols(before), symbols(after), (s) => s.type + " symbol in " + s.style);
   compare("state", before.states, after.states, (s) => s.name);
   compare("fluid", before.fluids, after.fluids, (f) => f.name);
   const oldOrder = before.states.filter((s) => after.states.some((t) => s.id === t.id));
@@ -56,7 +59,7 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
     if (was !== index) list.push({entity: "state", id: s.id, name: s.name, kind: "moved", field: "order", before: was + 1, after: index + 1});
   });
   function settings(file: Schematic) {
-    return {...file.more, title: file.title, style: file.style, library: {...file.library, naming: file.naming},
+    return {...file.more, title: file.title, style: file.style, library: {types: [], symbols: [], ...file.library, naming: file.naming},
       extraMarks: file.doc.extraMarks, atmosphericPressure: file.doc.atmosphericPressure, children: file.children, revisions: file.revisions};
   }
   fields({entity: "drawing", id: "", name: "Drawing"}, settings(before), settings(after));

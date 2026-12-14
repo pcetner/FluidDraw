@@ -6,7 +6,8 @@ import { addPart, deleteItems, idSource, insertPart, placePart, turnParts } from
 import type { IdSource, LineJoin } from "./edit";
 import { addFluid, MAX_NAME, partNameProblem, setPartName, settle } from "./names";
 import { addState, deleteState, followDefault, followParts, isDefaultState, MAX_STATE_NAME, nameProblem, renameState, setPosition } from "./states";
-import { positionsOf } from "./parts";
+import { addType, changeType, deleteType, setSymbol, restoreSymbol } from "./library";
+import { partType, positionsOf } from "./parts";
 import { operationSchema } from "./operation-schema";
 import type { Operation } from "./operation-schema";
 import { attachPart, connect, placement } from "./operation-geometry";
@@ -28,10 +29,20 @@ function rename(file: Schematic, id: string, name: string | null): Schematic {
   return {...file, doc: setPartName(file.doc, id, name ?? undefined)};
 }
 
-function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[]): Schematic {
+function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[], changes: string[]): Schematic {
   const {doc, states} = file;
+  const edited = (result: {drawing: Schematic; changes: string[]}) => {
+    changes.push(...result.changes);
+    return result.drawing;
+  };
   switch (op.op) {
+    case "add_type": return edited(addType(file, op.type));
+    case "change_type": return edited(changeType(file, op.type.id, op.type));
+    case "delete_type": return edited(deleteType(file, op.type));
+    case "set_symbol": return edited(setSymbol(file, op.type, op.style, op.shapes));
+    case "restore_symbol": return edited(restoreSymbol(file, op.type, op.style));
     case "add_part": {
+      partType(op.type, doc);
       const part: Part = {id: ids("part"), type: op.type, angle: op.angle ?? 0, at: [0, 0]};
       const next = "from" in op
         ? newLineValues({...file, doc: attachPart(file, part, op, ids)}, op.line)
@@ -81,11 +92,11 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[])
       return {...file, states: deleteState(states, state.id)};
     }
     case "set_position": {
-      const state = stateRef(file, op.state), part = partRef(file, op.part), positions = positionsOf(part.type);
+      const state = stateRef(file, op.state), part = partRef(file, op.part), positions = positionsOf(part.type, doc);
       if (!positions.length) throw new Error(`A ${part.type} has no positions. Choose a part with positions.`);
       if (op.position === null && !isDefaultState(states, state.id)) return {...file, states: followDefault(states, state.id, part.id)};
       if (!positions.some((p) => p.id === op.position)) throw new Error(`Choose a position for ${part.id} from ${positions.map((p) => p.id).join(", ")}.`);
-      return {...file, states: setPosition(states, state.id, part, op.position!)};
+      return {...file, states: setPosition(states, state.id, part, op.position!, doc)};
     }
     case "set_title": return {...file, title: op.title};
   }
@@ -101,6 +112,7 @@ export function createdItems(before: Schematic, after: Schematic) {
     ...added(before.doc.lines, after.doc.lines).map((l) => ({kind: "line", ...lineInfo(after, l)})),
     ...added(before.doc.junctions, after.doc.junctions).map((j) => ({kind: "junction", id: j.id, name: "Junction"})),
     ...added(before.states, after.states).map((s) => ({kind: "state", id: s.id, name: s.name})),
+    ...added(before.doc.library?.types ?? [], after.doc.library?.types ?? []).map((t) => ({kind: "type", id: t.id, name: t.name})),
     ...added(before.fluids, after.fluids).map((f) => ({kind: "fluid", id: f.id, name: f.name})),
   ];
 }
@@ -115,11 +127,11 @@ export function operations(original: Schematic, input: unknown) {
     try {
       const op = operationSchema.read(raw, "the operation");
       const joins: LineJoin[] = [];
-      const next = apply(file, op, ids, joins);
+      const next = apply(file, op, ids, joins, notes);
       const doc = settle(next.doc, next, {doc: file.doc, names: file});
       const note = [joinMessage(joins), splitMessage(file.doc, doc)].filter(Boolean).join(" ");
       if (note) notes.push(`Operation ${index + 1}: ${note}`);
-      file = {...next, doc, states: followParts(next.states, file.doc.parts, doc.parts), lastId: {...file.lastId, ...ids.last()}};
+      file = {...next, doc, states: followParts(next.states, file.doc.parts, doc.parts, doc), lastId: {...file.lastId, ...ids.last()}};
       const checked = checkedWrite(file);
       if (!checked.ok) throw new Error(checked.problems.join(" "));
     } catch (error) {

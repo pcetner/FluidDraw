@@ -1,9 +1,9 @@
 // The parts library as data: the groups that a search leaves, and the frame
 // in which a symbol is drawn. Nothing here knows the markup of the page.
 
-import type { PartType } from "../core/model";
+import type { TypeContext, PartType } from "../core/model";
 import type { Group } from "../core/parts";
-import { groups, typesIn } from "../core/parts";
+import { groupsOf, typesIn } from "../core/parts";
 
 /** One frame for the small symbols, so that they keep their relative sizes. A larger symbol has a larger frame. */
 const FRAME = { x0: -23, y0: -21, x1: 23, y1: 21 };
@@ -28,9 +28,9 @@ export interface LibraryGroup { readonly group: Group; readonly types: readonly 
  * the search. Capital letters and spaces at the ends do not count. A group
  * with no such type is left out. An empty search gives every type.
  */
-export function findTypes(query: string): LibraryGroup[] {
+export function findTypes(query: string, doc?: TypeContext): LibraryGroup[] {
   const text = query.trim().toLowerCase();
-  return groups
-    .map((group) => ({ group, types: typesIn(group.id).filter((type) => type.name.toLowerCase().includes(text)) }))
+  return groupsOf(doc)
+    .map((group) => ({ group, types: typesIn(group.id, doc).filter((type) => type.name.toLowerCase().includes(text)) }))
     .filter((entry) => entry.types.length > 0);
 }

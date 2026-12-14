@@ -28,8 +28,10 @@ export function opposingCheck(file: Schematic, pump: Part): Part | undefined {
     if (route.length) return;
     const part = findPart(file.doc, end.part)!;
     if (part.type === "check-valve") return end.port === "out" ? part : undefined;
-    if (!["filter", "flow-meter", "ball-valve", "solenoid-valve"].includes(part.type)) return;
-    for (const port of sharedPorts(partType(part.type), end.port)) {
+    const type = partType(part.type, file.doc);
+    if (type.endsPath) return;
+    if (!file.doc.library?.types.some((t) => t.id === part.type) && !["filter", "flow-meter", "ball-valve", "solenoid-valve"].includes(part.type)) return;
+    for (const port of sharedPorts(type, end.port)) {
       if (port !== end.port) route.push(...leaving(file, {part: part.id, port}));
     }
   }
@@ -47,9 +49,10 @@ export function closedBoundary(file: Schematic, pump: Part, state: string): Part
     const onward = leaving(file, end, line);
     if ("part" in end) {
       const part = findPart(file.doc, end.part)!;
-      const type = partType(part.type);
-      if (part.type === "tank" || part.type === "pump") return [];
-      if (type.group === "valves" && positionOf(file.states, state, part)?.position === "closed") {
+      const type = partType(part.type, file.doc);
+      if (type.endsPath || part.type === "pump") return [];
+      const position = positionOf(file.states, state, part, file.doc)?.position;
+      if (type.group === "valves" && type.positions?.some((p) => p.id === position && p.role === "stop")) {
         closed.add(part);
       } else if (type.ports.length > 1) {
         if (part.type === "check-valve" && end.port !== "in") return [];

@@ -11,7 +11,7 @@ import {
   nameStyles, numberAgain, partLabel, partNameProblem, partNames, resetLetters, setArea, setFluid, setLetters, setNameStyle,
   setPartName, settle, suggestionFor, addFluid, removeFluid, setFluidColor, lineName,
 } from "../core/names";
-import { partTypes } from "../core/parts";
+import { allTypes } from "../core/parts";
 import type { Drawing } from "../core/states";
 import type { App } from "./app";
 import { cleanName } from "./state-actions";
@@ -174,9 +174,9 @@ export interface NameSettings {
 export function nameSettings(app: App): NameSettings {
   const naming = app.naming;
   const style = findNameStyle(naming.style) ?? nameStyles[0]!;
-  const rows = partTypes.map((type): LettersRow => {
+  const rows = allTypes(app.doc).map((type): LettersRow => {
     const edited = naming.letters[type.type] !== undefined;
-    return { type, letters: lettersOf(naming, type.type), edited, note: edited ? "" : style.notes[type.type] ?? "", example: exampleName(app.names, type.type) };
+    return { type, letters: lettersOf(naming, type.type, app.doc), edited, note: edited ? "" : style.notes[type.type] ?? "", example: exampleName(app.names, type.type, app.doc) };
   });
   return {
     styles: nameStyles.map((s) => ({ id: s.id, name: s.name, current: s.id === style.id })),
@@ -189,7 +189,7 @@ export function setTypeLetters(app: App, type: PartTypeId, text: string): Letter
   const letters = text.trim();
   const problem = lettersProblem(letters, MAX_LETTERS);
   if (problem) return problem;
-  return commit(app, { naming: setLetters(app.naming, type, letters) });
+  return commit(app, { naming: setLetters(app.naming, type, letters, app.doc) });
 }
 
 /** Use another name style, with its default letters. */
@@ -223,7 +223,7 @@ export function numberSettings(app: App, chosen: number = app.naming.area): Numb
   return {
     area: app.naming.area,
     ranges: Array.from({ length: MAX_AREA + 1 }, (_, area) => ({ area, label: hyphen ? `${area}XX` : `Circuit ${area}` })),
-    example: exampleName(next, partTypes.find((type) => type.type === "ball-valve")?.type ?? partTypes[0]!.type),
+    example: exampleName(next, "ball-valve"),
     preview: changes && { count: changes.length, first: changes[0] ?? null },
   };
 }

@@ -186,7 +186,7 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     const listing = reply.result.tools;
     expect(listing).toHaveLength(7);
     const edit = listing.find((t: {name: string}) => t.name === "edit_schematic");
-    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(15);
+    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(20);
     const schemaText = JSON.stringify(edit.inputSchema);
     expect(schemaText.match(/"right_of":/g)).toHaveLength(1);
     for (const [, key] of schemaText.matchAll(/"\$ref":"#\/\$defs\/(\w+)"/g))
@@ -243,6 +243,26 @@ it("builds the shipped filter skid with one edit call and reports a refusal with
     expect(warning.content[0].text).toMatch(/^Part p10 Spare \(pump\) at \(900, 0\)\nWarning: Spare \(p10\) has no connections/);
   } finally { await server.end(); }
 }, 15000);
+
+it("lists the loaded drawing's types through both program interfaces and restores a symbol without changing the file", async () => {
+  const path = "exchanger.fluid.json";
+  const original = (await readFile("examples/heat-exchanger.fluid.json", "utf8")).replaceAll("\r\n", "\n");
+  await writeFile(join(root, path), original);
+  expect(cli(["types", path]).out).toContain("heat-exchanger has ports water-in, water-out, glycol-out, glycol-in");
+  expect(cli(["types"]).out).not.toContain("heat-exchanger");
+  const server = mcp();
+  try {
+    const meta = {_meta: {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}};
+    const call = async (name: string, args: object) => (await server.request("tools/call", {...meta, name, arguments: {path, ...args}})).result;
+    expect((await call("list_part_types", {})).content[0].text).toContain("heat-exchanger");
+    const symbol = {type: "pump", style: "custom"};
+    const shapes = [{kind: "text", at: [0, 0], size: 2, text: "<script>"}];
+    expect((await call("edit_schematic", {operations: [{op: "set_symbol", ...symbol, shapes}]})).isError).toBeUndefined();
+    expect(parseSvg((await call("render_schematic", {})).content[0].text)).toContain("<script>");
+    expect((await call("edit_schematic", {operations: [{op: "restore_symbol", ...symbol}]})).isError).toBeUndefined();
+    expect(await readFile(join(root, path), "utf8")).toBe(original);
+  } finally { await server.end(); }
+});
 
 it("handles broken JSON, split messages, several requests per chunk and modern discovery", async () => {
   const server = mcp();

@@ -5,6 +5,7 @@ import type { Document, PartTypeId, Rect, Selection, StyleId, Vec } from "../cor
 import { emptyDocument } from "../core/model";
 import type { CountedIds, LineJoin } from "../core/edit";
 import { idSource } from "../core/edit";
+import { allTypes } from "../core/parts";
 import type { Schematic } from "../core/file";
 import { DEFAULT_TITLE, newSchematic } from "../core/file";
 import type { Fluid, Names, Naming } from "../core/names";
@@ -218,7 +219,7 @@ export class App {
     this.cancelPending();
     const style = next.style ?? this.style, fluids = next.fluids ?? this.fluids, naming = next.naming ?? this.naming;
     const doc = settle(next.doc, { fluids, naming }, { doc: this.doc, names: this.names });
-    const states = followParts(next.states, this.doc.parts, doc.parts);
+    const states = followParts(next.states, this.doc.parts, doc.parts, doc);
     if (doc !== this.doc || states !== this.states || style !== this.style || fluids !== this.fluids || naming !== this.naming) {
       this.copy = null;
       const drawing: Drawing = { doc, states, style, fluids, naming };
@@ -242,6 +243,7 @@ export class App {
   private adopt(): void {
     const { doc, states, style, fluids, naming } = this.history.present;
     this.doc = doc;
+    if (this.armed && !allTypes(doc).some((t) => t.type === this.armed)) this.armed = null;
     this.states = states;
     this.style = style;
     this.fluids = fluids;

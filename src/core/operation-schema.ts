@@ -3,8 +3,8 @@ import { FILE_ID, MAX_COORDINATE, MAX_TITLE } from "./file";
 import { COLOR, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_NAME } from "./names";
 import { FORBIDDEN_NAMES } from "./json";
 import { MAX_STATE_NAME } from "./states";
-import type { Vec } from "./model";
-import { partTypes } from "./parts";
+import type { Shape, Vec } from "./model";
+import { readOwnType } from "./read-library";
 import { LINE_FIELDS, PART_FIELDS } from "./values";
 import { array, choice, fail, nil, number, object, oneOf, optional, record, string } from "./schema";
 import type { Input, Schema } from "./schema";
@@ -46,14 +46,18 @@ function fields<const T extends string>(keys: readonly T[]) {
 }
 const lineFields = {...fields(LINE_FIELDS), fluid: optional(oneOf(string, nil))};
 const partFields = fields(PART_FIELDS);
-const part = {type: defined("type", choice(partTypes.map((t) => t.type))), angle: optional(angle), name: optional(partName)};
+const part = {type: string, angle: optional(angle), name: optional(partName)};
 const link = {port: optional(string), gap, line: optional(defined("lineValues", object(lineFields)))};
 const side = choice(["above", "below", "left", "right"] as const);
 export type Side = Input<typeof side>;
 const lineList = array(ref);
 
 function op<const N extends string, P extends Record<string, Schema<unknown>>>(name: N, props: P) {
-  return object({op: choice([name]), ...props});
+  const schema = object({op: choice([name]), ...props});
+  // Every alternative describes an object. Close it once at the enclosing
+  // oneOf after the matching alternative has evaluated its fields.
+  const {properties, required} = schema.json;
+  return {...schema, json: {properties, required}};
 }
 function placed<const N extends string, P extends Record<string, Schema<unknown>>>(name: N, props: P) {
   const base = op(name, {...props, at});
@@ -71,7 +75,25 @@ function placed<const N extends string, P extends Record<string, Schema<unknown>
 const atPort = op("add_part", {...part, from: portEnd, ...link});
 const atTee = op("add_part", {...part, from: tee, side, ...link});
 const atPosition = placed("add_part", part);
+const shapes = defined<readonly Shape[]>("shapes", {
+  json: {type: "array", minItems: 1, maxItems: 256, items: {type: "object"},
+    description: "Each kind has fields: polyline(points,dash?), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill,closed?), text(at,text,size). A step is a point or {to,radius,clockwise}. Fills are panel, ink, body or none. Optional in lists position identifiers."},
+  // Shape validation also needs the bounds and positions of the target type.
+  read: (v, w) => Array.isArray(v) ? v : fail(`Give ${w} as a list of shapes.`),
+});
+const typeDefinition = defined("ownType", {
+  json: {type: "object", required: ["id", "name", "group", "letters", "bounds", "ports", "shapes"],
+    properties: {shapes: shapes.json},
+    description: "Groups are pumps-tanks, valves, instruments, treatment and own. Bounds have x0, y0, x1, y1. Each port has name, at and outward direction. Optional paths group port names. Optional positions have id, name, role and optional normal."},
+  read: readOwnType,
+});
+const symbolKey = {type: string, style: choice(["custom", "isa", "iso1219"] as const)};
 const specs = {
+  add_type: op("add_type", {type: typeDefinition}),
+  change_type: op("change_type", {type: typeDefinition}),
+  delete_type: op("delete_type", {type: string}),
+  set_symbol: op("set_symbol", {...symbolKey, shapes}),
+  restore_symbol: op("restore_symbol", symbolKey),
   add_part: {
     json: {oneOf: [atPort.json, atTee.json, atPosition.json]},
     read(value: unknown, where: string) {
@@ -101,7 +123,7 @@ export type Operation = Input<Spec[keyof Spec]>;
 export type Connection = Input<typeof end>;
 export type Placement = Input<typeof at>;
 export const operationSchema: Schema<Operation> = {
-  json: {oneOf: Object.entries(specs).map(([key, s]) => {
+  json: {type: "object", unevaluatedProperties: false, oneOf: Object.entries(specs).map(([key, s]) => {
     // Both setters require op, a target, and at least one property to set.
     return key === "set_line" || key === "set_part" ? {...s.json, minProperties: 3} : s.json;
   })},

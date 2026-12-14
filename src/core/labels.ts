@@ -87,8 +87,8 @@ const BODY_COST = 8, TEXT_COST = 8, LINE_COST = 3, PORT_COST = 2;
 function obstacles(doc: Document): Obstacle[] {
   const out: Obstacle[] = [];
   for (const part of doc.parts) {
-    out.push({ box: partBounds(part), cost: BODY_COST, part: part.id });
-    for (const port of partPorts(part)) {
+    out.push({ box: partBounds(part, doc), cost: BODY_COST, part: part.id });
+    for (const port of partPorts(part, doc)) {
       const reach: Vec = [port.at[0] + port.direction[0] * PORT_REACH, port.at[1] + port.direction[1] * PORT_REACH];
       out.push({ box: grow(rectOf([port.at, reach]), CLEAR), cost: PORT_COST });
     }
@@ -110,7 +110,7 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
   const placed: Label[] = [];
   const next: LabelMemory = new Map();
   for (const want of wanted) {
-    const body = partBounds(want.part);
+    const body = partBounds(want.part, doc);
     const key = memoryKey(want.part.id, want.kind);
     const last = memory.get(key);
     const order = ORDER[want.kind];

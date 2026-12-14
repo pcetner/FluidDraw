@@ -61,6 +61,7 @@ export const tools = {
           const line = findLine(doc, id)!;
           return `Line ${id}: ${endName(result.file, line.from)} to ${endName(result.file, line.to)}`;
         }
+        if (kind === "type") return `Part type ${id} is named "${name}".`;
         if (kind === "junction") return `Junction ${id} at (${findJunction(doc, id)!.at.join(", ")})`;
         return `${kind === "state" ? "State" : "Fluid"} ${id} ${name}`;
       });
@@ -85,9 +86,9 @@ export const tools = {
     const first = await files.load(args.path), second = await files.load(args.other);
     return {text: diffText(diff(first.file, second.file)), errors: [first, second].some(({file}) => problems(file).some((p) => p.severity === "error"))};
   }),
-  list_part_types: tool("List built-in part types, ports, positions and body sizes.", object({path: optional(path)}), async (files, args) => {
-    if (args.path !== undefined) await files.load(args.path);
-    return {text: listPartTypes()};
+  list_part_types: tool("List part types, ports, positions and body sizes. Supply a path to include the drawing's own types.", object({path: optional(path)}), async (files, args) => {
+    const doc = args.path === undefined ? undefined : (await files.load(args.path)).file.doc;
+    return {text: listPartTypes(doc)};
   }),
 };
 export const toolList = Object.entries(tools).map(([name, {description, inputSchema}]) => ({name, description, inputSchema}));

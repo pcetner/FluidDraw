@@ -1,7 +1,7 @@
 // Draws the document. A drag preview is a document too, so the preview and
 // the committed drawing use this one function.
 
-import type { Angle, Document, Part, PartTypeId, StyleId } from "../core/model";
+import type { Angle, Document, Part, PartType, StyleId } from "../core/model";
 import { falseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
 import { GRID, partBounds } from "../core/geometry";
@@ -91,7 +91,7 @@ const classes = (...names: (string | false | undefined)[]): string => names.filt
 /** A part on the page. It stays while the part stays, so that its fill can change smoothly. */
 interface PartNode {
   readonly g: SVGGElement;
-  readonly type: PartTypeId;
+  readonly type: PartType;
   readonly style: StyleId;
   readonly symbol: SVGGElement;
   angle: Angle;
@@ -106,13 +106,13 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
   let nodes = partNodes.get(layer);
   if (!nodes) { nodes = new Map(); partNodes.set(layer, nodes); }
   const order = doc.parts.map((part) => {
-    const type = partType(part.type);
+    const type = partType(part.type, doc);
     const shown = scene.position?.(part);
     let node = nodes.get(part.id);
     // Another style gives the part a new symbol. The body and the ports are the same, so nothing else moves.
-    if (!node || node.type !== part.type || node.style !== style) {
+    if (!node || node.type !== type || node.style !== style) {
       const drawn = symbol(type, style, shown?.position, part.angle);
-      node = { g: svg("g", {}, [drawn]), type: part.type, style, symbol: drawn, angle: part.angle, classes: "", transform: "", position: shown?.position };
+      node = { g: svg("g", {}, [drawn]), type, style, symbol: drawn, angle: part.angle, classes: "", transform: "", position: shown?.position };
       nodes.set(part.id, node);
     }
     const names = classes("part", selection.has(part.id) && "selected", scene.hover === part.id && "hover", overlay.ghosts.includes(part.id) && "ghost-part",
@@ -170,14 +170,14 @@ export function render(layers: Layers, scene: Scene): Label[] {
   if (scene.position) {
     for (const part of doc.parts) {
       if (!scene.position(part)?.set) continue;
-      const b = partBounds(part);
+      const b = partBounds(part, doc);
       marks.push(svg("circle", { cx: b.x1 + SET_MARK_GAP * px, cy: b.y0 - SET_MARK_GAP * px, r: SET_MARK_R * px, class: "set-mark" }));
     }
   }
   // A thin outline around each selected part.
   for (const part of doc.parts) {
     if (!selection.has(part.id) || overlay.ghosts.includes(part.id)) continue;
-    const b = partBounds(part), gap = HALO_GAP * px;
+    const b = partBounds(part, doc), gap = HALO_GAP * px;
     marks.push(svg("rect", {
       x: b.x0 - gap, y: b.y0 - gap, width: b.x1 - b.x0 + 2 * gap, height: b.y1 - b.y0 + 2 * gap, rx: HALO_ROUND * px, class: "halo",
     }));

@@ -18,7 +18,7 @@ export function placement(file: Schematic, part: Part, at: Placement): Vec {
   const [direction, ref] = Object.entries(at).find(([k]) => k !== "gap")!;
   const gap = at.gap ?? 120;
   if (typeof ref !== "string") throw new Error("Give the name or identifier of the other part.");
-  const other = partRef(file, ref), body = partBounds({...part, at: [0, 0]}), target = partBounds(other);
+  const other = partRef(file, ref), body = partBounds({...part, at: [0, 0]}, file.doc), target = partBounds(other, file.doc);
   const x = (target.x0 + target.x1 - body.x0 - body.x1) / 2;
   const y = (target.y0 + target.y1 - body.y0 - body.y1) / 2;
   const placed = (x: number, y: number): Vec => [fileCoordinate(x), fileCoordinate(y)];
@@ -32,8 +32,8 @@ export function placement(file: Schematic, part: Part, at: Placement): Vec {
 
 function portEnd(file: Schematic, input: {part: string; port: string}) {
   const part = partRef(file, input.part);
-  const port = partPort(part, input.port);
-  if (!port) throw new Error(`Port "${input.port}" is missing on ${part.id}. Choose ${partType(part.type).ports.map((p) => p.name).join(" or ")}.`);
+  const port = partPort(part, input.port, file.doc);
+  if (!port) throw new Error(`Port "${input.port}" is missing on ${part.id}. Choose ${partType(part.type, file.doc).ports.map((p) => p.name).join(" or ")}.`);
   return {part, port};
 }
 
@@ -94,7 +94,7 @@ export function attachPart(file: Schematic, part: Part, op: Attached, ids: IdSou
     at = source.port.at;
     dir = source.port.direction;
   }
-  const ports = partType(part.type).ports;
+  const ports = partType(part.type, file.doc).ports;
   const port = op.port === undefined ? ports[0]! : ports.find((p) => p.name === op.port);
   if (!port) throw new Error(`Choose a port on the new ${part.type} from ${ports.map((p) => p.name).join(", ")}.`);
   const angle = ANGLES.find((a) => same(rotate(port.direction, a), scale(dir, -1)))!;
@@ -109,8 +109,8 @@ export function attachPart(file: Schematic, part: Part, op: Attached, ids: IdSou
     const at: Vec = axis === 0 ? [center, base[1]] : [base[0], center];
     if (Math.abs(center) > MAX_COORDINATE) return {outside: true};
     const placed = {...part, angle, at};
-    const bounds = partBounds(placed);
-    const blocker = doc.parts.find((p) => rectsOverlap(bounds, partBounds(p)));
+    const bounds = partBounds(placed, file.doc);
+    const blocker = doc.parts.find((p) => rectsOverlap(bounds, partBounds(p, file.doc)));
     if (blocker) return {blocker};
     const next = join(addPart(doc, placed), id, end, linkedPort), line = next.lines.at(-1)!;
     if (lineRoute(next, line).length === 2 && !isBlocked(next, line)) return {doc: next};
@@ -123,7 +123,7 @@ export function attachPart(file: Schematic, part: Part, op: Attached, ids: IdSou
   // suggested gap with the same grid rounding and straight-pipe check.
   const gaps = new Set([LINK]);
   const edges = (p: Part) => {
-    const r = partBounds(p);
+    const r = partBounds(p, file.doc);
     return (axis === 0 ? [r.x0*sign, r.x1*sign] : [r.y0*sign, r.y1*sign]).sort((a,b) => a-b);
   };
   const body = edges({...part, angle, at: base});

@@ -78,7 +78,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   function idsIn(rect: Rect): string[] {
     const doc = app.doc;
     return [
-      ...doc.parts.filter((part) => rectsOverlap(partBounds(part), rect)).map((part) => part.id),
+      ...doc.parts.filter((part) => rectsOverlap(partBounds(part, doc), rect)).map((part) => part.id),
       ...doc.junctions.filter((junction) => inRect(junction.at, rect)).map((junction) => junction.id),
       ...doc.lines.filter((line) => {
         const route = lineRoute(doc, line);
@@ -268,8 +268,8 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     const hit = hitTest(doc, p.page, app.view.scale, app.labels);
     const reach = PORT_HINT_REACH / app.view.scale;
     const dots = app.copy ? [] : doc.parts
-      .filter((part) => inRect(p.page, grow(partBounds(part), reach)))
-      .flatMap((part) => partPorts(part).map((port) => ({
+      .filter((part) => inRect(p.page, grow(partBounds(part, doc), reach)))
+      .flatMap((part) => partPorts(part, doc).map((port) => ({
         at: port.at,
         hot: hit.kind === "port" && hit.part === part.id && hit.port === port.name,
       })));

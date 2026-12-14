@@ -47,7 +47,7 @@ export function falseConnections(doc: Document): FalseConnection[] {
     return best?.line;
   };
 
-  const ports = doc.parts.flatMap((part) => partPorts(part).map((port) => ({ end: { part: part.id, port: port.name }, at: port.at })));
+  const ports = doc.parts.flatMap((part) => partPorts(part, doc).map((port) => ({ end: { part: part.id, port: port.name }, at: port.at })));
   const portsAt = new Map<string, typeof ports>();
   for (const port of ports) {
     const key = `${port.at[0]},${port.at[1]}`;

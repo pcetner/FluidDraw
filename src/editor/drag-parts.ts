@@ -71,7 +71,7 @@ export function makeDrag(base: Document, moved: Selection, anchor: Anchor | null
   const part = anchor?.kind === "part" ? findPart(base, anchor.id) : undefined;
   const junction = anchor?.kind === "junction" ? findJunction(base, anchor.id) : undefined;
   const origin: Vec = part?.at ?? junction?.at ?? [0, 0];
-  const offsets: Vec[] = part ? [[0, 0], ...partPorts(part).map((port) => sub(port.at, part.at))] : [[0, 0]];
+  const offsets: Vec[] = part ? [[0, 0], ...partPorts(part, base).map((port) => sub(port.at, part.at))] : [[0, 0]];
   const alone = moved.parts.length === 1 && moved.junctions.length === 0 && moved.lines.length === 0;
   const single = part && alone ? part : null;
   const free = !!single && partIsFree(base, single.id);
@@ -143,7 +143,7 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
     if (slid) return { preview: slid, overlay: noOverlay, commit: () => slid };
   }
 
-  const rawPorts = partPorts({ ...single, at: rawAt });
+  const rawPorts = partPorts({ ...single, at: rawAt }, base);
   const free = rawPorts.filter((port) => portIsFree(base, single.id, port.name));
 
   // 1. A free port on a loose end: the part snaps so the port is on the end.
@@ -172,7 +172,7 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
   for (const port of free) {
     for (const part of base.parts) {
       if (part.id === single.id) continue;
-      for (const other of partPorts(part)) {
+      for (const other of partPorts(part, base)) {
         const d = distance(port.at, other.at);
         if (d <= reach && (!dock || d < dock.d) && portIsFree(base, part.id, other.name)) dock = { port, part: part.id, other, d };
       }
@@ -188,7 +188,7 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
   }
 
   // 3. A two-port part with no connections on a line: it goes into the line on release.
-  const ports = partType(single.type).ports.length;
+  const ports = partType(single.type, base).ports.length;
   if (ports === 2 && partIsFree(base, single.id)) {
     const line = lineNear(drag.still, rawAt, reach);
     if (line && insertPart(preview, single.id, line, rawAt, scratch)) {

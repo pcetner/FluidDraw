@@ -73,7 +73,7 @@ function visit(span: Span, near: Vec, tryPoint: (p: Vec) => boolean) {
 export function branchPoints(doc: Document, from: BranchEnd, to: BranchEnd): [Vec, Vec] {
   const heads = choices(doc, from), tails = choices(doc, to);
   const teeLines = [from, to].flatMap((end) => "line" in end ? [end.line.id] : []);
-  const ports = doc.parts.flatMap(partPorts);
+  const ports = doc.parts.flatMap((part) => partPorts(part, doc));
   const clearsPorts = (p: Vec) => ports.every((port) => Math.hypot(port.at[0]-p[0], port.at[1]-p[1]) >= STUB);
   let best = Infinity, pair: [Vec, Vec] | undefined;
   for (const head of heads) for (const tail of tails) {

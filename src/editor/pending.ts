@@ -72,7 +72,7 @@ export function lookAt(ctx: Planner, pending: Pending, p: At): Look {
   const onStart = start.kind === "loose"
     ? hit.kind === "loose" && hit.line === start.line && hit.which === start.which
     : (target.kind === "port" || target.kind === "junction") && sameEnd(target.end, endOf(start));
-  const portDots = doc.parts.flatMap((part) => partPorts(part).map((port) => ({
+  const portDots = doc.parts.flatMap((part) => partPorts(part, doc).map((port) => ({
     at: port.at,
     hot: hit.kind === "port" && hit.part === part.id && hit.port === port.name,
   })));

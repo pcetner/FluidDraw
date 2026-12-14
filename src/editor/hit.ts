@@ -34,7 +34,7 @@ export function nearestPort(
 ): PortHit | undefined {
   let best: PortHit | undefined, bestD = radius;
   for (const part of doc.parts) {
-    for (const port of partPorts(part)) {
+    for (const port of partPorts(part, doc)) {
       const d = distance(p, port.at);
       if (d <= bestD && !skip?.(part.id, port.name)) { best = { kind: "port", part: part.id, port: port.name, at: port.at }; bestD = d; }
     }
@@ -78,7 +78,7 @@ export function nearestLine(doc: Document, p: Vec, radius: number, skip?: (line:
 export function partAt(doc: Document, p: Vec, margin: number): Part | undefined {
   for (let i = doc.parts.length - 1; i >= 0; i--) {
     const part = doc.parts[i]!;
-    if (inRect(p, grow(partBounds(part), margin))) return part;
+    if (inRect(p, grow(partBounds(part, doc), margin))) return part;
   }
   return undefined;
 }

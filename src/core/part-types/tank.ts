@@ -19,6 +19,7 @@ export const tank: PartType = {
   ],
   // A tank can hold a liquid under a gas, so no port passes its fluid on to another port.
   paths: [],
+  endsPath: true,
   symbols: {
     // A vessel with a round roof and a line for the level of the liquid.
     custom: {

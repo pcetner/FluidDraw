@@ -353,7 +353,7 @@ export function installSide(app: App, host: SideHost): void {
     const part = findPart(app.doc, id);
     if (!part) return;
     const box = side.getBoundingClientRect();
-    const next = clearOf(app.view, partBounds(part), { x: box.left, y: box.top, w: box.width, h: box.height });
+    const next = clearOf(app.view, partBounds(part, app.doc), { x: box.left, y: box.top, w: box.width, h: box.height });
     if (next !== app.view) { app.view = next; app.invalidate(); }
   }
 

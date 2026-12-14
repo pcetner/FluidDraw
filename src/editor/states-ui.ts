@@ -277,8 +277,8 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
     if (before.stateId === app.stateId || app.compare || !findState(app.states, before.stateId)) return;
     const px = 1 / app.view.scale;
     const byPart = new Map(app.doc.parts.map((part) => [part.id, part]));
-    flashes.replaceChildren(...compareStates(app.states, before.stateId, app.stateId, app.doc.parts).map((change) => {
-      const b = partBounds(byPart.get(change.part)!);
+    flashes.replaceChildren(...compareStates(app.states, before.stateId, app.stateId, app.doc.parts, app.doc).map((change) => {
+      const b = partBounds(byPart.get(change.part)!, app.doc);
       const ring = svg("circle", {
         cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, r: Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2 + 8 * px, class: "flash-ring",
       });

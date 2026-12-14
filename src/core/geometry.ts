@@ -1,6 +1,6 @@
 // Positions, routes and distances. Pure functions of the document.
 
-import type { Angle, Document, End, Part, Rect, Vec } from "./model";
+import type { TypeContext, Angle, Document, End, Part, Rect, Vec } from "./model";
 import { findJunction, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partType } from "./parts";
 
@@ -64,26 +64,47 @@ export function segmentInRect(p: Vec, q: Vec, r: Rect): boolean {
 
 export interface WorldPort { readonly name: string; readonly at: Vec; readonly direction: Vec }
 
-export function partPorts(part: Part): WorldPort[] {
-  return partType(part.type).ports.map((port) => ({
-    name: port.name,
-    at: add(part.at, rotate(port.at, part.angle)),
-    direction: rotate(port.direction, part.angle),
-  }));
+interface WorldGeometry {
+  readonly library: TypeContext["library"];
+  readonly ports: readonly WorldPort[];
+  readonly bounds: Rect;
 }
 
-export function partPort(part: Part, name: string): WorldPort | undefined {
-  return partPorts(part).find((port) => port.name === name);
-}
+const worldCache = new WeakMap<Part, WorldGeometry>();
 
-export function portPosition(part: Part, name: string): Vec | undefined {
-  return partPort(part, name)?.at;
-}
-
-export function partBounds(part: Part): Rect {
-  const b = partType(part.type).bounds;
+/** Static parts keep their world geometry across all previews of a drag. */
+function worldGeometry(part: Part, doc?: TypeContext): WorldGeometry {
+  const library = doc?.library, cached = worldCache.get(part);
+  if (cached && cached.library === library) return cached;
+  const type = partType(part.type, doc), b = type.bounds;
   const corners: Vec[] = [[b.x0, b.y0], [b.x1, b.y1]];
-  return rectOf(corners.map((c) => add(part.at, rotate(c, part.angle))));
+  const world = {
+    library,
+    bounds: rectOf(corners.map((c) => add(part.at, rotate(c, part.angle)))),
+    ports: type.ports.map((p) => ({
+      name: p.name, at: add(part.at, rotate(p.at, part.angle)), direction: rotate(p.direction, part.angle),
+    })),
+  };
+  worldCache.set(part, world);
+  return world;
+}
+
+export function partPorts(part: Part, doc?: TypeContext): readonly WorldPort[] {
+  return worldGeometry(part, doc).ports;
+}
+
+export function partPort(part: Part, name: string, doc?: TypeContext): WorldPort | undefined {
+  return partPorts(part, doc).find((port) => port.name === name);
+}
+
+export function portPosition(part: Part, name: string, doc?: TypeContext): Vec | undefined {
+  return partPort(part, name, doc)?.at;
+}
+
+export function partBounds(part: Part): Rect;
+export function partBounds(part: Part, doc: TypeContext): Rect;
+export function partBounds(part: Part, doc?: TypeContext): Rect {
+  return worldGeometry(part, doc).bounds;
 }
 
 // ------------------------------------------------------------------- ends
@@ -100,9 +121,9 @@ export interface RouteEnd {
 export function resolveEnd(doc: Document, end: End): RouteEnd | undefined {
   if (isPortEnd(end)) {
     const part = findPart(doc, end.part);
-    const port = part && partPort(part, end.port);
+    const port = part && partPort(part, end.port, doc);
     if (!part || !port) return undefined;
-    return { at: port.at, dir: port.direction, body: partBounds(part) };
+    return { at: port.at, dir: port.direction, body: partBounds(part, doc) };
   }
   if (isJunctionEnd(end)) {
     const junction = findJunction(doc, end.junction);

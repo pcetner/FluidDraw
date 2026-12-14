@@ -42,7 +42,7 @@ export function connectedParts(doc: Document, names: Names, partId: string): Lin
   if (!part) return [];
   const links: Link[] = [];
   const found = new Set<string>([partId]);
-  for (const port of partType(part.type).ports) {
+  for (const port of partType(part.type, doc).ports) {
     const seenLines = new Set<string>(), seenJunctions = new Set<string>();
     const queue: End[] = [{ part: partId, port: port.name }];
     while (queue.length > 0) {
@@ -56,7 +56,7 @@ export function connectedParts(doc: Document, names: Names, partId: string): Lin
             if (other && !found.has(other.id)) {
               found.add(other.id);
               links.push({
-                part: other, label: partLabel(doc, names, other), type: partType(other.type).name,
+                part: other, label: partLabel(doc, names, other), type: partType(other.type, doc).name,
                 fluid: findFluid(names.fluids, line.fluid ?? partFluid(doc, other)) ?? null, port: port.name,
               });
             }
@@ -73,7 +73,7 @@ export function connectedParts(doc: Document, names: Names, partId: string): Lin
 
 /** "2 of 2 ports connected" */
 function portsText(doc: Document, part: Part): string {
-  const ports = partType(part.type).ports;
+  const ports = partType(part.type, doc).ports;
   const used = ports.filter((port) => !portIsFree(doc, part.id, port.name)).length;
   if (ports.length === 1) return used === 1 ? "Its port is connected" : "Its port is not connected";
   return `${used} of ${ports.length} ports connected`;
@@ -195,7 +195,7 @@ export function panel(app: App): Panel | null {
     const part = findPart(doc, selected.parts[0]!)!;
     const name = nameInfo(app, part);
     return {
-      kind: "part", part, title: name.name, sub: partType(part.type).name, name, ports: portsText(doc, part), card: card(app),
+      kind: "part", part, title: name.name, sub: partType(part.type, doc).name, name, ports: portsText(doc, part), card: card(app),
       others: positionsInStates(app, part).filter((row) => !row.shown), links: connectedParts(doc, app.names, part.id),
     };
   }
@@ -229,7 +229,7 @@ export function panel(app: App): Panel | null {
 /** The middle of an item on the page: a part or a junction, or the longest segment of a line. */
 export function middleOf(doc: Document, id: string): Vec | null {
   const part = findPart(doc, id);
-  if (part) { const b = partBounds(part); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }
+  if (part) { const b = partBounds(part, doc); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }
   const junction = findJunction(doc, id);
   if (junction) return junction.at;
   const line = findLine(doc, id);

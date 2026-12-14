@@ -8,7 +8,8 @@
 import type { PartType } from "../core/model";
 import { FLUID_PALETTE, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS } from "../core/names";
 import { markInUse, marksOf } from "../core/values";
-import { partTypes } from "../core/parts";
+import { deleteType, restoreSymbol } from "../core/library";
+import { allTypes, partType, findStyle } from "../core/parts";
 import type { App } from "./app";
 import { button, element } from "./dom";
 import { frameOf, viewBox } from "./library";
@@ -63,7 +64,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
   let section: Section = { nodes: [], update() { /* nothing yet */ } };
 
   /** Say what a change did. With an outcome, the line has a button that takes the change back. */
-  function say(text: string, outcome: Outcome | null = null, problem = false): void {
+  function say(text: string, outcome: Pick<Outcome, "current" | "undo"> | null = null, problem = false): void {
     said.replaceChildren();
     said.classList.toggle("problem", problem);
     said.hidden = text === "";
@@ -118,7 +119,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
   function names(): Section {
     const style = element("div"), about = element("p", "note");
     const list = table(["", "Part", "Letters", "Example"]);
-    const rows = partTypes.map((type) => {
+    const rows = allTypes(app.doc).map((type) => {
       const letters = field(`Letters for ${type.name}`, `letters ${type.type}`, MAX_LETTERS, (text) => {
         const result = setTypeLetters(app, type.type, text);
         if (typeof result === "string") return LETTERS_MESSAGES[result](MAX_LETTERS);
@@ -397,7 +398,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
       sheet.title = "Open the sheet of all the symbols in the three styles, in a new tab";
       // Every symbol in the chosen style.
       const preview = element("div", "style-preview");
-      for (const type of partTypes) {
+      for (const type of allTypes(app.doc)) {
         const figure = element("div", "figure");
         figure.append(picture(app, type), element("span", "", type.name));
         preview.append(figure);
@@ -409,6 +410,25 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
         element("p", "note", `${current?.about ?? ""}. A change of the style keeps every connection and every position, and Undo takes it back.`),
         sheet,
       );
+      const action = (label: string, text: string, edit: () => ReturnType<typeof deleteType>) => {
+        const item = element("div"), control = button("btn", text);
+        control.addEventListener("click", () => {
+          try {
+            const result = edit();
+            app.commitDrawing(result.drawing);
+            fill(false);
+            const after = app.drawing;
+            say(result.changes.join(" "), { current: () => app.drawing === after, undo: () => app.undo() });
+          } catch (error) { say((error as Error).message, null, true); }
+        });
+        item.append(element("span", "", label + " "), control);
+        box.append(item);
+      };
+      for (const type of app.doc.library?.types ?? [])
+        action(type.name, "Delete", () => deleteType(app.drawing, type.id));
+      for (const s of app.doc.library?.symbols ?? [])
+        action(partType(s.type, app.doc).name + " (" + findStyle(s.style)!.name + ")", "Restore the built-in symbol",
+          () => restoreSymbol(app.drawing, s.type, s.style));
       if (focus) row.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
     };
     return { nodes: [box], update: () => fill(false) };

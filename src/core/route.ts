@@ -18,7 +18,7 @@ import type { Document, End, Line, Rect, Vec } from "./model";
 import { isJunctionEnd, isPortEnd } from "./model";
 import type { RouteEnd } from "./geometry";
 import {
-  GRID, STUB, add, fixedRoute, grow, inRect, middle, partBounds, partPorts, rectOf, rectsOverlap, resolveEnd,
+  GRID, STUB, add, fixedRoute, grow, inRect, middle, partBounds, partPort, rectOf, rectsOverlap, resolveEnd,
   routeBetween, routeCandidates, routeCost, routeIsBroken, routeLength, same, scale, simplify,
 } from "./geometry";
 
@@ -458,17 +458,16 @@ interface Result {
 /** The ends of all lines. One pass over the parts and junctions, not one search for each end. */
 function resolver(doc: Document): (end: End) => RouteEnd | undefined {
   if (doc.lines.length < 8) return (end) => resolveEnd(doc, end);
-  const ports = new Map<string, RouteEnd>();
-  for (const part of doc.parts) {
-    const body = partBounds(part);
-    for (const port of partPorts(part)) ports.set(`${part.id}\n${port.name}`, { at: port.at, dir: port.direction, body });
-  }
+  const parts = new Map(doc.parts.map((p) => [p.id, p]));
   const junctions = new Map<string, RouteEnd>();
   for (const j of doc.junctions) if (!junctions.has(j.id)) junctions.set(j.id, { at: j.at, dir: null, body: null });
-  return (end) =>
-    isPortEnd(end) ? ports.get(`${end.part}\n${end.port}`)
-      : isJunctionEnd(end) ? junctions.get(end.junction)
-        : { at: end.point, dir: null, body: null };
+  return (end) => {
+    if (isPortEnd(end)) {
+      const part = parts.get(end.part), port = part && partPort(part, end.port, doc);
+      return part && port ? { at: port.at, dir: port.direction, body: partBounds(part, doc) } : undefined;
+    }
+    return isJunctionEnd(end) ? junctions.get(end.junction) : { at: end.point, dir: null, body: null };
+  };
 }
 
 /**
@@ -479,7 +478,7 @@ function routeAll(doc: Document, only?: Line): Result {
   const routes = new Map<Line, Vec[]>(), scenes = new Map<Line, Scene>();
   const afloat = floating.get(doc);
   const bodies: Body[] = [];
-  for (const part of doc.parts) if (!afloat?.has(part.id)) bodies.push({ id: part.id, rect: partBounds(part) });
+  for (const part of doc.parts) if (!afloat?.has(part.id)) bodies.push({ id: part.id, rect: partBounds(part, doc) });
   const placed: Placed[] = [];
   const place = (line: Line, route: Vec[]): void => {
     routes.set(line, route);
@@ -578,7 +577,7 @@ export function isUserRouted(doc: Document, line: Line): boolean {
 export function documentBounds(doc: Document): Rect | undefined {
   const points: Vec[] = [];
   for (const part of doc.parts) {
-    const b = partBounds(part);
+    const b = partBounds(part, doc);
     points.push([b.x0, b.y0], [b.x1, b.y1]);
   }
   for (const junction of doc.junctions) points.push(junction.at);

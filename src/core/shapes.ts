@@ -140,8 +140,11 @@ export function outline(shape: Shape): Vec[] {
           let sweep = Math.atan2(to[1] - c[1], to[0] - c[0]) - a0;
           if (step.clockwise && sweep < 0) sweep += 2 * Math.PI;
           if (!step.clockwise && sweep > 0) sweep -= 2 * Math.PI;
-          for (let i = 1; i < 16; i++) {
-            const a = a0 + (sweep * i) / 16;
+          // A circular arc reaches its extreme coordinates at quarter turns.
+          const quarter = Math.PI / 2;
+          const lo = Math.min(a0, a0 + sweep), hi = Math.max(a0, a0 + sweep);
+          for (let i = Math.ceil(lo / quarter); i <= Math.floor(hi / quarter); i++) {
+            const a = i * quarter;
             points.push([c[0] + step.radius * Math.cos(a), c[1] + step.radius * Math.sin(a)]);
           }
         }

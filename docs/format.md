@@ -16,7 +16,7 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Naming | style, letters, area |
 | Value entry | value, marks |
 
-Use `"format":"fluiddraw"` and numeric `"version":1`. Give the drawing a title. The symbol style is `custom` (default), `iso1219` or `isa`. The four `lastId` counts record the highest numbers issued, including deleted items. The reader supplies omitted counts. Use empty arrays for reserved revisions, children, library types and symbols. Naming style is `fluiddraw`, `isa` or `iso`. The letters object maps part types to replacement codes. The area digit is 0 through 9. Omit the part name to get a suggested name from its number, fluid and naming settings. Omit its number to allocate one.
+Use `"format":"fluiddraw"` and numeric `"version":1`. Give the drawing a title. The symbol style is `custom` (default), `iso1219` or `isa`. The four `lastId` counts record the highest numbers issued, including deleted items. The reader supplies omitted counts. Use empty arrays for reserved revisions and children. The library holds the drawing's own types and any replacement symbols. Naming style is `fluiddraw`, `isa` or `iso`. The letters object maps part types to replacement codes. The area digit is 0 through 9. Omit the part name to get a suggested name from its number, fluid and naming settings. Omit its number to allocate one.
 
 Each fluid has an identifier, display name and a naming prefix of one to three characters. The optional color is a three- or six-digit hexadecimal color starting with #. An omitted or empty fluid list supplies water and compressed air. Each line uses a fluid identifier. The fluid of a path passes through junctions and inline parts and stops at tank ports.
 
@@ -34,6 +34,32 @@ Give each part an `at` position [x,y] in page units. Right and down are positive
 | temperature-gauge | process | none |
 | flow-meter | in, out | none |
 | filter | in, out | none |
+
+### Drawing symbols
+
+Each object in `library.types` defines an own type. Its `id` is permanent and must differ from every other type identifier, including the built-ins above. Its display `name` must be unique. Set `group` to `pumps-tanks`, `valves`, `instruments`, `treatment` or `own` (Own symbols). Set `letters` to the default naming code, such as `HX`. Each naming style can use the drawing's naming table to override that code. The optional `basedOn` identifier records where a design came from. The copy can change independently.
+
+Use `bounds` with numeric fields `x0`, `y0`, `x1` and `y1` in increasing order on each axis. Give each port a distinct `name`, an `at` point on the 10-unit grid on the border, and a `direction` such as `[-1,0]` pointing straight out. List the port names that share fluid in each entry of `paths`. For example, `[["water-in","water-out"],["glycol-in","glycol-out"]]` keeps both fluids separate. An omitted list connects all ports. An empty list isolates them. A port omitted from the list is isolated. Set `endsPath` to true for a part where a pump can discharge, such as a tank.
+
+Each optional position in `positions` has an `id`, a `name` and a color `role` of `go`, `stop` or `none`. Its optional `normal` text labels a hardware normal position. The first position is the initial position.
+
+The `shapes` array draws in order at zero rotation. An own type uses it in every style. For a changed built-in symbol, add one object to `library.symbols` with `type`, `style` and `shapes`. A type and style pair can appear only once. Both forms use the same shape fields.
+
+- A `polyline` has at least two `points` and can have `"dash":true`.
+- A `polygon` has at least three `points` and a `fill`.
+- A `circle` has a `centre` point, positive `radius` and `fill`.
+- A `path` has a `start` point, `fill` and one or more `steps`. A straight step is an end point. An arc has `to`, positive `radius` and boolean `clockwise`. Use `"closed":true` to close the path.
+- A `text` shape has an `at` point, positive `size` and plain `text` of up to 120 characters. It stays horizontal when the part turns.
+
+Use `none`, `ink`, `panel` or `body` for a fill. The body fill takes the position color. An optional `fillIn` object selects fills by position identifier. Any shape can use `in` to list the positions in which it appears. Omit it to show the shape in all positions.
+
+A drawing can have 256 own types. Each type can have 64 ports and 64 positions. Each symbol needs 1 to 256 shapes inside its bounds. Each point or step list has at most 256 entries, with 4096 points in total per symbol. Symbol coordinates range from -10000 to 10000. Unknown fields stay in the file. Earlier reserved entries with a type and a list of port names stay as data without adding a usable type.
+
+Supply a drawing path to `list_part_types` or run `fluiddraw types drawing.fluid.json` to list that drawing's types.
+
+Programs send `add_type` or `change_type` with a complete definition in `type`. To delete an unused type, send `delete_type` with its identifier in `type`. Use `set_symbol` with `type`, `style` and `shapes`, or `restore_symbol` with `type` and `style`. Moving a port moves its line ends. Removing a port leaves loose ends at its previous location. Parts in a removed position take the first remaining position in each state. The [heat exchanger example](../examples/heat-exchanger.fluid.json) contains a complete definition and two independent fluid circuits.
+
+### States and values
 
 The first state is the default. Its set object maps **part identifiers** to positions. A missing default entry uses the first position of the type. Later states inherit missing entries from the default. A ball or solenoid valve can have a hardware normal position of open or closed. A check valve passes flow from in to out.
 

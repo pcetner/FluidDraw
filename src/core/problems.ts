@@ -54,13 +54,13 @@ export function problems(file: Schematic): Problem[] {
   }
   for (const [index, part] of doc.parts.entries()) {
     const info = partInfo(file, part), name = label(info);
-    const ports = partType(part.type).ports;
+    const ports = partType(part.type, doc).ports;
     const open = ports.filter((port) => portIsFree(doc, part.id, port.name));
     if (open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
     else if (ports.length === 2 && open.length) report("open-port", [info], `Port ${open[0]!.name} on ${name} is open, so connect it if this path should continue.`);
-    const a = partBounds(part);
+    const a = partBounds(part, doc);
     for (const other of doc.parts.slice(0, index)) {
-      const b = partBounds(other);
+      const b = partBounds(other, doc);
       if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) {
         const second = partInfo(file, other);
         report("overlap", [info, second], `${name} overlaps ${label(second)}, so move one of the parts.`);
@@ -73,7 +73,7 @@ export function problems(file: Schematic): Problem[] {
       report("reversed-check", [info, valve], `The outlet of ${name} leads to the outlet of ${label(valve)}, so check which port should face the pump.`);
     }
     for (const state of file.states) {
-      if (positionOf(file.states, state.id, part)?.position !== "running") continue;
+      if (positionOf(file.states, state.id, part, doc)?.position !== "running") continue;
       const closed = closedBoundary(file, part, state.id).map((p) => partInfo(file, p));
       if (closed.length) report("blocked-outlet", [info, ...closed], `In "${state.name}", running pump ${name} has no outlet past the closed valves (${closed.map(label).join(", ")}), so review the pump and valve positions.`, "warning", state.id);
     }

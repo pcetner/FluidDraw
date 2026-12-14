@@ -3,7 +3,7 @@
 // the markup of the page, so the page can change its look and tests can run
 // every command.
 
-import type { Part, PartTypeId, Position, Role } from "../core/model";
+import type { TypeContext, Part, PartTypeId, Position, Role } from "../core/model";
 import { setNormal } from "../core/edit";
 import { partLabel } from "../core/names";
 import { findPosition, normalPositionsOf, partType, positionsOf } from "../core/parts";
@@ -115,7 +115,7 @@ export function remove(app: App, id: string = app.stateId): Removed | undefined 
       if (app.loads !== loads || findState(app.states, state.id)) return;
       // Nothing happened since: this is the undo of that step. Else the state comes back as a new step.
       if (app.drawing === after && app.canUndo) app.undo();
-      else app.commitStates(restoreState(app.states, state, index, app.doc.parts));
+      else app.commitStates(restoreState(app.states, state, index, app.doc.parts, app.doc));
       app.showState(state.id);
     },
   };
@@ -138,9 +138,9 @@ export function showNumber(app: App, number: number): boolean {
 /** The role of the position of each part with positions in the state on the screen, and whether that state sets it. */
 export interface Shown { readonly position: string; readonly role: Role; readonly set: boolean }
 
-export function shownPosition(states: readonly State[], stateId: string, part: Pick<Part, "id" | "type">): Shown | undefined {
-  const placed = positionOf(states, stateId, part);
-  const position = placed && findPosition(part.type, placed.position);
+export function shownPosition(states: readonly State[], stateId: string, part: Pick<Part, "id" | "type">, doc?: TypeContext): Shown | undefined {
+  const placed = positionOf(states, stateId, part, doc);
+  const position = placed && findPosition(part.type, placed.position, doc);
   if (!placed || !position) return undefined;
   // The mark for "set in this state" is for the states that can follow.
   return { position: position.id, role: position.role, set: placed.set && !isDefaultState(states, stateId) };
@@ -148,7 +148,7 @@ export function shownPosition(states: readonly State[], stateId: string, part: P
 
 /** The selected parts that have positions. */
 export function selectedParts(app: App): Part[] {
-  return app.doc.parts.filter((part) => app.selection.has(part.id) && positionsOf(part.type).length > 0);
+  return app.doc.parts.filter((part) => app.selection.has(part.id) && positionsOf(part.type, app.doc).length > 0);
 }
 
 /** A change of the Default State that also changed the states that follow it. */
@@ -174,12 +174,12 @@ export function setPositions(app: App, parts: readonly Part[], choose: (part: Pa
   const kept: { part: Part; old: string; states: string[] }[] = [];
   let states = before;
   for (const part of parts) {
-    const now = positionOf(before, stateId, part);
+    const now = positionOf(before, stateId, part, app.doc);
     if (!now) continue;
     const next = choose(part, now.position);
     // In the Default State, the position that a part has already is no change.
     if (inDefault && next === now.position) continue;
-    states = setPosition(states, stateId, part, next);
+    states = setPosition(states, stateId, part, next, app.doc);
     if (!inDefault || next === now.position) continue;
     const followers = statesThatFollow(before, part.id).map((state) => state.id);
     if (followers.length > 0) kept.push({ part, old: now.position, states: followers });
@@ -196,7 +196,7 @@ export function setPositions(app: App, parts: readonly Part[], choose: (part: Pa
     keepOld() {
       if (!current()) return;
       let locked = after.states;
-      for (const item of kept) for (const id of item.states) locked = setPosition(locked, id, item.part, item.old);
+      for (const item of kept) for (const id of item.states) locked = setPosition(locked, id, item.part, item.old, app.doc);
       app.commitDrawing({ doc: after.doc, states: locked }, undefined, after);
     },
     undo() { if (current()) app.undo(); },
@@ -204,15 +204,15 @@ export function setPositions(app: App, parts: readonly Part[], choose: (part: Pa
 }
 
 /** The position after `now` in the list of the type. A valve goes from open to closed and back. */
-export function nextPosition(type: PartTypeId, now: string): string {
-  const all = positionsOf(type);
+export function nextPosition(type: PartTypeId, now: string, doc?: TypeContext): string {
+  const all = positionsOf(type, doc);
   const index = all.findIndex((position) => position.id === now);
   return all[(index + 1) % all.length]?.id ?? now;
 }
 
 /** Move each part to its next position: the key O, and a double-click on a part. */
 export function switchPositions(app: App, parts: readonly Part[] = selectedParts(app)): AlsoChanged | null {
-  return setPositions(app, parts, (part, now) => nextPosition(part.type, now));
+  return setPositions(app, parts, (part, now) => nextPosition(part.type, now, app.doc));
 }
 
 /** Remove the entries of parts from the state on the screen, so that they follow the Default State again. */
@@ -228,7 +228,7 @@ export function setNormalPosition(app: App, parts: readonly Part[], normal: stri
 }
 
 /** The name of a position inside a sentence: "open". */
-const word = (type: PartTypeId, position: string): string => (findPosition(type, position)?.name ?? position).toLowerCase();
+const word = (doc: TypeContext, type: PartTypeId, position: string): string => (findPosition(type, position, doc)?.name ?? position).toLowerCase();
 
 // ------------------------------------------ the position in every state
 
@@ -249,10 +249,10 @@ export interface StateRow {
 /** The position of a part in every state, in the order of the states. Empty for a part with no positions. */
 export function positionsInStates(app: App, part: Pick<Part, "id" | "type">): StateRow[] {
   return app.states.flatMap((state) => {
-    const placed = positionOf(app.states, state.id, part);
-    const position = placed && findPosition(part.type, placed.position);
+    const placed = positionOf(app.states, state.id, part, app.doc);
+    const position = placed && findPosition(part.type, placed.position, app.doc);
     if (!placed || !position) return [];
-    const next = findPosition(part.type, nextPosition(part.type, position.id)) ?? position;
+    const next = findPosition(part.type, nextPosition(part.type, position.id, app.doc), app.doc) ?? position;
     return [{
       id: state.id, name: state.name, shown: state.id === app.stateId,
       position: { id: position.id, label: position.name, role: position.role },
@@ -274,11 +274,11 @@ export interface ChangedIn {
  */
 export function switchPositionIn(app: App, stateId: string, part: Part): ChangedIn | null {
   const state = findState(app.states, stateId);
-  const now = positionOf(app.states, stateId, part);
+  const now = positionOf(app.states, stateId, part, app.doc);
   if (!state || !now) return null;
-  const next = nextPosition(part.type, now.position);
+  const next = nextPosition(part.type, now.position, app.doc);
   const also = setPositions(app, [part], () => next, stateId);
-  return { text: `${partLabel(app.doc, app.names, part)} is now ${word(part.type, next)} in ${state.name}.`, also };
+  return { text: `${partLabel(app.doc, app.names, part)} is now ${word(app.doc, part.type, next)} in ${state.name}.`, also };
 }
 
 // ------------------------------------------------------ the position card
@@ -311,7 +311,7 @@ export interface Card {
   readonly normal: readonly Choice[] | null;
 }
 
-const plural = (type: PartTypeId): string => `${partType(type).name.toLowerCase()}s`;
+const plural = (doc: TypeContext, type: PartTypeId): string => `${partType(type, doc).name.toLowerCase()}s`;
 
 /**
  * The card for the selection, or null if there is nothing to show: no selected
@@ -321,22 +321,22 @@ export function card(app: App): Card | null {
   const parts = selectedParts(app);
   const first = parts[0];
   if (!first) return null;
-  const positions = positionsOf(first.type);
-  if (parts.some((part) => positionsOf(part.type).length !== positions.length ||
-    positions.some((p) => !positionsOf(part.type).some((other) => other.id === p.id && other.name === p.name)))) return null;
+  const positions = positionsOf(first.type, app.doc);
+  if (parts.some((part) => positionsOf(part.type, app.doc).length !== positions.length ||
+    positions.some((p) => !positionsOf(part.type, app.doc).some((other) => other.id === p.id && other.name === p.name)))) return null;
   const states = app.states, stateId = app.stateId;
-  const placed = parts.map((part) => positionOf(states, stateId, part)!);
+  const placed = parts.map((part) => positionOf(states, stateId, part, app.doc)!);
   const base = defaultState(states);
   const inDefault = isDefaultState(states, stateId);
   const allSet = placed.every((p) => p.set), noneSet = placed.every((p) => !p.set);
   const follow = inDefault ? "default" : allSet ? "set" : noneSet ? "follows" : "mixed";
-  const normals = normalPositionsOf(first.type).filter((p) => parts.every((part) => normalPositionsOf(part.type).some((other) => other.id === p.id && other.normal === p.normal)));
+  const normals = normalPositionsOf(first.type, app.doc).filter((p) => parts.every((part) => normalPositionsOf(part.type, app.doc).some((other) => other.id === p.id && other.normal === p.normal)));
   const sameNormal = (id: string | null): boolean => parts.every((part) => (part.normal ?? null) === id);
   return {
     parts,
-    title: parts.length === 1 ? partLabel(app.doc, app.names, first) : `${parts.length} ${parts.every((p) => p.type === first.type) ? plural(first.type) : "selected parts"}`,
+    title: parts.length === 1 ? partLabel(app.doc, app.names, first) : `${parts.length} ${parts.every((p) => p.type === first.type) ? plural(app.doc, first.type) : "selected parts"}`,
     stateName: app.state.name,
-    positions: positionsOf(first.type).map((position: Position) => ({
+    positions: positionsOf(first.type, app.doc).map((position: Position) => ({
       id: position.id, label: position.name, role: position.role,
       current: placed.every((p) => p.position === position.id),
     })),
@@ -421,11 +421,11 @@ export function comparison(app: App, parts: readonly Part[] = app.doc.parts): Co
   const byId = new Map(parts.map((part) => [part.id, part]));
   return {
     from, to,
-    differences: compareStates(app.states, from.id, to.id, parts).map((change) => {
+    differences: compareStates(app.states, from.id, to.id, parts, app.doc).map((change) => {
       const part = byId.get(change.part)!;
-      const label = `${word(part.type, change.from)} → ${word(part.type, change.to)}`;
+      const label = `${word(app.doc, part.type, change.from)} → ${word(app.doc, part.type, change.to)}`;
       const side = (id: string): Difference["from"] => {
-        const position = findPosition(part.type, id);
+        const position = findPosition(part.type, id, app.doc);
         return { label: position?.name ?? id, role: position?.role ?? null };
       };
       const from = side(change.from), to = side(change.to);

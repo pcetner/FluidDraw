@@ -44,7 +44,7 @@ function tappedPart(doc: Document, line: Line, junction: string): Part | undefin
   const far = line[otherEnd(line, junction)];
   if (!isPortEnd(far)) return undefined;
   const part = findPart(doc, far.part);
-  if (!part || partType(part.type).ports.length !== 1) return undefined;
+  if (!part || partType(part.type, doc).ports.length !== 1) return undefined;
   return linesAt(doc, far).length === 1 ? part : undefined;
 }
 
@@ -79,7 +79,7 @@ export function teeAt(doc: Document, junctionId: string): Tee | undefined {
 export function tapOf(doc: Document, partId: string): Tap | undefined {
   const part = findPart(doc, partId);
   if (!part) return undefined;
-  const ports = partType(part.type).ports;
+  const ports = partType(part.type, doc).ports;
   const port = ports[0];
   if (ports.length !== 1 || !port) return undefined;
   const own = { part: partId, port: port.name };
@@ -199,7 +199,7 @@ export function slideTap(doc: Document, partId: string, at: Vec): Document | und
   if (!tap) return undefined;
   const points = runPoints(doc, tap);
   const range = limits(points);
-  const port = partType(tap.part.type).ports[0];
+  const port = partType(tap.part.type, doc).ports[0];
   if (!range || !port) return undefined;
 
   interface Choice { rank: number; score: number; t: number; at: Vec; angle: Angle }
@@ -222,7 +222,7 @@ export function slideTap(doc: Document, partId: string, at: Vec): Document | und
       const direction = rotate(port.direction, angle), offset = rotate(port.at, angle);
       const facing = dot(direction, toward) > 0;
       const pos: [number, number] = [at[0], at[1]];
-      const body = (): Rect => partBounds({ ...tap.part, at: pos, angle });
+      const body = (): Rect => partBounds({ ...tap.part, at: pos, angle }, doc);
       // Move the part along `axis` until its body is `room` clear of the run segment at `line`, on the side `to`.
       const clear = (axis: 0 | 1, line: number, to: number, room: number): void => {
         const r = body();
@@ -341,7 +341,7 @@ export interface InlineRun {
 export function inlineRun(doc: Document, partId: string): InlineRun | undefined {
   const part = findPart(doc, partId);
   if (!part) return undefined;
-  const ports = partPorts(part);
+  const ports = partPorts(part, doc);
   const p0 = ports[0], p1 = ports[1];
   if (ports.length !== 2 || !p0 || !p1) return undefined;
   if (!same(p0.direction, [0 - p1.direction[0], 0 - p1.direction[1]])) return undefined;

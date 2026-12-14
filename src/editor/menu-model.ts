@@ -3,7 +3,7 @@
 // markup, so tests can read a menu and run its commands.
 
 import type { PartTypeId, Role, Vec } from "../core/model";
-import { groups, typesIn } from "../core/parts";
+import { groupsOf, typesIn } from "../core/parts";
 import { deleteSelection, selectAll, turnSelection } from "./actions";
 import type { App } from "./app";
 import type { Hit } from "./hit";
@@ -86,9 +86,9 @@ export interface ContextHost {
 
 /** One line for each part type, under the names of the groups. A choice puts the part at `at`. */
 function partItems(app: App, at: Vec): Entry[] {
-  return groups.flatMap((group): Entry[] => [
+  return groupsOf(app.doc).flatMap((group): Entry[] => [
     { kind: "heading", text: group.name },
-    ...typesIn(group.id).map((type): Entry => ({
+    ...typesIn(group.id, app.doc).map((type): Entry => ({
       kind: "item", id: `add-${type.type}`, label: type.name, run: () => { addPartAt(app, type.type as PartTypeId, at); },
     })),
   ]);

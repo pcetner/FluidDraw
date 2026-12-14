@@ -4,11 +4,7 @@ import type { Values } from "./values";
 
 export type Vec = readonly [number, number];
 export type Angle = 0 | 90 | 180 | 270;
-export type PartTypeId =
-  | "pump" | "tank"
-  | "ball-valve" | "solenoid-valve" | "check-valve" | "relief-valve"
-  | "pressure-gauge" | "temperature-gauge" | "flow-meter"
-  | "filter";
+export type PartTypeId = string;
 /**
  * A symbol style. A drawing has one style, and every part type has a symbol
  * in each style. "iso1219": fluid power. "isa": process plants (ISA-5.1 with
@@ -16,7 +12,7 @@ export type PartTypeId =
  */
 export type StyleId = "custom" | "iso1219" | "isa";
 /** A group of part types in the parts library. */
-export type GroupId = "pumps-tanks" | "valves" | "instruments" | "treatment";
+export type GroupId = "pumps-tanks" | "valves" | "instruments" | "treatment" | "own";
 
 export interface Part extends Pick<Values, "size" | "pressureRating" | "makerModel"> {
   readonly id: string;
@@ -58,7 +54,28 @@ export interface Line extends Pick<Values, "size" | "material" | "pressure" | "p
   readonly fluid?: string;
 }
 
-export interface Document {
+/** The part definitions carried with this drawing. */
+export interface TypeContext { readonly library?: TypeLibrary }
+
+export interface TypeLibrary {
+  readonly types: readonly OwnType[];
+  readonly symbols: readonly ChangedSymbol[];
+}
+
+export interface OwnType extends Pick<PartType, "name" | "group" | "bounds" | "ports" | "paths" | "positions" | "endsPath"> {
+  readonly id: string;
+  readonly letters: string;
+  readonly shapes: readonly Shape[];
+  readonly basedOn?: string;
+}
+
+export interface ChangedSymbol {
+  readonly type: string;
+  readonly style: StyleId;
+  readonly shapes: readonly Shape[];
+}
+
+export interface Document extends TypeContext {
   readonly atmosphericPressure?: string;
   readonly extraMarks?: readonly string[];
   readonly parts: readonly Part[];
@@ -123,7 +140,7 @@ export interface PartSymbol {
 }
 
 /** What a position means for the flow. It selects the colour. */
-export type Role = "go" | "stop";
+export type Role = "go" | "stop" | "none";
 
 /** One position that a part can have in a state, for example "open". */
 export interface Position {
@@ -136,6 +153,8 @@ export interface Position {
 }
 
 export interface PartType {
+  /** Default name letters supplied by an own type. Built-ins use the naming tables. */
+  readonly letters?: string;
   readonly type: PartTypeId;
   readonly name: string;
   /** The body at angle 0, relative to the part position. One body for all styles, so a change of the style keeps every route. */
@@ -149,6 +168,8 @@ export interface PartType {
    * port says nothing about the fluid of another.
    */
   readonly paths?: readonly (readonly string[])[];
+  /** A pump outlet can discharge here, as at a tank. */
+  readonly endsPath?: boolean;
   /** The symbol in each style. Every symbol fits in `bounds`. */
   readonly symbols: Readonly<Record<StyleId, PartSymbol>>;
   /** The positions that a part of this type can have. The first is the position of a new part. */

@@ -4,7 +4,7 @@
 // the library and shows it again.
 
 import type { PartType, StyleId, Vec } from "../core/model";
-import { partTypes } from "../core/parts";
+import { allTypes } from "../core/parts";
 import { disarm } from "./actions";
 import type { App } from "./app";
 import { button, byId, element } from "./dom";
@@ -124,11 +124,12 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
   };
 
   // The tiles are made one time. A search only chooses which of them the list shows.
-  const tiles = new Map(partTypes.map((type) => [type.type, makeTile(type)]));
+  let catalog = allTypes(app.doc);
+  const tiles = new Map(catalog.map((type) => [type.type, makeTile(type)]));
   const none = element("p", "note", "No symbol has this name.");
 
   function fill(): void {
-    const found = findTypes(search.value);
+    const found = findTypes(search.value, app.doc);
     container.replaceChildren(...found.flatMap(({ group, types }) => {
       const list = element("div", "tiles");
       list.setAttribute("role", "group");
@@ -168,6 +169,14 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
   // The symbols have the style of the drawing.
   let drawn: StyleId | null = null;
   app.draw(() => {
+    const next = allTypes(app.doc);
+    if (catalog !== next) {
+      catalog = next;
+      tiles.clear();
+      for (const type of next) tiles.set(type.type, makeTile(type));
+      fill();
+      drawn = null;
+    }
     if (drawn !== app.style) {
       drawn = app.style;
       for (const { type, picture } of tiles.values()) picture.replaceChildren(symbol(type, app.style));

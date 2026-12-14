@@ -10,10 +10,9 @@
 // name for the page and a colour role. In every style, the symbol of a position
 // differs from the others in shape and not only in colour.
 //
-// A new part type needs only data: a file in part-types, its ID in model.ts,
-// and a line in the list here.
+// Built-in types come from part-types. Each document can extend this catalog.
 
-import type { GroupId, PartSymbol, PartType, PartTypeId, Position, StyleId } from "./model";
+import type { TypeContext, TypeLibrary, GroupId, PartSymbol, PartType, PartTypeId, Position, StyleId } from "./model";
 import { ballValve } from "./part-types/ball-valve";
 import { checkValve } from "./part-types/check-valve";
 import { filter } from "./part-types/filter";
@@ -60,6 +59,10 @@ export const groups: readonly Group[] = [
   { id: "treatment", name: "Treatment" },
 ];
 
+const ownGroup: Group = { id: "own", name: "Own symbols" };
+export const groupsOf = (doc?: TypeContext): readonly Group[] =>
+  doc?.library?.types.some((t) => t.group === "own") ? [...groups, ownGroup] : groups;
+
 // ------------------------------------------------------------- part types
 
 /** The part types, in the order of the parts library. */
@@ -70,25 +73,43 @@ export const partTypes: readonly PartType[] = [
   filter,
 ];
 
-const byId = Object.fromEntries(partTypes.map((type) => [type.type, type])) as Record<PartTypeId, PartType>;
+const catalog = (list: readonly PartType[]) => ({ list, byId: new Map(list.map((t) => [t.type, t])) });
+const builtIns = catalog(partTypes);
+const catalogs = new WeakMap<TypeLibrary, ReturnType<typeof catalog>>();
 
-/** The part types of one group, in the order of the parts library. */
-export const typesIn = (group: GroupId): PartType[] => partTypes.filter((type) => type.group === group);
+function catalogOf(doc?: TypeContext) {
+  const library = doc?.library;
+  if (!library) return builtIns;
+  let known = catalogs.get(library);
+  if (known) return known;
+  const list = new Map(builtIns.byId);
+  for (const { type, style, shapes } of library.symbols) {
+    const base = list.get(type)!;
+    list.set(type, { ...base, symbols: { ...base.symbols, [style]: { shapes, status: "own design", sources: [] } } });
+  }
+  for (const own of library.types) {
+    const symbol: PartSymbol = { shapes: own.shapes, status: "own design", sources: [] };
+    list.set(own.id, { ...own, type: own.id, symbols: { custom: symbol, iso1219: symbol, isa: symbol } });
+  }
+  known = { list: [...list.values()], byId: list };
+  catalogs.set(library, known);
+  return known;
+}
 
-/** The symbol of a part type in a style. */
+export const allTypes = (doc?: TypeContext): readonly PartType[] => catalogOf(doc).list;
+export const typesIn = (group: GroupId, doc?: TypeContext): PartType[] => allTypes(doc).filter((type) => type.group === group);
+
 export const symbolOf = (type: PartType, style: StyleId): PartSymbol => type.symbols[style];
 
-export const partType = (type: PartTypeId): PartType => byId[type];
+export function partType(type: PartTypeId, doc?: TypeContext): PartType {
+  const found = catalogOf(doc).byId.get(type);
+  if (!found) throw new Error(`The drawing has no part type "${type}".`);
+  return found;
+}
 
 const NONE: readonly Position[] = [];
-
-/** The positions that a part of this type can have. Empty for a type with no positions, such as a gauge. */
-export const positionsOf = (type: PartTypeId): readonly Position[] => byId[type].positions ?? NONE;
-
-/** One position of a type, or undefined if the type does not have it. */
-export const findPosition = (type: PartTypeId, id: string): Position | undefined =>
-  positionsOf(type).find((position) => position.id === id);
-
-/** The positions of a type that can be a normal position. Empty for a type with no such fact, such as a pump. */
-export const normalPositionsOf = (type: PartTypeId): readonly Position[] =>
-  positionsOf(type).filter((position) => position.normal !== undefined);
+export const positionsOf = (type: PartTypeId, doc?: TypeContext): readonly Position[] => partType(type, doc).positions ?? NONE;
+export const findPosition = (type: PartTypeId, id: string, doc?: TypeContext): Position | undefined =>
+  positionsOf(type, doc).find((position) => position.id === id);
+export const normalPositionsOf = (type: PartTypeId, doc?: TypeContext): readonly Position[] =>
+  positionsOf(type, doc).filter((position) => position.normal !== undefined);

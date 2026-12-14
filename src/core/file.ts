@@ -1,7 +1,6 @@
 // The schematic file: text that a person, a program or git can read.
 //
-// The file names the symbol style of the drawing, and it has no copy of a
-// symbol: the symbols come from the FluidDraw that opens the file.
+// The file names the symbol style and carries the drawing's own types and symbol changes.
 //
 // "fluids" lists the fluids of the drawing, and a line names its fluid by ID.
 // A part has its "number", and a "name" if the user typed one. The letters of
@@ -18,7 +17,7 @@
 // or line end they stay on the object itself, so every edit that copies the
 // object keeps them. At the top level they are in `more`.
 
-import type { Angle, Document, End, Junction, Line, Part, PartType, StyleId, Vec } from "./model";
+import type { Angle, Document, End, Junction, Line, Part, PartType, TypeLibrary, StyleId, Vec } from "./model";
 import { isJunctionEnd, isPortEnd } from "./model";
 import type { Json, JsonObject } from "./json";
 import { equalData, FORBIDDEN_NAMES, parseJson } from "./json";
@@ -27,7 +26,8 @@ import {
   BUILT_IN_FLUIDS, COLOR, DEFAULT_NAMING, MAX_AREA, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS, MAX_NAME, MAX_NUMBER,
   NEW_DRAWING_FLUIDS, duplicatePartNames, findFluid, findNameStyle, lettersProblem, nameStyles, settle,
 } from "./names";
-import { DEFAULT_STYLE, findStyle, normalPositionsOf, partTypes, positionsOf, styles } from "./parts";
+import { DEFAULT_STYLE, allTypes, findStyle, normalPositionsOf, positionsOf, styles } from "./parts";
+import { readTypeLibrary, reservedType } from "./read-library";
 import type { State } from "./states";
 import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
 import type { Field, ValueEntry, Values } from "./values";
@@ -64,7 +64,7 @@ export interface Schematic {
   // Reserved for later steps. This version keeps what is in them.
   readonly revisions: readonly Json[];
   readonly children: readonly Json[];
-  /** The library as the file has it. `naming` replaces its "naming" when the file is written. */
+  /** Reserved records, field order and unknown library fields. Active definitions live in doc.library. */
   readonly library: JsonObject;
   /** Top-level fields that this version does not know. */
   readonly more: JsonObject;
@@ -148,10 +148,28 @@ const namingText = (naming: Naming): string => object([
   ...(naming.area !== DEFAULT_NAMING.area ? [["area", String(naming.area)] as const] : []),
   ...unknown(naming, NAMING),
 ]);
-const libraryText = (library: JsonObject, naming: Naming): string => object([
-  ...Object.entries(library).map(([name, value]) => [name, name === "naming" ? namingText(naming) : compact(value)] as const),
-  ...(has(library, "naming") ? [] : [["naming", namingText(naming)] as const]),
-]);
+/** Keep each port, position and shape on its own line for readable changes. */
+function definitionText(item: object): string {
+  const fields = Object.entries(item).filter(([, value]) => value !== undefined).map(([key, value]) => {
+    const text = ["ports", "positions", "shapes"].includes(key) && Array.isArray(value) && value.length
+      ? `[\n${value.map((v) => "          " + compact(v)).join(",\n")}\n        ]` : compact(value);
+    return `        ${quote(key)}: ${text}`;
+  });
+  return `{\n${fields.join(",\n")}\n      }`;
+}
+function libraryText(library: JsonObject, naming: Naming, definitions?: TypeLibrary): string {
+  const fields = new Map(Object.entries(library).map(([name, value]) =>
+    [name, name === "naming" ? namingText(naming) : compact(value)]));
+  if (definitions) {
+    for (const key of ["types", "symbols"] as const) {
+      const saved = library[key];
+      const rows = [...(isList(saved) ? saved.map(compact) : []), ...definitions[key].map(definitionText)];
+      if (rows.length) fields.set(key, `[\n${rows.map((r) => "      " + r).join(",\n")}\n    ]`);
+    }
+  }
+  fields.set("naming", namingText(naming));
+  return object([...fields]);
+}
 function valueFields(item: Values, keys: readonly Field[]): Pair[] {
   return keys.flatMap((key): Pair[] => {
     const entries = item[key]?.map((entry) => {
@@ -218,7 +236,7 @@ export function write(file: Schematic): string {
     ["states", rows(file.states.map(stateText))],
     ["revisions", rows(file.revisions.map(compact))],
     ["children", rows(file.children.map(compact))],
-    ["library", libraryText(file.library, file.naming)],
+    ["library", libraryText(file.library, file.naming, doc.library)],
     ...unknown(file.more, TOP),
   ];
   return `{\n${fields.map(([name, text]) => `  ${quote(name)}: ${text}`).join(",\n")}\n}\n`;
@@ -245,7 +263,6 @@ export { ID as FILE_ID };
 const COUNTED_ID = /^([pjl])([1-9]\d{0,14})$/;
 const COUNTED_STATE = /^s([1-9]\d{0,14})$/;
 const COUNTER: Readonly<Record<string, keyof LastId>> = { p: "part", j: "junction", l: "line" };
-const types: ReadonlyMap<string, PartType> = new Map(partTypes.map((type) => [type.type, type]));
 
 const named = (names: readonly string[]): string => {
   const quoted = names.map((name) => `"${name}"`);
@@ -474,6 +491,17 @@ function readChecked(text: string, exactNumbers: boolean): ReadResult {
     return values;
   }
 
+  let library = isObject(top["library"]) ? top["library"] : defaultLibrary();
+  try {
+    const definitions = readTypeLibrary(library);
+    if (definitions) {
+      settings = { ...settings, library: definitions };
+      // Only reserved records and unknown fields stay outside the editable document.
+      library = { ...library, ...(isList(library.types) && { types: library.types.filter(reservedType) }),
+        ...(isList(library.symbols) && { symbols: [] }) };
+    }
+  } catch (error) { problems.push((error as Error).message); }
+  const types = new Map(allTypes(settings).map((t) => [t.type, t]));
   // Parts
   const parts: Part[] = [];
   /** The type of each part by ID. Undefined for a part with an unknown type. */
@@ -493,7 +521,7 @@ function readChecked(text: string, exactNumbers: boolean): ReadResult {
     const normal = raw["normal"];
     let normalOk = true;
     if (normal !== undefined && type) {
-      const allowed = normalPositionsOf(type.type).map((position) => position.id);
+      const allowed = normalPositionsOf(type.type, settings).map((position) => position.id);
       if (allowed.length === 0) {
         normalOk = false;
         problems.push(`${place}: has "normal", but a part of the type "${type.type}" has no normal position. Remove "normal".`);
@@ -676,7 +704,7 @@ function readChecked(text: string, exactNumbers: boolean): ReadResult {
         }
         const type = partType.get(part);
         if (!type) continue;   // the part has its own problem
-        const allowed = positionsOf(type.type).map((p) => p.id);
+        const allowed = positionsOf(type.type, settings).map((p) => p.id);
         if (allowed.length === 0) {
           problems.push(`${place}: "set" gives part "${part}" a position, but a part of the type "${type.type}" has no positions. Remove the entry.`);
           setOk = false;
@@ -701,9 +729,7 @@ function readChecked(text: string, exactNumbers: boolean): ReadResult {
 
   const revisions = listField(top, "revisions", [], problems);
   const children = listField(top, "children", [], problems);
-  let library = defaultLibrary();
-  if (isObject(top["library"])) library = top["library"];
-  else if (top["library"] !== undefined) {
+  if (top["library"] !== undefined && !isObject(top["library"])) {
     problems.push(`"library" must be an object such as {"types": [], "symbols": [], "naming": {}}, but it is ${show(top["library"])}.`);
   }
 
@@ -785,7 +811,13 @@ export function checkedWrite(file: Schematic) {
   const text = write(file), reopened = read(text);
   if (!reopened.ok) return reopened;
   // The editable naming object replaces the original copy in the library.
-  const content = (f: Schematic) => ({...f, library: {...f.library, naming: f.naming}});
+  const content = (f: Schematic) => {
+    const {library, ...plain} = f.doc;
+    const empty = library && !library.types.length && !library.symbols.length && Object.keys(library).length === 2;
+    return {...f, doc: empty ? plain : f.doc,
+      library: {...(library?.types.length && {types: []}), ...(library?.symbols.length && {symbols: []}),
+        ...f.library, naming: f.naming}};
+  };
   if (!equalData(content(file), content(reopened.file))) return {ok: false,
     problems: ["This file cannot be saved without losing data. Use coordinates with at most six decimal places and preserve all file fields."]} as const;
   return {ok: true, text} as const;

@@ -44,7 +44,7 @@ app.draw(() => {
   app.labels = render(layers, {
     doc: app.shown, style: app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
     hover: app.hover, overlay: app.overlay, view: app.view,
-    position: (part) => shownPosition(app.states, app.stateId, part),
+    position: (part) => shownPosition(app.states, app.stateId, part, app.doc),
     differences: comparison(app, app.shown.parts)?.differences ?? null,
     // The names are those of the committed drawing, so no name changes in the middle of a drag.
     names: app.showNames ? partNames(app.doc, app.names) : null,

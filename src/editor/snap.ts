@@ -26,7 +26,7 @@ export function alignmentPoints(doc: Document, moved: Selection): Vec[] {
   const points: Vec[] = [];
   for (const part of doc.parts) {
     if (parts.has(part.id)) continue;
-    points.push(part.at, ...partPorts(part).map((port) => port.at));
+    points.push(part.at, ...partPorts(part, doc).map((port) => port.at));
   }
   for (const junction of doc.junctions) if (!junctions.has(junction.id)) points.push(junction.at);
   return points;

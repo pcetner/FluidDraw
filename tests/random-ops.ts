@@ -55,10 +55,10 @@ export function random(seed: number): () => number {
 const TYPES: readonly PartTypeId[] = partTypes.map((type) => type.type);
 const WIDTH = 360, HEIGHT = 240;
 
-export function randomOps(seed: number): Op[] {
+export function randomOps(seed: number, types = TYPES): Op[] {
   const r = random(seed);
   const int = (lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1));
-  const type = (): PartTypeId => TYPES[int(0, TYPES.length - 1)]!;
+  const type = (): PartTypeId => types[int(0, types.length - 1)]!;
   const grid = (): Vec => [int(0, WIDTH / 10) * 10, int(0, HEIGHT / 10) * 10];
   const offsets = (): Vec[] => Array.from({ length: int(1, 4) }, (): Vec => [int(-160, 160), int(-120, 120)]);
   const target = (): Target => {
@@ -92,7 +92,7 @@ export interface State { doc: Document; readonly history: Document[]; readonly i
 
 export const pickFrom = <T>(list: readonly T[], pick: number): T | undefined => list[Math.floor(pick * list.length)];
 const allPorts = (doc: Document): { end: PortEnd; at: Vec }[] =>
-  doc.parts.flatMap((part) => partPorts(part).map((port) => ({ end: { part: part.id, port: port.name }, at: port.at })));
+  doc.parts.flatMap((part) => partPorts(part, doc).map((port) => ({ end: { part: part.id, port: port.name }, at: port.at })));
 
 /** The ports of one kind. If there is none of that kind, all ports. */
 export function somePorts(doc: Document, kind: "any" | "free" | "tap"): { end: PortEnd; at: Vec }[] {
@@ -136,9 +136,9 @@ export function apply(state: State, op: Op): Document {
   switch (op.kind) {
     case "add": {
       let at = op.at;
-      const bounds = partType(op.type).bounds;
+      const bounds = partType(op.type, doc).bounds;
       const covered = (p: Vec): boolean => doc.parts.some((part) =>
-        rectsOverlap(grow(partBounds(part), 10), { x0: p[0] + bounds.x0, y0: p[1] + bounds.y0, x1: p[0] + bounds.x1, y1: p[1] + bounds.y1 }));
+        rectsOverlap(grow(partBounds(part, doc), 10), { x0: p[0] + bounds.x0, y0: p[1] + bounds.y0, x1: p[0] + bounds.x1, y1: p[1] + bounds.y1 }));
       for (let tries = 0; op.clear && tries < 12 && covered(at); tries++) at = [at[0] + 60, at[1]];
       return newPart(ctx, op.type).plan(at, false).commit();
     }
@@ -147,7 +147,7 @@ export function apply(state: State, op: Op): Document {
       const point = line && along(lineRoute(doc, line), op.t);
       if (!point) return doc;
       // A part with one port, such as a gauge, is dropped with its port on the line. Other parts are dropped with their middle on it.
-      const ports = partType(op.type).ports;
+      const ports = partType(op.type, doc).ports;
       const at: Vec = ports.length === 1 ? [point[0] - ports[0]!.at[0], point[1] - ports[0]!.at[1]] : point;
       return newPart(ctx, op.type).plan(at, false).commit();
     }
@@ -264,7 +264,7 @@ export const isStateOp = (op: AnyOp): op is StateOp => STATE_KINDS.has(op.kind);
  * between its operations. The operations on the drawing are the same and in
  * the same order, so the drawing goes through the same documents.
  */
-export function randomOpsWithStates(seed: number): AnyOp[] {
+export function randomOpsWithStates(seed: number, types = TYPES): AnyOp[] {
   const r = random((seed * 2654435761) ^ 0x5bd1e995);
   const stateOp = (): StateOp => {
     const roll = r();
@@ -279,7 +279,7 @@ export function randomOpsWithStates(seed: number): AnyOp[] {
     return { kind: "style", pick: r() };
   };
   const ops: AnyOp[] = [];
-  for (const op of randomOps(seed)) {
+  for (const op of randomOps(seed, types)) {
     ops.push(op);
     // No state operation before the first parts are there.
     if (ops.length < 3) continue;
@@ -303,13 +303,13 @@ export function applyToApp(app: App, op: AnyOp): string | undefined {
     return undefined;
   }
   const state = "state" in op ? pickFrom(app.states, op.state) : undefined;
-  const withPositions = app.doc.parts.filter((part) => positionsOf(part.type).length > 0);
+  const withPositions = app.doc.parts.filter((part) => positionsOf(part.type, app.doc).length > 0);
   switch (op.kind) {
     case "set-position": {
       const part = pickFrom(withPositions, op.pick);
       if (!state || !part) return undefined;
       app.showState(state.id);
-      const position = pickFrom(positionsOf(part.type), op.position)!.id;
+      const position = pickFrom(positionsOf(part.type, app.doc), op.position)!.id;
       const also = setPositions(app, [part], () => position);
       // Half of the time the user keeps the old position in the states that followed.
       if (also && op.position * 10 % 1 < 0.5) also.keepOld();
@@ -336,10 +336,10 @@ export function applyToApp(app: App, op: AnyOp): string | undefined {
       if (state) rename(app, state.id, pickFrom(NAMES, op.name)!);
       return undefined;
     case "normal": {
-      const valves = app.doc.parts.filter((part) => normalPositionsOf(part.type).length > 0);
+      const valves = app.doc.parts.filter((part) => normalPositionsOf(part.type, app.doc).length > 0);
       const part = pickFrom(valves, op.pick);
       if (!part) return undefined;
-      const choices = [null, ...normalPositionsOf(part.type).map((position) => position.id)];
+      const choices = [null, ...normalPositionsOf(part.type, app.doc).map((position) => position.id)];
       setNormalPosition(app, [part], pickFrom(choices, op.value)!);
       return undefined;
     }

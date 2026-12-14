@@ -11,10 +11,10 @@
 // Every function takes a document and returns a new document. No function
 // changes its input, and each returns its input when there is nothing to change.
 
-import type { Document, End, Line, Part, PartType, PartTypeId } from "./model";
+import type { TypeContext, Document, End, Line, Part, PartType, PartTypeId } from "./model";
 import { findLine, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partBounds } from "./geometry";
-import { partType } from "./parts";
+import { allTypes, partType } from "./parts";
 
 // ----------------------------------------------------------------- fluids
 
@@ -208,7 +208,13 @@ export interface Names {
   readonly naming: Naming;
 }
 
-export const lettersOf = (naming: Naming, type: PartTypeId): string => naming.letters[type] ?? styleOf(naming).letters[type];
+const defaultLetters = (naming: Naming, type: PartTypeId, doc?: TypeContext): string =>
+  styleOf(naming).letters[type] ?? partType(type, doc).letters!;
+export const lettersOf = (naming: Naming, type: PartTypeId, doc?: TypeContext): string =>
+  Object.hasOwn(naming.letters, type) ? naming.letters[type]! : defaultLetters(naming, type, doc);
+
+export const lettersFree = (doc: TypeContext, naming: Naming, letters: string, except?: string): boolean =>
+  !allTypes(doc).some((t) => t.type !== except && nameKey(lettersOf(naming, t.type, doc)) === nameKey(letters));
 
 export type LettersProblem = "empty" | "long" | "space";
 
@@ -221,10 +227,10 @@ export function lettersProblem(text: string, max: number = MAX_LETTERS): Letters
 }
 
 /** Give a part type other letters. The default letters of the style remove the entry. */
-export function setLetters(naming: Naming, type: PartTypeId, letters: string): Naming {
-  if (lettersOf(naming, type) === letters || lettersProblem(letters)) return naming;
+export function setLetters(naming: Naming, type: PartTypeId, letters: string, doc?: TypeContext): Naming {
+  if (lettersOf(naming, type, doc) === letters || lettersProblem(letters)) return naming;
   const { [type]: _old, ...rest } = naming.letters;
-  return { ...naming, letters: letters === styleOf(naming).letters[type] ? rest : { ...rest, [type]: letters } };
+  return { ...naming, letters: letters === defaultLetters(naming, type, doc) ? rest : { ...rest, [type]: letters } };
 }
 
 /** Use another name style. The table has the default letters of that style. */
@@ -283,7 +289,7 @@ export function connectedLines(doc: Document, lineId: string): Line[] {
   const start = findLine(doc, lineId);
   if (!start) return [];
   const index = linesByEnd(doc);
-  const types = new Map(doc.parts.map((part) => [part.id, partType(part.type)]));
+  const types = new Map(doc.parts.map((part) => [part.id, partType(part.type, doc)]));
   const found: Line[] = [start];
   const seenLines = new Set<string>([start.id]), seenEnds = new Set<string>();
   const visit = (key: string): void => {
@@ -333,7 +339,7 @@ export function setFluid(doc: Document, lineId: string | readonly string[], flui
  */
 export function partFluid(doc: Document, part: Pick<Part, "id" | "type">): string | undefined {
   const index = linesByEnd(doc);
-  for (const port of partType(part.type).ports) {
+  for (const port of partType(part.type, doc).ports) {
     for (const line of index.get(portKey(part.id, port.name)) ?? []) if (line.fluid !== undefined) return line.fluid;
   }
   return undefined;
@@ -363,7 +369,7 @@ export const nameKey = (name: string): string => name.toUpperCase();
 
 /** The prefix of a part: the letter of its fluid, if the style has one, and the letters of its type. */
 export function prefixOf(doc: Document, part: Pick<Part, "id" | "type">, names: Names): string {
-  const letters = lettersOf(names.naming, part.type);
+  const letters = lettersOf(names.naming, part.type, doc);
   if (!styleOf(names.naming).fluid) return letters;
   return `${findFluid(names.fluids, partFluid(doc, part))?.letter ?? ""}${letters}`;
 }
@@ -377,9 +383,9 @@ export function suggestionFor(doc: Document, part: Part, names: Names): string {
 }
 
 /** What the settings show as an example for a part type: the name of its first part on a line of the first fluid. */
-export function exampleName(names: Names, type: PartTypeId): string {
+export function exampleName(names: Names, type: PartTypeId, doc?: TypeContext): string {
   const style = styleOf(names.naming);
-  return style.form(`${style.fluid ? names.fluids[0]?.letter ?? "" : ""}${lettersOf(names.naming, type)}`, names.naming.area, 1);
+  return style.form(`${style.fluid ? names.fluids[0]?.letter ?? "" : ""}${lettersOf(names.naming, type, doc)}`, names.naming.area, 1);
 }
 
 const nameCache = new WeakMap<Document, { readonly fluids: readonly Fluid[]; readonly naming: Naming; readonly map: ReadonlyMap<string, string> }>();
@@ -407,7 +413,7 @@ export function duplicatePartNames(doc: Document, names: Names) {
 
 /** The name of a part as a sentence uses it. A part with no name yet has the name of its type. */
 export function partLabel(doc: Document, names: Names, part: Pick<Part, "id" | "type">): string {
-  return partNames(doc, names).get(part.id) || partType(part.type).name;
+  return partNames(doc, names).get(part.id) || partType(part.type, doc).name;
 }
 
 /** The lowest number that gives the prefix a name that no part has. The name is then taken. */
@@ -467,7 +473,7 @@ export function settle(doc: Document, names: Names, before?: { readonly doc: Doc
 export function numberAgain(doc: Document, names: Names): Document {
   const taken = new Set<string>();
   for (const part of doc.parts) if (part.name !== undefined) taken.add(nameKey(part.name));
-  const middle = (part: Part): readonly [number, number] => { const b = partBounds(part); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
+  const middle = (part: Part): readonly [number, number] => { const b = partBounds(part, doc); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
   const order = doc.parts.filter((part) => part.name === undefined)
     .map((part) => ({ part, at: middle(part) }))
     .sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1]);

@@ -4,7 +4,7 @@
 
 import type { Angle, PartSymbol, PartType, Position, Rect, StyleId, Vec } from "../core/model";
 import { rectOf, rotate } from "../core/geometry";
-import { groups, positionsOf, styles, symbolOf, typesIn } from "../core/parts";
+import { groups, styles, symbolOf, typesIn } from "../core/parts";
 import { svg, symbol } from "../editor/symbol";
 
 /** Room around the body of a part in its drawing, in page units. */
@@ -62,7 +62,7 @@ function picture(type: PartType, style: StyleId, position: Position | undefined)
 
 function figures(type: PartType, style: StyleId): HTMLElement {
   const row = element("div", "figures");
-  const positions = positionsOf(type.type);
+  const positions = type.positions ?? [];
   for (const position of positions.length > 0 ? positions : [undefined]) {
     const figure = element("figure");
     figure.append(picture(type, style, position));
@@ -109,7 +109,7 @@ function facts(type: PartType): HTMLElement {
   const box = element("div", "facts");
   const ports = type.ports.map((port) => port.name).join(", ");
   box.append(element("span", "", `${type.ports.length === 1 ? "Port" : "Ports"}: ${ports}`));
-  const positions = positionsOf(type.type);
+  const positions = type.positions ?? [];
   box.append(element("span", "", positions.length === 0 ? "No positions"
     : `Positions: ${positions.map((position) => position.name.toLowerCase()).join(", ")}`));
   const b = type.bounds;

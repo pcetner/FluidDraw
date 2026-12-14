@@ -106,7 +106,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
 
   /** The point in the window at the upper right corner of a part, with a small gap. */
   function beside(part: Part): Vec {
-    const b = partBounds(part), r = stage.getBoundingClientRect();
+    const b = partBounds(part, app.doc), r = stage.getBoundingClientRect();
     const at = toScreen(app.view, [b.x1, b.y0]);
     return [at[0] + r.left + 8, at[1] + r.top];
   }

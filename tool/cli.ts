@@ -5,7 +5,6 @@ import { stdin } from "node:process";
 import { tools } from "./actions";
 import { Files, Usage } from "./files";
 import { serve } from "./mcp";
-import { listPartTypes } from "../src/core/describe";
 import { parseJson } from "../src/core/json";
 import format from "../docs/format.md?raw";
 export { newSchematic, read, write } from "../src/core/file";
@@ -22,7 +21,7 @@ const help = `FluidDraw reads and writes local schematic files. Each command acc
   fluiddraw render loop.fluid.json --state "Drain mode" --theme dark --out drawing.svg
   fluiddraw diff old.fluid.json loop.fluid.json
   fluiddraw edit loop.fluid.json operations.json
-  fluiddraw types
+  fluiddraw types [drawing.fluid.json]
   fluiddraw format
   fluiddraw mcp --root .
 Use - in place of operations.json to read the list from standard input.
@@ -47,7 +46,7 @@ async function main(args: string[]) {
   const [cmd, ...rest] = args;
   const flags = cmd === "render" ? ["state", "theme", "out"] : cmd === "new" ? ["title"] : [];
   const {options, positional} = argumentsOf(rest, [...flags, "root"]);
-  const count = cmd === "edit" || cmd === "diff" ? 2 : ["types", "format", "mcp"].includes(cmd!) ? 0 : 1;
+  const count = cmd === "edit" || cmd === "diff" ? 2 : cmd === "types" ? Math.min(1, positional.length) : ["format", "mcp"].includes(cmd!) ? 0 : 1;
   if (positional.length !== count) throw new Usage(`The ${cmd} command takes ${count} positional arguments.\n${help}`);
   const files = await Files.under(options.root), [path, other] = positional;
   const {root: _root, ...params} = options;
@@ -71,7 +70,7 @@ async function main(args: string[]) {
       break;
     }
     case "mcp": await serve(files); return 0;
-    case "types": console.log(listPartTypes()); return 0;
+    case "types": output = await tools.list_part_types.call(files, {path}); break;
     case "format": process.stdout.write(format); return 0;
     default: throw new Usage(`Unknown command "${cmd}".\n${help}`);
   }

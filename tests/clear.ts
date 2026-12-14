@@ -46,7 +46,7 @@ export function throughBodies(doc: Document): { line: Line; part: string }[] {
     const own = [line.from, line.to].flatMap((end) => (isPortEnd(end) ? [end.part] : []));
     for (const part of doc.parts) {
       const margin = own.includes(part.id) ? 1 : 0;
-      if (segments(lineRoute(doc, line)).some((s) => entersRect(s, partBounds(part), margin))) out.push({ line, part: part.id });
+      if (segments(lineRoute(doc, line)).some((s) => entersRect(s, partBounds(part, doc), margin))) out.push({ line, part: part.id });
     }
   }
   return out;
@@ -89,7 +89,7 @@ export function clearRouteExists(doc: Document, line: Line): boolean {
   const own = [line.from, line.to].flatMap((end) => (isPortEnd(end) ? [end.part] : []));
   // Bodies as closed rectangles. The body of a part at an end of the line counts 1 unit inside its edge.
   const bodies: Rect[] = doc.parts.map((part) => {
-    const r = partBounds(part), m = own.includes(part.id) ? 1 : 0;
+    const r = partBounds(part, doc), m = own.includes(part.id) ? 1 : 0;
     return { x0: r.x0 + m, y0: r.y0 + m, x1: r.x1 - m, y1: r.y1 - m };
   });
   // An end on a body has no clear route. This needs no search.

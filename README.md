@@ -69,7 +69,7 @@ Each save writes a temporary file in the destination folder. Edits replace the o
 
 ## Connect Claude to the local server
 
-Build the tool first. The examples assume the project is in `C:\FluidDraw` on Windows or `/Users/peter/FluidDraw` on macOS. They use its existing `examples` folder as the root. Substitute your actual absolute paths. To find the Node executable, run `node -p "process.execPath"`. Paths passed to tools are relative to the root unless absolute. Download a file from the browser, edit it with Claude, then reopen the file in FluidDraw.
+Build the tool first. The examples assume the project is in `C:\FluidDraw` on Windows or `/Users/you/FluidDraw` on macOS. They use its existing `examples` folder as the root. Substitute your actual absolute paths. To find the Node executable, run `node -p "process.execPath"`. Paths passed to tools are relative to the root unless absolute. Download a file from the browser, edit it with Claude, then reopen the file in FluidDraw.
 
 **Claude Code.** Run the command for your system, then use `claude mcp list` to check the connection. [Claude Code setup](https://code.claude.com/docs/en/mcp)
 
@@ -82,7 +82,7 @@ claude mcp add --transport stdio fluiddraw -- "C:\Program Files\nodejs\node.exe"
 macOS
 
 ```sh
-claude mcp add --transport stdio fluiddraw -- /opt/homebrew/bin/node /Users/peter/FluidDraw/build/fluiddraw.js mcp --root /Users/peter/FluidDraw/examples
+claude mcp add --transport stdio fluiddraw -- /opt/homebrew/bin/node /Users/you/FluidDraw/build/fluiddraw.js mcp --root /Users/you/FluidDraw/examples
 ```
 
 **Claude Desktop.** Open Settings, Developer, Edit Config. Add the `fluiddraw` entry under `mcpServers`, save and restart Claude Desktop. The same JSON works in a Claude Code project file named `.mcp.json`. [Local server setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
@@ -96,7 +96,7 @@ Windows (`%APPDATA%\Claude\claude_desktop_config.json`)
 macOS (`~/Library/Application Support/Claude/claude_desktop_config.json`)
 
 ```json
-{"mcpServers":{"fluiddraw":{"command":"/opt/homebrew/bin/node","args":["/Users/peter/FluidDraw/build/fluiddraw.js","mcp","--root","/Users/peter/FluidDraw/examples"]}}}
+{"mcpServers":{"fluiddraw":{"command":"/opt/homebrew/bin/node","args":["/Users/you/FluidDraw/build/fluiddraw.js","mcp","--root","/Users/you/FluidDraw/examples"]}}}
 ```
 
 Ask Claude to describe `drain-mode.fluid.json` and draw its Drain mode state. The Model Context Protocol (MCP) server advertises seven tools and the complete edit schema. It uses one JSON-RPC message per line over standard input and output.
