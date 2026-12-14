@@ -1,5 +1,5 @@
-/* FluidDraw step 1. The colours are the ThermoDraw palette, light and dark.
-   Blue marks what is selected or what a drag will connect to.
+/* FluidDraw step 1. Dark is the default, in sand colours. Light is the ThermoDraw palette.
+   Gold (blue in light) marks what is selected or what a drag will connect to.
    Red marks a loose end. The accent colour is for the page controls. */
 
 @font-face{font-family:"FluidDraw Sans";font-weight:400;font-style:normal;font-display:swap;
@@ -8,25 +8,17 @@
            src:url("../fonts/thermodraw-sans-600.woff2") format("woff2")}
 
 :root{
+  --paper:#1c1611; --panel:#282019; --ink:#f1e4cd; --ink-2:#c4b296; --ink-3:#9a8a72;
+  --rule:#43382b; --accent:#dfa56b; --tint:#32281f;
+  --select:#f2c46d; --loose:#f27d68;
+  --sans:"FluidDraw Sans","Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
   --paper:#fcfcfd; --panel:#fff; --ink:#16181d; --ink-2:#565b66; --ink-3:#8b909b;
   --rule:#e2e4e9; --accent:#b4442c; --tint:#f4f5f8;
   --select:#245db0; --loose:#b4442c;
-  --sans:"FluidDraw Sans","Helvetica Neue",Arial,sans-serif;
   color-scheme:light;
-}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    --paper:#0f1115; --panel:#171a1f; --ink:#e9e7e2; --ink-2:#a2a7b2; --ink-3:#727884;
-    --rule:#2a2e36; --accent:#e8996b; --tint:#1b1f26;
-    --select:#89b4fa; --loose:#f09282;
-    color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --paper:#0f1115; --panel:#171a1f; --ink:#e9e7e2; --ink-2:#a2a7b2; --ink-3:#727884;
-  --rule:#2a2e36; --accent:#e8996b; --tint:#1b1f26;
-  --select:#89b4fa; --loose:#f09282;
-  color-scheme:dark;
 }
 
 *{box-sizing:border-box}
@@ -111,7 +103,9 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 /* things that lie over the drawing area */
 #hint{position:absolute;left:0;right:0;top:24%;margin:0;text-align:center;pointer-events:none;
       color:var(--ink-3);font-size:15px}
-.panel{position:absolute;left:12px;bottom:12px;z-index:3;width:292px;max-height:calc(100% - 24px);overflow-y:auto;
+#hint.status{top:14px;left:50%;right:auto;transform:translateX(-50%);padding:6px 14px;white-space:nowrap;z-index:4;
+             background:var(--panel);border:1px solid var(--select);border-radius:999px;color:var(--ink);font-size:13px}
+.panel{position:absolute;left:12px;bottom:12px;z-index:3;width:312px;max-height:calc(100% - 24px);overflow-y:auto;
        background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:10px 12px 12px;
        box-shadow:0 6px 24px rgba(0,0,0,.12);font-size:12.5px}
 .panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}

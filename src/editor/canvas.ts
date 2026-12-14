@@ -1,20 +1,22 @@
 // Pointer and wheel input on the drawing area: what a press starts, what a
-// click selects, hover marks, pan, zoom and the selection box.
+// click selects or connects, hover marks, pan, zoom and the selection box.
 
 import type { Rect, Vec } from "../core/model";
 import { findLine } from "../core/model";
 import { resetRoute } from "../core/edit";
 import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap, segmentInRect } from "../core/geometry";
 import { lineRoute } from "../core/route";
-import type { App } from "./app";
+import type { App, Overlay } from "./app";
 import { noOverlay } from "./app";
-import { connectGesture, lineToMove, looseEndGesture, reconnectGesture, segmentGesture } from "./drag-lines";
+import { connectGesture, lineToMove, looseEndGesture, reconnectGesture, refusals, segmentGesture } from "./drag-lines";
 import type { NewPart, Plan } from "./drag-parts";
 import { moveGesture, newPart } from "./drag-parts";
 import type { Gesture, GestureRunner, Pointer } from "./gesture";
 import { capturePointer } from "./gesture";
 import type { Hit } from "./hit";
 import { hitTest } from "./hit";
+import type { Dot, Pending } from "./pending";
+import { dotOf, lookAt, secondClick, startPending } from "./pending";
 import type { View } from "./view";
 import { panBy, zoomAt } from "./view";
 
@@ -31,16 +33,26 @@ interface Press {
   readonly page: Vec;
   readonly shift: boolean;
   readonly hit: Hit;
+  /** The connection that was pending at the press. */
+  readonly pending: Pending | null;
 }
 
-const rawOf = (e: MouseEvent): { client: Vec; alt: boolean; shift: boolean } =>
-  ({ client: [e.clientX, e.clientY], alt: e.altKey, shift: e.shiftKey });
+interface Raw { readonly client: Vec; readonly alt: boolean; readonly shift: boolean }
+
+const rawOf = (e: MouseEvent): Raw => ({ client: [e.clientX, e.clientY], alt: e.altKey, shift: e.shiftKey });
 
 export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElement, canvas: SVGSVGElement): void {
   let press: Press | null = null;
   let lastClick: { line: string; time: number; client: Vec } | null = null;
   let armed: { part: NewPart; plan: Plan | null } | null = null;
   let hoverKey = "";
+  /** The last pointer position on the drawing area. A pending connection is drawn to it. */
+  let pointer: Raw | null = null;
+  /** True while a pointer with no button down is over the drawing area. */
+  let hovering = false;
+  let wasPending = false;
+  /** What the last drawing of the pending connection used. */
+  let drawn: { pointer: Raw; view: View; overlay: Overlay } | null = null;
 
   // ------------------------------------------------------------ gestures
 
@@ -111,18 +123,29 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
 
   // --------------------------------------------------------------- clicks
 
-  function click(p: Press): void {
+  function click(p: Press, at: Pointer): void {
     const hit = p.hit;
     if (p.button !== 0) return;
-    const id = hit.kind === "part" || hit.kind === "junction" || hit.kind === "line" ? hit.id
-      : hit.kind === "port" ? hit.part
-      : hit.kind === "loose" ? hit.line
-      : null;
-    if (id === null) {
+    // The connection stopped while the button was down, for example with Escape. The click does nothing more.
+    if (p.pending !== app.pending) return;
+    const pending = livePending();
+    if (pending) {
+      lastClick = null;
+      // Shift+click only changes the selection.
+      if (p.shift) app.cancelPending();
+      else if (finishConnection(pending, at)) return;
+    }
+    if (hit.kind === "empty") {
       if (!p.shift) app.select([]);
       lastClick = null;
       return;
     }
+    // A plain click on a dot starts a connection. The click that stopped one does not start the next.
+    const dot = p.pending || p.shift ? null : dotOf(hit);
+    if (dot) startConnection(dot);
+    // A plain click on a port leaves the selection as it is.
+    if (hit.kind === "port" && !p.shift) { lastClick = null; return; }
+    const id = hit.kind === "port" ? hit.part : hit.kind === "loose" ? hit.line : hit.id;
     if (!p.shift) app.select([id]);
     else app.select(app.selection.has(id) ? [...app.selection].filter((s) => s !== id) : [...app.selection, id]);
 
@@ -135,6 +158,70 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       if (line && line.bends.length > 0) app.commit(resetRoute(app.doc, id));
       else app.message("This line already has the automatic route.");
     }
+  }
+
+  // ----------------------------------------------------- click to connect
+
+  /** The pending connection. It stops if the document is no longer the one it started from. */
+  function livePending(): Pending | null {
+    if (app.pending && app.pending.doc !== app.doc) app.cancelPending();
+    return app.pending;
+  }
+
+  /** The first click: the line follows the pointer from this dot until the next click. */
+  function startConnection(start: Dot): void {
+    app.pending = startPending(app.doc, start);
+    wasPending = true;
+    drawn = null;
+    app.invalidate();
+  }
+
+  /** The second click. Returns true if the click did all that it does. */
+  function finishConnection(pending: Pending, at: Pointer): boolean {
+    const outcome = secondClick(app, pending, at);
+    switch (outcome.kind) {
+      case "connect":
+        app.cancelPending();
+        app.commit(outcome.doc);
+        return true;
+      case "refuse":
+        app.message(refusals[outcome.reason]);
+        return true;
+      case "none":
+        return true;
+      case "cancel":
+        // Away from the start dot, the click goes on to select what is under it.
+        app.cancelPending();
+        return outcome.onStart;
+    }
+  }
+
+  // Keep the page in step with the pending connection. This runs before every drawing, so the
+  // pointer, the zoom, the Alt key, and anything that cleared the preview all give a new drawing.
+  app.before(() => {
+    const pending = livePending();
+    if (!pending) {
+      if (!wasPending) return;
+      // It ended. The cursor and the hover marks of the committed document come back.
+      wasPending = false;
+      drawn = null;
+      hoverKey = "";
+      canvas.style.cursor = "default";
+      if (hovering && pointer && !press && !runner.running && !app.armed) hover(runner.pointer(pointer));
+      return;
+    }
+    if (!pointer) return;
+    if (drawn && drawn.pointer === pointer && drawn.view === app.view && drawn.overlay === app.overlay) return;
+    const look = lookAt(app, pending, runner.pointer(pointer));
+    canvas.style.cursor = "crosshair";
+    app.show(look.preview, look.overlay);
+    drawn = { pointer, view: app.view, overlay: look.overlay };
+  });
+
+  /** Remember the pointer. A pending connection is drawn to it on the next frame. */
+  function track(raw: Raw): void {
+    pointer = raw;
+    if (app.pending) app.invalidate();
   }
 
   // ----------------------------------------------------------- armed part
@@ -198,22 +285,31 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     press = {
       pointerId: e.pointerId, button: e.button, client: p.client, page: p.page, shift: e.shiftKey,
       hit: e.button === 0 && !app.armed ? hitTest(app.doc, p.page, app.view.scale) : { kind: "empty" },
+      pending: livePending(),
     };
+    track(rawOf(e));   // a tap has no hover before it
   });
 
   canvas.addEventListener("pointermove", (e) => {
     const p = runner.pointer(rawOf(e));
     if (app.armed && !runner.running) { canvas.style.cursor = "crosshair"; hoverKey = ""; showArmed(p); return; }
+    if (!press || e.pointerId === press.pointerId) track(rawOf(e));
     if (press && e.pointerId === press.pointerId) {
       if (runner.running) { runner.move(rawOf(e)); return; }
       if (Math.hypot(p.client[0] - press.client[0], p.client[1] - press.client[1]) < DRAG_START) return;
       hoverKey = "";
+      // A pan keeps the pending connection. Every other drag stops it and acts on the committed document.
+      const pans = press.button === 1 || (press.hit.kind === "empty" && !press.shift);
+      if (!pans) app.cancelPending();
       const gesture = startGesture(press);
       // After Escape the button is still down. The rest of that press does nothing.
       runner.begin({ ...gesture, cancel() { gesture.cancel?.(); press = null; } }, rawOf(e));
       return;
     }
-    if (!press && !runner.running) hover(p);
+    if (!press && !runner.running) {
+      hovering = true;
+      if (!app.pending) hover(p);
+    }
   });
 
   canvas.addEventListener("pointerup", (e) => {
@@ -223,7 +319,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     if (runner.running) runner.end(rawOf(e));
     else if (app.armed && p.button === 0) placeArmed(runner.pointer(rawOf(e)));
-    else click(p);
+    else click(p, runner.pointer(rawOf(e)));
   });
 
   const abandon = (e: PointerEvent): void => {
@@ -233,8 +329,17 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   };
   canvas.addEventListener("pointercancel", abandon);
   canvas.addEventListener("lostpointercapture", abandon);
-  canvas.addEventListener("pointerleave", () => { if (!press) clearHover(); });
+  // A pending connection stays as it was when the pointer leaves.
+  canvas.addEventListener("pointerleave", () => { hovering = false; if (!press && !app.pending) clearHover(); });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // Alt switches the snapping of a pending connection off and on with no pointer move.
+  const altKey = (e: KeyboardEvent): void => {
+    if (e.key !== "Alt" || !app.pending || !pointer || pointer.alt === e.altKey) return;
+    track({ ...pointer, alt: e.altKey });
+  };
+  window.addEventListener("keydown", altKey);
+  window.addEventListener("keyup", altKey);
 
   stage.addEventListener("wheel", (e) => {
     e.preventDefault();

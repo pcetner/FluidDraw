@@ -10,6 +10,7 @@ function byId<T extends HTMLElement>(id: string): T {
 }
 
 const MESSAGE_MS = 2600;
+const THEME_KEY = "fluiddraw-theme";
 
 export function installChrome(app: App, stage: HTMLElement): void {
   const undo = byId<HTMLButtonElement>("undo"), redo = byId<HTMLButtonElement>("redo");
@@ -39,20 +40,24 @@ export function installChrome(app: App, stage: HTMLElement): void {
   shortcutsButton.addEventListener("click", () => showShortcuts(shortcuts.hasAttribute("hidden")));
   byId("shortcuts-close").addEventListener("click", () => showShortcuts(false));
 
-  // Theme: follows the system until the button is used.
+  // Theme: dark until the button is used. The browser keeps the choice.
   const root = document.documentElement;
-  const system = window.matchMedia("(prefers-color-scheme: dark)");
   const theme = byId<HTMLButtonElement>("theme");
-  const isDark = (): boolean => (root.dataset.theme ? root.dataset.theme === "dark" : system.matches);
-  const labelTheme = (): void => {
-    const next = isDark() ? "light" : "dark";
-    theme.textContent = next === "dark" ? "Dark" : "Light";
+  const isDark = (): boolean => root.dataset.theme !== "light";
+  const setTheme = (dark: boolean): void => {
+    root.dataset.theme = dark ? "dark" : "light";
+    const next = dark ? "light" : "dark";
+    theme.textContent = dark ? "Light" : "Dark";
     theme.title = `Use ${next} colours`;
     theme.setAttribute("aria-label", `Use ${next} colours`);
   };
-  theme.addEventListener("click", () => { root.dataset.theme = isDark() ? "light" : "dark"; labelTheme(); });
-  system.addEventListener("change", labelTheme);
-  labelTheme();
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch { /* storage is off: use dark */ }
+  setTheme(saved !== "light");
+  theme.addEventListener("click", () => {
+    setTheme(!isDark());
+    try { localStorage.setItem(THEME_KEY, isDark() ? "dark" : "light"); } catch { /* the choice lasts until a reload */ }
+  });
 
   // Button states and the hint follow the document on every frame.
   const hint = byId("hint");
@@ -62,8 +67,12 @@ export function installChrome(app: App, stage: HTMLElement): void {
     remove.disabled = app.selection.size === 0;
     turn.disabled = app.selected().parts.length === 0;
     const empty = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length === 0;
-    hint.hidden = !empty || app.busy || app.preview !== null;
-    hint.textContent = app.armed ? "Click the page to place the part. Press Esc to stop." : "Drag a part from the right onto the page.";
+    // A pending connection shows its hint on a page with parts too.
+    hint.hidden = app.pending === null && (!empty || app.busy || app.preview !== null);
+    hint.textContent = app.pending ? "Click another dot or a line to connect. Press Esc to stop."
+      : app.armed ? "Click the page to place the part. Press Esc to stop."
+      : "Drag a part from the right onto the page.";
+    hint.classList.toggle("status", app.pending !== null);
     stage.classList.toggle("armed", app.armed !== null);
   });
 }

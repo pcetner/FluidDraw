@@ -7,7 +7,7 @@ import { partType } from "../core/parts";
 import type { EditResult, IdSource, Refusal, Which } from "../core/edit";
 import { addLine, joinLooseEnds, moveSegment, setEnd, splitLine } from "../core/edit";
 import { detachEnd } from "../core/slide";
-import { same, snapPoint, snapToGrid } from "../core/geometry";
+import { distance, same, snapPoint, snapToGrid } from "../core/geometry";
 import type { App, Overlay } from "./app";
 import { noOverlay } from "./app";
 import type { Gesture, Pointer } from "./gesture";
@@ -20,7 +20,7 @@ const TARGET_REACH = 14;
 const LINE_TARGET_REACH = 8;
 const PREVIEW_ID = "preview-line";
 
-type Target =
+export type Target =
   | { readonly kind: "port"; readonly end: PortEnd; readonly at: Vec }
   | { readonly kind: "junction"; readonly end: End; readonly at: Vec }
   | { readonly kind: "loose"; readonly line: string; readonly which: Which; readonly at: Vec }
@@ -36,12 +36,16 @@ export interface At { readonly page: Vec; readonly alt: boolean }
 /** What a dragged line end would connect to at this pointer position. */
 export function findTarget(ctx: Planner, doc: Document, p: At, skipLine?: string): Target {
   const px = 1 / ctx.view.scale;
+  // The nearest dot wins. At the same distance a port comes before a junction, and a junction before a loose end.
+  const dots: Target[] = [];
   const port = nearestPort(doc, p.page, TARGET_REACH * px);
-  if (port) return { kind: "port", end: { part: port.part, port: port.port }, at: port.at };
+  if (port) dots.push({ kind: "port", end: { part: port.part, port: port.port }, at: port.at });
   const junction = nearestJunction(doc, p.page, TARGET_REACH * px);
-  if (junction) return { kind: "junction", end: { junction: junction.id }, at: junction.at };
+  if (junction) dots.push({ kind: "junction", end: { junction: junction.id }, at: junction.at });
   const loose = nearestLooseEnd(doc, p.page, TARGET_REACH * px, skipLine);
-  if (loose) return { kind: "loose", line: loose.line, which: loose.which, at: loose.at };
+  if (loose) dots.push({ kind: "loose", line: loose.line, which: loose.which, at: loose.at });
+  const nearest = dots.sort((a, b) => distance(a.at, p.page) - distance(b.at, p.page))[0];
+  if (nearest) return nearest;
   const line = nearestLine(doc, p.page, LINE_TARGET_REACH * px, (id) => id === skipLine);
   if (line) return { kind: "line", line: line.id, at: p.alt ? line.point : alongSegment(line) };
   return { kind: "point", at: p.alt ? p.page : snapPoint(p.page) };
@@ -61,7 +65,8 @@ function marks(target: Target): Overlay {
   return { ...noOverlay, targets: [target.at] };
 }
 
-const refusals: Record<Refusal, string> = {
+/** What the page says when an edit is refused. */
+export const refusals: Record<Refusal, string> = {
   "duplicate": "A line already joins these two ends.",
   "same-end": "A line cannot start and end at the same place.",
   "missing": "That end is gone.",
@@ -71,6 +76,8 @@ const refusals: Record<Refusal, string> = {
 export interface LinePlan {
   readonly preview: Document;
   readonly overlay: Overlay;
+  /** What the end of the line takes at this pointer position. */
+  readonly target: Target;
   /** The result of a release now. Null if a release changes nothing. */
   commit(): EditResult | null;
 }
@@ -81,19 +88,18 @@ function previewIds(): IdSource {
   return (kind) => (kind === "line" && n++ === 0 ? PREVIEW_ID : `preview-${kind}-${n++}`);
 }
 
-/** Draw a line from a port to the pointer. */
-export function planConnect(ctx: Planner, base: Document, from: PortEnd, fromAt: Vec, p: At): LinePlan {
+/** Draw a line from a port or a junction to the pointer. */
+export function planConnect(ctx: Planner, base: Document, from: End, fromAt: Vec, p: At): LinePlan {
   const target = findTarget(ctx, base, p);
-  const self = target.kind === "port" && target.end.part === from.part && target.end.port === from.port;
+  const self = (target.kind === "port" || target.kind === "junction") && sameEnd(target.end, from);
   /** What a release does. The new line takes the first line ID. */
   const release = (ids: IdSource): EditResult | null => {
     switch (target.kind) {
       case "port":
-        return self ? null : addLine(base, ids("line"), from, target.end);
       case "junction":
-        return addLine(base, ids("line"), from, target.end);
+        return self ? null : addLine(base, ids("line"), from, target.end);
       case "loose":
-        // The loose end of another line comes to this port.
+        // The loose end of another line comes to the start of this one.
         return setEnd(base, target.line, target.which, from);
       case "line": {
         const id = ids("line");
@@ -111,6 +117,7 @@ export function planConnect(ctx: Planner, base: Document, from: PortEnd, fromAt:
   return {
     preview: self || same(target.at, fromAt) ? base : preview,
     overlay: self ? noOverlay : marks(target),
+    target,
     commit: () => release(ctx.ids),
   };
 }
@@ -139,6 +146,7 @@ export function planLooseEnd(ctx: Planner, base: Document, lineId: string, which
   return {
     preview: result?.ok ? result.doc : fallback.ok ? fallback.doc : base,
     overlay: marks(target),
+    target,
     commit: () => release(ctx.ids),
   };
 }

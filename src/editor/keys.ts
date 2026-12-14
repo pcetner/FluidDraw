@@ -13,7 +13,8 @@ function inTextField(target: EventTarget | null): boolean {
 export function installKeys(app: App, runner: GestureRunner, stage: HTMLElement): void {
   const modifier = (e: KeyboardEvent): void => {
     if (e.key !== "Alt" && e.key !== "Shift") return;
-    if (!runner.running) return;
+    // A pending connection reads the Alt key in canvas.ts.
+    if (!runner.running && !app.pending) return;
     runner.modifiers(e.altKey, e.shiftKey);
     if (e.key === "Alt") e.preventDefault(); // or the browser menu takes the focus
   };
@@ -26,7 +27,7 @@ export function installKeys(app: App, runner: GestureRunner, stage: HTMLElement)
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     let handled = true;
     if (key === "Escape") {
-      if (!runner.cancel()) disarm(app);
+      if (!runner.cancel() && !app.cancelPending()) disarm(app);
     } else if (runner.running) {
       handled = false;                       // no other command during a drag
     } else if (command && key === "z") {

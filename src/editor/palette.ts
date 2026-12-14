@@ -82,6 +82,7 @@ export function installPalette(app: App, runner: GestureRunner, container: HTMLE
       if (dragged || Math.hypot(e.clientX - down.client[0], e.clientY - down.client[1]) < DRAG_START) return;
       dragged = true;
       card.blur();
+      app.cancelPending();
       disarm(app);
       runner.begin(dragGesture(type, () => { down = null; }), rawOf(e));
     });
@@ -94,6 +95,7 @@ export function installPalette(app: App, runner: GestureRunner, container: HTMLE
     // A click with no drag arms the card. A second click disarms it. The keyboard gets here too.
     card.addEventListener("click", () => {
       if (dragged) { dragged = false; return; }
+      app.cancelPending();
       if (app.armed === type.type) disarm(app);
       else { app.armed = type.type; app.invalidate(); }
     });

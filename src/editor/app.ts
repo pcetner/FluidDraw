@@ -5,6 +5,7 @@ import type { Document, PartTypeId, Rect, Selection, Vec } from "../core/model";
 import { emptyDocument } from "../core/model";
 import { idSource } from "../core/edit";
 import { History } from "./history";
+import type { Pending } from "./pending";
 import type { View } from "./view";
 
 /** Marks drawn over the document while the pointer hovers or drags. */
@@ -32,6 +33,8 @@ export class App {
   view: View = { scale: 1, x: 0, y: 0 };
   /** The part type that the next click on the page places. */
   armed: PartTypeId | null = null;
+  /** The connection that the first click on a dot started. The next click finishes it. */
+  pending: Pending | null = null;
   /** True while a gesture runs. The empty-page hint hides. */
   busy = false;
   readonly ids = idSource();
@@ -63,8 +66,9 @@ export class App {
     });
   }
 
-  /** Make `doc` the document, as one undo step. */
+  /** Make `doc` the document, as one undo step. A pending connection stops first. */
   commit(doc: Document, select?: Iterable<string>): void {
+    this.cancelPending();
     if (doc !== this.doc) {
       this.history.push(doc);
       this.doc = doc;
@@ -72,8 +76,19 @@ export class App {
     this.select(select ?? this.selection);
   }
 
-  undo(): void { if (this.history.undo()) this.restore(); }
-  redo(): void { if (this.history.redo()) this.restore(); }
+  undo(): void { this.cancelPending(); if (this.history.undo()) this.restore(); }
+  redo(): void { this.cancelPending(); if (this.history.redo()) this.restore(); }
+
+  /**
+   * Stop the pending connection. The document does not change, and the page
+   * shows the committed document again. Returns true if a connection was pending.
+   */
+  cancelPending(): boolean {
+    if (!this.pending) return false;
+    this.pending = null;
+    this.show(null);
+    return true;
+  }
 
   private restore(): void {
     this.doc = this.history.present;

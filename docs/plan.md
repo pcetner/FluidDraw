@@ -1,6 +1,6 @@
 # FluidDraw plan
 
-Status: Peter answered the open decisions on 2026-12-13. Step 1 is in progress.
+Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Step 2 is next.
 
 FluidDraw is a browser tool and a code library for drawing fluid system schematics. A schematic contains parts (pumps, valves, gauges, filters) and the lines that connect the parts. A program or a large language model (LLM) can read and write the same schematic file that a person draws.
 
@@ -22,10 +22,10 @@ Each step is small enough for Peter to try in one sitting. After each step, Pete
 |---|---|---|
 | 1. Drag and connect | One page with three simple parts: a pump, a ball valve, and a pressure gauge. Peter can drag, snap, turn, connect, move, and undo. Nothing is saved. | Does the movement feel as good as ThermoDraw? |
 | 2. File format | Save, reopen, download, and import a schematic. The file is readable text. | Is the file easy to read? |
-| 3. First ten symbols | A sheet that shows ten parts in each symbol style, side by side. | Which symbols need changes, and which parts come next? |
-| 4. Names and numbers | Parts receive names such as WFM-01. Peter can edit the abbreviation table and the numbering rule. | The default abbreviations and the default numbering rule. |
-| 5. Fluids, line data, and units | Lines have a fluid, size, material, pressure rating, and length. Peter can copy data between lines and switch units. | The list of fluids, colors, and value checkboxes. |
-| 6. Named states | Peter can add "Drain mode", switch states, and see which parts change. | The colors and the way that the page shows a change. |
+| 3. Named states | Peter can add "Drain mode", switch states, and see which parts change. | The colors and the way that the page shows a change. |
+| 4. First ten symbols | A sheet that shows ten parts in each symbol style, side by side. | Which symbols need changes, and which parts come next? |
+| 5. Names and numbers | Parts receive names such as WFM-01. Peter can edit the abbreviation table and the numbering rule. | The default abbreviations and the default numbering rule. |
+| 6. Fluids, line data, and units | Lines have a fluid, size, material, pressure rating, and length. Peter can copy data between lines and switch units. | The list of fluids, colors, and value checkboxes. |
 | 7. LLM access | Claude can create, check, describe, and edit a schematic file. | Are the checks useful, and is the result correct? |
 | 8. Symbol editor | Peter can draw or change a symbol, place its ports, and set its state colors. | Is the editor clear enough? |
 | 9. Revisions | Peter can save a revision and see the differences as colors on the page and as text. | Is saving a revision quick enough? |
@@ -34,6 +34,8 @@ Each step is small enough for Peter to try in one sitting. After each step, Pete
 | 12. Exchange with other tools | Export to DEXPI and to one simulation format. | Which simulation tool comes first, and is DEXPI import also needed? |
 
 Step 1 is the first step because the movement is the main reason to base FluidDraw on ThermoDraw. If the movement feels wrong, no other step matters.
+
+Named states come directly after the file format, because Peter wants to see and understand the different states of a system first. Step 3 uses the pump and the ball valve from step 1.
 
 Step 2 reserves a place in the file for states, revisions, child schematics, and custom symbols, even though later steps build the controls. The early reservation prevents a change to the file format that breaks old files. The file also contains a format version number, and FluidDraw will convert older versions.
 
@@ -101,7 +103,7 @@ Each schematic has a list of fluids. A fluid has a name, a letter for names, and
 ### Names and numbers
 
 - A name has a prefix, an area, and a number. A name that the user typed by hand is stored separately from the suggested name. In the FluidDraw style, the prefix is the fluid letter plus the type code: W + FM gives WFM, and A + PG gives APG.
-- The naming library is an editable table of type codes and a rule such as `{fluid}{type}-{area}{number}`. The ISA style uses a different table and rule, for example PI-101 for a pressure indicator. The ISO style follows ISO 1219-2. I must check both tables against the published standards before step 4 ends.
+- The naming library is an editable table of type codes and a rule such as `{fluid}{type}-{area}{number}`. The ISA style uses a different table and rule, for example PI-101 for a pressure indicator. The ISO style follows ISO 1219-2. I must check both tables against the published standards before step 5 ends.
 - When the fluid changes, FluidDraw suggests the new prefix. A name that the user typed by hand never changes automatically. After a revision is saved, FluidDraw asks before it changes any name, because the old name can already be on a label in the real system.
 - The area digit is separate from the number. One filter skid can therefore appear twice in a parent schematic, as 100-series parts and as 200-series parts, without duplicate names.
 
