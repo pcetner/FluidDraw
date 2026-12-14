@@ -55,7 +55,7 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
     case "insert_part": {
       const part = partRef(file, op.part), line = lineRef(file, op.line);
       const next = insertPart(doc, part.id, line.id, op.at ?? part.at, ids);
-      if (!next) throw new Error("Choose an unconnected part with two aligned ports and a straight line segment long enough for the part and both end clearances.");
+      if (!next) throw new Error("Choose two free, opposite ports on one fluid path and a straight pipe segment with room for the part.");
       return {...file, doc: next};
     }
     case "delete": {

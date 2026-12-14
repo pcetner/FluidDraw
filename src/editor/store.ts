@@ -78,14 +78,14 @@ const SETTINGS = "settings";
 const OPEN_TIMEOUT_MS = 4000;
 
 /** The store in the browser database. Every call fails if the browser has no database or refuses it. */
-export function browserStore(): Store {
+export function browserStore(databaseName = DATABASE): Store {
   let opening: Promise<IDBDatabase> | null = null;
 
   const database = (): Promise<IDBDatabase> => {
     opening ??= new Promise<IDBDatabase>((resolve, reject) => {
       if (typeof indexedDB === "undefined") { reject(new Error("This browser has no storage for pages.")); return; }
       const timer = setTimeout(() => reject(new Error("The browser storage did not answer.")), OPEN_TIMEOUT_MS);
-      const request = indexedDB.open(DATABASE, 1);
+      const request = indexedDB.open(databaseName, 1);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(DRAWINGS)) db.createObjectStore(DRAWINGS, { keyPath: "id" });

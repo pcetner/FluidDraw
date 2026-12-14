@@ -28,6 +28,7 @@ import { deepFreeze, routeProblem } from "./helpers";
 import type { Op, State } from "./random-ops";
 import { apply, fillNewPipes, pickFrom, random, randomOps, somePorts } from "./random-ops";
 import { LINE_FIELDS } from "../src/core/values";
+import { cross, threeWay } from "./access-fixtures";
 
 // ------------------------------------------------- names and fluids (step 5)
 
@@ -180,7 +181,7 @@ function problem(doc: Document, before: Document, op: Op): string | undefined {
 
   // A one-port part is connected only through its own port, and a drag from that port adds no second line.
   for (const part of doc.parts) {
-    const ports = partType(part.type).ports;
+    const ports = partType(part.type, doc).ports;
     const own = ports[0];
     if (ports.length !== 1 || !own) continue;
     const end: PortEnd = { part: part.id, port: own.name };
@@ -219,7 +220,7 @@ function problem(doc: Document, before: Document, op: Op): string | undefined {
       if (on(is) < 0) return `the junction of tap ${part.id} is not on its run`;
       // The part does not sit on the run.
       const moved = doc.parts.find((p) => p.id === part.id)!;
-      const sits = was.slice(1).some((q, i) => entersRect([was[i]!, q], partBounds(moved)));
+    const sits = was.slice(1).some((q, i) => entersRect([was[i]!, q], partBounds(moved,doc)));
       if (sits) return `tap ${part.id} at ${moved.at} sits on its run ${JSON.stringify(was)}`;
       if (JSON.stringify(was) !== JSON.stringify(is)) {
         // One case is allowed: with the junction at its new place, the old shape takes one of the two
@@ -233,7 +234,7 @@ function problem(doc: Document, before: Document, op: Op): string | undefined {
         // Another is that the old shape goes through the body of a part. The automatic route then keeps clear.
         const enters = (route: readonly Vec[], line: Line): boolean => doc.parts.some((p) => {
           const own = [line.from, line.to].some((end) => isPortEnd(end) && end.part === p.id);
-          return route.slice(1).some((q, i) => entersRect([route[i]!, q], partBounds(p), own ? 1 : 0));
+          return route.slice(1).some((q, i) => entersRect([route[i]!, q], partBounds(p,doc), own ? 1 : 0));
         });
         const body = enters(head, after.a) || enters(tail, after.b);
         if (!body && !routeIsBroken(head, farA, here) && !routeIsBroken(tail, here, farB)) {
@@ -275,8 +276,8 @@ interface Stats {
   nameOps: number; nameChanges: number; typed: number; fluidLines: number;
 }
 
-function run(ops: readonly Step[], stats?: Stats): string | undefined {
-  const state: State = { doc: deepFreeze({ ...emptyDocument }), history: [], ids: idSource() };
+function run(ops: readonly Step[], stats?: Stats, initial = emptyDocument): string | undefined {
+  const state: State = { doc: deepFreeze({ ...initial }), history: [], ids: idSource() };
   // The fluids and the naming of the drawing. Undo brings them back with the document, as on the page.
   let names: Names = { fluids: NEW_DRAWING_FLUIDS, naming: DEFAULT_NAMING };
   const namesHistory: Names[] = [];
@@ -380,5 +381,13 @@ describe("item 6: random sequences of edits", () => {
     expect(randomOps(7)).not.toEqual(randomOps(8));
     expect(withNameOps(7)).toEqual(withNameOps(7));
     expect(withNameOps(7).some(isNameOp)).toBe(true);
+  });
+
+  it("mixes three-way valves and crosses into random drags, turns, connections, deletions and undo",()=>{
+    const initial: Document = {...emptyDocument,library:{types:[threeWay,cross],symbols:[]}};
+    for (let seed=1;seed<=100;seed++) {
+      const ops = randomOps(seed, [threeWay.id,cross.id,"ball-valve","pressure-gauge"]);
+      expect(run(ops,undefined,initial),`Seed ${seed}`).toBeUndefined();
+    }
   });
 });

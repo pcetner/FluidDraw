@@ -256,6 +256,8 @@ export function fillMenu(node: HTMLElement, menu: Menu, entries: readonly Entry[
 // ---------------------------------------------------------------- windows
 
 export interface WindowOptions {
+  /** A window inside a full-page modal keeps the underlying drawing settings open. */
+  readonly parent?: HTMLElement;
   readonly title: string;
   /** The widest that the window gets, in pixels. */
   readonly width: number;
@@ -281,7 +283,8 @@ export function closeWindow(): boolean {
 /** Open a window in the middle of the page. The page behind it is dim and does not take clicks. */
 export function openWindow(options: WindowOptions): Win {
   closeMenu();
-  closeWindow();
+  const previous = options.parent ? openWin : null;
+  if (!options.parent) closeWindow();
   const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const shade = element("div", "shade");
   const node = element("div", "float window");
@@ -307,7 +310,7 @@ export function openWindow(options: WindowOptions): Win {
     close() {
       if (closed) return;
       closed = true;
-      openWin = null;
+      openWin = previous;
       shade.remove();
       if (before?.isConnected) before.focus();
       options.closed?.();
@@ -324,7 +327,7 @@ export function openWindow(options: WindowOptions): Win {
     if (e.shiftKey && (document.activeElement === first || document.activeElement === node)) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
-  byId("layer").append(shade);
+  (options.parent ?? byId("layer")).append(shade);
   openWin = win;
   // The main button of the window gets the focus. A window without buttons gets the focus itself, and Tab goes to its first control.
   node.tabIndex = -1;

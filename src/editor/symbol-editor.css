@@ -1,0 +1,68 @@
+/* The accepted editor has a 44 px header, a 48 px tool rail and a 250 px inspector. */
+.symbol-editor{position:fixed;inset:0;margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;
+  border:0;background:var(--paper);color:var(--ink);font:inherit;overflow:hidden}
+.symbol-editor[open]{display:grid;grid-template:44px minmax(0,1fr)/48px minmax(0,1fr) 250px}
+.symbol-editor.choosing,.symbol-editor.choosing::backdrop{background:transparent}
+.symbol-editor>header{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:0 10px 0 16px;border-bottom:1px solid var(--line)}
+.symbol-editor>header h2{font-size:14px;margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.symbol-editor .symbol-tools{border-right:1px solid var(--line);padding:8px 9px;display:flex;flex-direction:column;gap:3px;overflow:auto}
+.symbol-tools .icon[aria-pressed=true]{color:var(--sand)}
+.symbol-tools .icon:disabled{pointer-events:auto;cursor:default}
+.symbol-board{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.symbol-board-bar,.symbol-board>footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;min-height:38px}
+.symbol-board-bar{border-bottom:1px solid var(--line)}
+.symbol-position-tabs{overflow-x:auto}
+.symbol-position-tabs .seg{width:max-content}
+.symbol-position-tabs .seg button{flex:none;max-width:220px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.symbol-position-tabs button svg{vertical-align:middle;margin-right:5px}
+.symbol-panel .text[aria-pressed=true]{background:var(--sand-soft);color:var(--sand)}
+.symbol-board>svg{width:100%;height:100%;touch-action:none;user-select:none}
+.symbol-board>svg:focus-visible{outline-offset:-2px}
+.symbol-board>footer{border-top:1px solid var(--line);font-size:12px;color:var(--ink-2);min-height:40px}
+.symbol-board>footer>div>span{display:block}
+.symbol-board>footer>div{min-width:0}
+.symbol-board>footer{height:64px;line-height:1.25}
+.symbol-board output{white-space:nowrap;font-variant-numeric:tabular-nums}
+.symbol-board .axes,.symbol-board .grid-line,.body-border,.connection-mark,.vertex,.midpoint,.symbol-marquee{vector-effect:non-scaling-stroke;stroke-width:1}
+.symbol-board .axes{stroke:var(--line-2);fill:none}
+.symbol-board .grid-line{stroke:var(--line);fill:none}
+.body-border{fill:none;stroke:var(--ink-3);stroke-dasharray:5 4}
+.connection-mark,.vertex,.midpoint{fill:var(--paper);stroke:var(--ink-2)}
+.symbol-board .picked,.symbol-board .construction{color:var(--sand)}
+.connection-mark.picked,.vertex.picked,.midpoint{stroke:var(--sand)}
+.vertex.picked,.connection-mark.picked{fill:var(--sand)}
+.port-label{fill:var(--ink-2);paint-order:stroke;stroke:var(--paper);stroke-width:2px;vector-effect:non-scaling-stroke}
+.symbol-marquee{stroke:var(--sand);fill:var(--sand-soft)}
+.symbol-board .construction{opacity:.7}
+.symbol-panel{border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.symbol-inspector-scroll{flex:1;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none}
+.symbol-panel>section{max-height:36%;overflow:auto;border-top:1px solid var(--line);background:var(--panel)}
+.symbol-panel>section>.symbol-turns{flex-wrap:nowrap;background:var(--paper);padding:3px}
+.symbol-panel section{padding:13px 14px;border-bottom:1px solid var(--line)}
+.symbol-panel h3{font-size:13px;font-weight:600;margin:0 0 7px}
+.symbol-field{display:block;margin:5px 0}
+.symbol-field>.lab{display:block;margin-bottom:2px}
+.symbol-panel .check{display:flex;align-items:center;gap:6px;margin:5px 0}
+.symbol-panel .check input{flex:none}
+.symbol-panel .text{height:auto;min-height:28px;white-space:normal;padding:3px 6px}
+.symbol-panel details{margin-top:8px}
+.symbol-panel summary{cursor:pointer;color:var(--ink-2)}
+.symbol-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.symbol-edit-grid{display:grid;grid-template-columns:repeat(auto-fill,30px);gap:3px}
+.symbol-error,.symbol-warning{display:block;width:100%;padding:5px 0}
+.symbol-error{color:var(--stop)}
+.symbol-error:hover,.symbol-warning:hover{color:var(--sand)}
+.symbol-real{background:var(--paper);color:var(--ink);border:1px solid var(--line-2);border-radius:6px;padding:6px;margin-top:6px}
+.symbol-turns{display:flex;flex-wrap:wrap;gap:6px;overflow:auto;max-height:260px}
+.symbol-turns figure{margin:0;flex:none;text-align:center}
+.symbol-turns figcaption,.symbol-example{color:var(--ink-2);font-size:11px;text-align:center}
+.symbol-real svg{display:block}
+.symbol-editor .choice{height:auto;white-space:normal;text-align:left;display:block;width:100%;padding:9px 12px;margin:7px 0}
+.symbol-editor .choice small{display:block;color:var(--ink-2);font-weight:400}
+.symbol-editor .editor-message{margin:0;padding:8px 14px;background:var(--raise)}
+.symbol-editor .editor-message:empty{display:none}
+@media(max-width:850px){.symbol-editor>header .scope{max-width:220px;font-size:12px;line-height:1.2}}
+@media(min-width:651px) and (max-width:850px){.symbol-board>footer{height:76px}}
+@media(max-width:650px){.symbol-editor[open]{grid-template-columns:40px minmax(0,1fr) min(40%,220px)}
+  .symbol-editor>.symbol-tools{padding:8px 5px}.symbol-editor>header .scope{display:none}
+  .symbol-panel section{padding:10px 8px}.symbol-board>footer{display:block}.symbol-board output{display:block}}

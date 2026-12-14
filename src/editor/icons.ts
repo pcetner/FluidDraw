@@ -3,6 +3,13 @@
 const NS = "http://www.w3.org/2000/svg";
 
 const PATHS = {
+  duplicate: "M2 3h8v8H2zM6 13h7V6M4 7h4M6 5v4", paste: "M5 4H3v10h10V4h-2M5 2h6v4H5z",
+  mirrorX: "M8 2v12M2 12h4V5zM14 12h-4V5z", mirrorY: "M2 8h12M4 2v4h7zM4 14v-4h7z",
+  copyMirrorX: "M7 2v12M1 12h4V5zM13 12H9V5zM12 3h3m-1.5-1.5v3",
+  copyMirrorY: "M2 7h12M3 1v4h7zM3 13V9h7zM12 12h3m-1.5-1.5v3",
+  front: "M2 2h8v8H2zM7 12v2h7V7h-2", back: "M6 6h8v8H6zM3 9H2V2h7v1",
+  rectangle: "M2 4h12v8H2z", circle: "M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0",
+  arc: "M2 12a7 7 0 0 1 12-5", polygon: "M2 11l3-8 7 1 2 8-7 2z", port: "M2 8h5m6 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   left: "M10 3 5 8l5 5", right: "M6 3l5 5-5 5", down: "M4 6l4 4 4-4", close: "M4 4l8 8M12 4l-8 8", plus: "M8 3v10M3 8h10", minus: "M3 8h10",
   undo: "M6 3 3 6l3 3M3 6h6a4 4 0 0 1 0 8H7", redo: "M10 3l3 3-3 3M13 6H7a4 4 0 0 0 0 8h2", search: "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10ZM11 11l3 3",
   more: "M3.5 8h.01M8 8h.01M12.5 8h.01", hide: "M9 4 5 8l4 4M13 4v8", parts: "M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z",

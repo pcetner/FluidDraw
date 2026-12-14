@@ -77,7 +77,7 @@ const atTee = op("add_part", {...part, from: tee, side, ...link});
 const atPosition = placed("add_part", part);
 const shapes = defined<readonly Shape[]>("shapes", {
   json: {type: "array", minItems: 1, maxItems: 256, items: {type: "object"},
-    description: "Each kind has fields: polyline(points,dash?), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill,closed?), text(at,text,size). A step is a point or {to,radius,clockwise}. Fills are panel, ink, body or none. Optional in lists position identifiers."},
+    description: "Each kind has fields: polyline(points), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill,closed?), text(at,text,size). A step is a point or {to,radius,clockwise}. Fills are panel, ink, body or none. Optional dash draws a dashed outline. Optional in lists position identifiers."},
   // Shape validation also needs the bounds and positions of the target type.
   read: (v, w) => Array.isArray(v) ? v : fail(`Give ${w} as a list of shapes.`),
 });

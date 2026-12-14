@@ -45,7 +45,7 @@ Each optional position in `positions` has an `id`, a `name` and a color `role` o
 
 The `shapes` array draws in order at zero rotation. An own type uses it in every style. For a changed built-in symbol, add one object to `library.symbols` with `type`, `style` and `shapes`. A type and style pair can appear only once. Both forms use the same shape fields.
 
-- A `polyline` has at least two `points` and can have `"dash":true`.
+- A `polyline` has at least two `points`. A line, polygon, circle, or path can have `"dash":true` for a dashed outline.
 - A `polygon` has at least three `points` and a `fill`.
 - A `circle` has a `centre` point, positive `radius` and `fill`.
 - A `path` has a `start` point, `fill` and one or more `steps`. A straight step is an end point. An arc has `to`, positive `radius` and boolean `clockwise`. Use `"closed":true` to close the path.

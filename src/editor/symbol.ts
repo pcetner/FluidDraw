@@ -19,9 +19,9 @@ export function svg<K extends keyof SVGElementTagNameMap>(
 }
 
 /** The classes of a shape in a position: its fill, a dashed line, and "off" for a shape that is not drawn in the position. */
-function classOf(shape: Shape, type: PartType, position: string | undefined): string {
+function classOf(shape: Shape, type: Pick<PartType, "positions">, position: string | undefined): string {
   const names = [shape.kind === "text" ? "letters" : `fill-${fillOf(shape, position)}`];
-  if (shape.kind === "polyline" && shape.dash) names.push("dash");
+  if (shape.dash) names.push("dash");
   if (!isDrawn(shape, type, position)) names.push("off");
   return names.join(" ");
 }
@@ -34,11 +34,13 @@ function classOf(shape: Shape, type: PartType, position: string | undefined): st
  * and the letters turn back by it.
  */
 export function symbol(type: PartType, style: StyleId, position?: string, angle: Angle = 0): SVGGElement {
-  return svg("g", { class: "symbol" }, symbolOf(type, style).shapes.map((shape) => {
-    const node = svg(shape.kind, { ...shapeAttributes(shape, angle), class: classOf(shape, type, position) });
-    if (shape.kind === "text") node.textContent = shape.text;
-    return node;
-  }));
+  return svg("g", { class: "symbol" }, symbolOf(type, style).shapes.map((shape) => drawShape(shape, type, position, angle)));
+}
+
+export function drawShape(shape: Shape, type: Pick<PartType, "positions">, position?: string, angle: Angle = 0): SVGElement {
+  const node = svg(shape.kind, { ...shapeAttributes(shape, angle), class: classOf(shape, type, position) });
+  if (shape.kind === "text") node.textContent = shape.text;
+  return node;
 }
 
 /** Give a symbol that is on the page the fills and the shapes of another position. The nodes stay, so a fill can change smoothly. */

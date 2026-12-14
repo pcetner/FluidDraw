@@ -44,6 +44,7 @@ export function readShapes(value: unknown, bounds: Rect, positions: Set<string>,
   for (const [i, s] of shapes.entries()) {
     const at = `${where}[${i}]`;
     if (!record(s)) fail(`Give ${at} as a shape in braces.`);
+    if (s.dash !== undefined) flag(s.dash, at + ".dash");
     if (s.in !== undefined) {
       const shown = list(s.in, at + ".in", positions.size);
       if (shown.some((p) => typeof p !== "string" || !positions.has(p)) || new Set(shown).size !== shown.length)
@@ -54,7 +55,6 @@ export function readShapes(value: unknown, bounds: Rect, positions: Set<string>,
         const vertices = list(s.points, at + ".points", 256, s.kind === "polygon" ? 3 : 2);
         for (const p of vertices) vector(p, at + ".points");
         points += vertices.length;
-        if (s.kind === "polyline" && s.dash !== undefined) flag(s.dash, at + ".dash");
         break;
       }
       case "circle":

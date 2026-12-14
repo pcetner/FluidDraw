@@ -4,6 +4,7 @@
 // parts that change. The content comes from selection-actions.ts and
 // state-actions.ts. This file only makes the markup.
 
+import { openSymbol } from "./open-symbol-ui";
 import type { Part } from "../core/model";
 import { findLine, findPart } from "../core/model";
 import { partBounds } from "../core/geometry";
@@ -251,7 +252,11 @@ export function installSide(app: App, host: SideHost): void {
           return node;
         })));
         scroll.append(values.node, links);
-        side.append(foot(true));
+        const footer = foot(true), edit = button("text","Edit symbol");
+        edit.dataset.key = "edit-symbol";
+        edit.addEventListener("click",() => void openSymbol(app,model.part.type,() => side.querySelector<HTMLElement>('[data-key="edit-symbol"]')?.focus()));
+        footer.append(edit);
+        side.append(footer);
         break;
       }
       case "line": {

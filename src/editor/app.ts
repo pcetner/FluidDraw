@@ -88,7 +88,7 @@ export class App {
   /** The title of the open drawing. It is part of the file, and it is not an undo step. */
   title = DEFAULT_TITLE;
   /** Shows a short message. Set by the page. */
-  message: (text: string) => void = () => {};
+  message: (text: string, changes?: readonly string[]) => void = () => {};
   /** Runs after every commit, undo and redo. Set by the page, which saves the drawing. */
   changed: () => void = () => {};
   /** Runs when another state comes on the screen by a choice of the user. Set by the page, which remembers it. */

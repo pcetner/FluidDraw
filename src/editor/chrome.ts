@@ -9,7 +9,7 @@ import { button, byId, element } from "./dom";
 import type { IconName } from "./icons";
 import { icon, iconButton } from "./icons";
 import { fitRoom, zoomText } from "./layout";
-import { closeMenu } from "./overlay-ui";
+import { closeMenu, openWindow } from "./overlay-ui";
 
 const MESSAGE_MS = 2600;
 const NOTICE_MS = 9000;
@@ -71,7 +71,15 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
   // Messages
   const toast = byId("toast");
   let timer = 0;
-  app.message = (text) => {
+  app.message = (text, changes) => {
+    if (changes?.length) {
+      notice(text, { action: { label:"Show changes", run:() => {
+        const list = element("ul","symbol-changes");
+        list.append(...changes.map(change=>element("li","",change)));
+        openWindow({title:"Changes to the drawing",width:480,body:[list]});
+      } } });
+      return;
+    }
     toast.textContent = text;
     toast.hidden = false;
     window.clearTimeout(timer);

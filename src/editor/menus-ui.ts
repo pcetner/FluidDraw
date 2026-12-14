@@ -2,6 +2,7 @@
 // buttons of an empty drawing. The lists are in menu-model.ts. This file
 // opens them at the right place.
 
+import { openSymbol } from "./open-symbol-ui";
 import type { Part, Vec } from "../core/model";
 import { partBounds } from "../core/geometry";
 import { findPart } from "../core/model";
@@ -14,7 +15,7 @@ import type { Pointer } from "./gesture";
 import type { Hit } from "./hit";
 import { freeCentre } from "./layout";
 import type { Target } from "./menu-model";
-import { SHORTCUTS, contextMenu, mainMenu, selectFor, targetOf } from "./menu-model";
+import { SHORTCUTS, SYMBOL_SHORTCUTS, contextMenu, mainMenu, selectFor, targetOf } from "./menu-model";
 import { fillMenu, menuLine, openMenu, openWindow } from "./overlay-ui";
 import { chooseDisplay, copyTo, DISPLAY_CHOICES, endCopy } from "./value-actions";
 import { lineEnds, middleOf } from "./selection-actions";
@@ -75,13 +76,16 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
     if (!seen && hadFocus) document.querySelector<HTMLElement>('[data-key="copy-line-data"]')?.focus();
   });
   function shortcuts(): void {
-    const list = element("dl", "keys");
-    for (const [what, keys] of SHORTCUTS) {
-      const row = element("div");
-      row.append(element("dt", "", what), element("dd", "", keys));
-      list.append(row);
+    function list(entries: readonly (readonly [string,string])[]) {
+      const list = element("dl", "keys");
+      for (const [what, keys] of entries) {
+        const row = element("div");
+        row.append(element("dt", "", what), element("dd", "", keys));
+        list.append(row);
+      }
+      return list;
     }
-    openWindow({ title: "Shortcuts", width: 560, body: [list] });
+    openWindow({ title: "Shortcuts", width: 560, body: [list(SHORTCUTS),element("h4","","Symbol editor"),list(SYMBOL_SHORTCUTS)] });
   }
 
   const brand = byId<HTMLButtonElement>("brand");
@@ -117,7 +121,15 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
     const label = target.kind === "empty" ? "Menu for the drawing" : `Menu for the selected ${target.kind}`;
     openMenu({
       anchor: client, side: "at", width: 236, label, quiet,
-      fill: (node, menu) => fillMenu(node, menu, contextMenu(app, target, page, { fit: () => fit(app, chrome.page), tell: states.tell })),
+      fill: (node, menu) => fillMenu(node, menu, contextMenu(app, target, page, { fit: () => fit(app, chrome.page), tell: states.tell,
+        editSymbol(id) {
+          const part = findPart(app.doc,id);
+          if (part) void openSymbol(app,part.type,() => {
+            open(target,client,page);
+            document.querySelector<HTMLElement>('[data-key="edit-symbol"][role="menuitem"]')?.focus();
+          });
+        },
+      })),
     });
   }
 

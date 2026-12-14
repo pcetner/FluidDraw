@@ -22,6 +22,8 @@ Then open http://localhost:5180 in a browser.
 
 ## Work with drawing files
 
+Choose **New symbol** at the bottom of the parts library, or select a part and choose **Edit symbol**. Draw the outline, place the ports on the border, and use **Connected inside to** to set the fluid paths. **Save symbol** applies the changes in one drawing undo step. Select **Keep in my symbols** before saving to reuse the type in another drawing in this browser.
+
 From this folder, build the tool with Node.js 22.12 or later. These commands work in PowerShell and in a macOS terminal.
 
 ```sh

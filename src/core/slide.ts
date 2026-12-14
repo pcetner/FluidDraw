@@ -1,5 +1,5 @@
 // Things that slide along a run of line: a junction with a branch, a one-port
-// part teed into a line (a tap), and a two-port part in a straight run.
+// part teed into a line (a tap), and a part with opposite ports in a straight run.
 // Every function works from the document it is given, so a drag that calls it
 // with the document from the start of the drag gets a result that depends
 // only on where the pointer is now.
@@ -12,7 +12,7 @@ import { bendsOf, cleanUpJunctions, normalise, relax, replaceLine, replacePart, 
 import type { WorldPort } from "./geometry";
 import {
   ANGLES, GRID, STUB, add, distance, dot, nearestOnRoute, partBounds, partPorts, rectOf, rectsOverlap, rotate, same, sameRoute,
-  simplify, snapToGrid, sub, turn,
+  simplify, snapToGrid, sub, throughPairs, turn,
 } from "./geometry";
 import { lineRoute } from "./route";
 import { partType } from "./parts";
@@ -320,7 +320,7 @@ export function distanceToRun(doc: Document, junctionId: string, p: Vec): number
 
 // ----------------------------------------------------------- in-line parts
 
-/** A two-port part in a straight run: where the run is and how far the part can slide. */
+/** Where a part can slide along a connected pair of ports. */
 export interface InlineRun {
   /** The axis that the run lies along: 0 for x, 1 for y. */
   readonly axis: 0 | 1;
@@ -334,22 +334,27 @@ export interface InlineRun {
 }
 
 /**
- * The straight run that a two-port part sits in, or at the end of. A port
+ * The straight run that a part sits in, or at the end of. A port
  * with a line has one line, and the line leaves the port straight along the
  * axis of the part. Gives undefined if no port has a line.
  */
 export function inlineRun(doc: Document, partId: string): InlineRun | undefined {
   const part = findPart(doc, partId);
   if (!part) return undefined;
-  const ports = partPorts(part, doc);
-  const p0 = ports[0], p1 = ports[1];
-  if (ports.length !== 2 || !p0 || !p1) return undefined;
-  if (!same(p0.direction, [0 - p1.direction[0], 0 - p1.direction[1]])) return undefined;
-  const axis = p0.direction[0] !== 0 ? 0 : 1, m = axis === 0 ? 1 : 0;
-  if (p0.at[m] !== p1.at[m]) return undefined;
+  let partial: InlineRun | undefined;
+  for (const pair of throughPairs(partType(part.type, doc), partPorts(part, doc))) {
+    const run = runBetween(doc, part, pair);
+    if (run?.both) return run;
+    partial ??= run;
+  }
+  return partial;
+}
+
+function runBetween(doc: Document, part: Part, pair: [WorldPort, WorldPort]): InlineRun | undefined {
+  const axis = pair[0].direction[0] !== 0 ? 0 : 1, m = axis === 0 ? 1 : 0;
   let lo = -Infinity, hi = Infinity, sides = 0;
-  for (const port of [p0, p1] as WorldPort[]) {
-    const own = { part: partId, port: port.name };
+  for (const port of pair) {
+    const own = { part: part.id, port: port.name };
     const lines = linesAt(doc, own);
     const line = lines[0];
     if (lines.length === 0) continue;

@@ -78,6 +78,7 @@ export function selectFor(app: App, target: Target): void {
 
 /** What the page does for the right-click menu. */
 export interface ContextHost {
+  editSymbol?(part: string): void;
   /** Show the whole drawing. */
   fit(): void;
   /** Tell the user that a change of the Default State also changed other states. */
@@ -128,6 +129,7 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
         { kind: "item", id: "turn-left", label: "Turn left", icon: "turnl", keys: "[", run: () => turnSelection(app, -90) },
       );
       if (selected.lines.length > 0) entries.push(route());
+      if (host.editSymbol && app.selection.size === 1) entries.push({ kind:"item", id:"edit-symbol", label:"Edit symbol", icon:"pen", run:()=>host.editSymbol!(target.id) });
       entries.push(separator, remove);
       return entries;
     }
@@ -253,4 +255,16 @@ export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["Hide all bars", "Ctrl + \\"],
   ["Shortcuts", "?"],
   ["Close or cancel", "Esc"],
+];
+
+export const SYMBOL_SHORTCUTS: readonly (readonly [string,string])[] = [
+  ["Select, line, rectangle, circle", "V, L, R, C"],
+  ["Arc, polygon, text, port", "A, G, T, P"],
+  ["Finish a symbol outline", "Enter or double-click"],
+  ["Move a symbol point or selection", "Arrow / Shift + arrow"],
+  ["Copy, paste, duplicate in a symbol", "Ctrl + C / V / D"],
+  ["Pan the symbol grid", "Space + drag or middle drag"],
+  ["Save the symbol", "Ctrl + S"],
+  ["Undo and redo", "Ctrl + Z / Ctrl + Shift + Z"],
+  ["End the tool, clear the selection, then close", "Esc"],
 ];

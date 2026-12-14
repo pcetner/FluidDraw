@@ -12,7 +12,7 @@ const ROOM = 2;
 export interface Frame { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 
 /** The frame of a symbol in the library and of the symbol that follows the pointer: it holds the body of the type in every style. */
-export function frameOf(type: PartType): Frame {
+export function frameOf(type: Pick<PartType,"bounds">): Frame {
   const b = type.bounds;
   const x0 = Math.min(FRAME.x0, b.x0 - ROOM), y0 = Math.min(FRAME.y0, b.y0 - ROOM);
   const x1 = Math.max(FRAME.x1, b.x1 + ROOM), y1 = Math.max(FRAME.y1, b.y1 + ROOM);

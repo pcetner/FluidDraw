@@ -60,7 +60,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     const shapes = symbolOf(type, file.style).shapes.filter((s) => isDrawn(s, type, pos)).map((s) =>
       element(s.kind, {...shapeAttributes(s, part.angle), fill: fills[fillOf(s, pos)],
         ...(s.kind === "text" && {stroke: "none", "font-weight": 600}),
-        ...(s.kind === "polyline" && s.dash && {"stroke-dasharray": "3.6 3.6", "stroke-linecap": "butt"})},
+        ...(s.dash && {"stroke-dasharray": "3.6 3.6", "stroke-linecap": "butt"})},
       s.kind === "text" ? escape(s.text) : ""));
     nodes.push(element("g", {transform: `translate(${part.at.join(" ")}) rotate(${part.angle})`, stroke: color("ink"), "stroke-width": 1.8}, shapes.join("")));
     if (placed?.set && state !== file.states[0]) marks.push(dot([b.x1+3, b.y0-3], 3, color("ink-2"), color("paper"), 1.5));

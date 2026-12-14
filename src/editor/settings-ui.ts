@@ -11,6 +11,7 @@ import { markInUse, marksOf } from "../core/values";
 import { deleteType, restoreSymbol } from "../core/library";
 import { allTypes, partType, findStyle } from "../core/parts";
 import type { App } from "./app";
+import { openSymbol } from "./open-symbol-ui";
 import { button, element } from "./dom";
 import { frameOf, viewBox } from "./library";
 import type { Outcome } from "./name-actions";
@@ -399,7 +400,22 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
       // Every symbol in the chosen style.
       const preview = element("div", "style-preview");
       for (const type of allTypes(app.doc)) {
-        const figure = element("div", "figure");
+        const figure = button("figure", "", "Edit symbol for " + type.name);
+        figure.setAttribute("aria-label","Edit symbol for " + type.name);
+        figure.dataset.type = type.type;
+        figure.addEventListener("click",() => void openSymbol(app,type.type,(message,changes) => {
+          fill(false);
+          if (message) {
+            say(message);
+            if (changes?.length) {
+              const details = element("details"), list = element("ul","symbol-changes");
+              list.append(...changes.map(change=>element("li","",change)));
+              details.append(element("summary","","Show changes"),list);
+              said.append(details);
+            }
+          }
+          [...box.querySelectorAll<HTMLElement>("[data-type]")].find(n=>n.dataset.type===type.type)?.focus();
+        }));
         figure.append(picture(app, type), element("span", "", type.name));
         preview.append(figure);
       }

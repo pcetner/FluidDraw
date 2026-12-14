@@ -4,8 +4,8 @@
 import type { Angle, Document, End, Line, Part, Selection, Vec } from "./model";
 import { joinValues, splitValues } from "./values";
 import { findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
-import { hasLineBetween, linesAt, partIsFree, portIsFree, sameEnd } from "./connect";
-import { ANGLES, STUB, add, distance, dot, endPosition, fixedRoute, nearestOnRoute, partPort, resolveEnd, rotate, routeIsBroken, same, sameRoute, scale, simplify, snapToGrid, sub, turn } from "./geometry";
+import { hasLineBetween, linesAt, portIsFree, sameEnd } from "./connect";
+import { ANGLES, STUB, add, distance, dot, endPosition, fixedRoute, inRect, nearestOnRoute, partPort, partPorts, rectOf, resolveEnd, rotate, routeIsBroken, same, sameRoute, scale, simplify, snapToGrid, sub, throughPairs, turn } from "./geometry";
 import { floatParts, lineRoute } from "./route";
 import type { RouteEnd } from "./geometry";
 import { findPosition, partType } from "./parts";
@@ -251,22 +251,16 @@ export function splitLine(
 }
 
 /**
- * Put a two-port part into a straight segment of a line. The part turns to
- * the segment, the line splits, and both ports connect. The rest of the route
- * is kept. Gives undefined if the part has connections or the segment is
- * shorter than the part plus 20 units.
+ * Split a straight segment across two free ports. Prefer a pair that fits
+ * without turning the part. Other ports keep their connections.
  */
 export function insertPart(
   doc: Document, partId: string, lineId: string, near: Vec, ids: IdSource,
 ): Document | undefined {
   const part = findPart(doc, partId), line = findLine(doc, lineId);
-  if (!part || !line || !partIsFree(doc, partId)) return undefined;
-  const ports = partType(part.type, doc).ports;
-  const p0 = ports[0], p1 = ports[1];
-  if (ports.length !== 2 || !p0 || !p1) return undefined;
-  const axis = sub(p1.at, p0.at);
-  if (axis[0] !== 0 && axis[1] !== 0) return undefined;
-  const span = Math.hypot(axis[0], axis[1]);
+  if (!part || !line || [line.from, line.to].some(end => isPortEnd(end) && end.part === partId)) return undefined;
+  const free = throughPairs(partType(part.type, doc)).filter(pair => pair.every(port => portIsFree(doc,partId,port.name)));
+  if (!free.length) return undefined;
 
   // The route as it is without this part in its way.
   const route = lineRoute(floatParts(doc, [partId]), line);
@@ -274,10 +268,13 @@ export function insertPart(
   if (!hit) return undefined;
   const s = route[hit.segment]!, e = route[hit.segment + 1]!;
   const length = distance(s, e);
-  if (length < span + 2 * MARGIN) return undefined;
   const k = s[1] === e[1] ? 0 : 1;                    // the axis the segment runs along
   const sign = e[k] > s[k] ? 1 : -1;
   const u: Vec = k === 0 ? [sign, 0] : [0, sign];
+  const pairs = free.filter(([a,b]) => distance(a.at, b.at) + 2 * MARGIN <= length);
+  const pair = pairs.find(([a]) => rotate(a.direction, part.angle)[k] !== 0) ?? pairs[0];
+  if (!pair) return undefined;
+  const [p0, p1] = pair, axis = sub(p1.at, p0.at), span = distance(p0.at, p1.at);
 
   // Keep the angle if the part already lies along the segment. Else the first port faces the start.
   const along = (angle: Angle): number => dot(rotate(axis, angle), u);
@@ -298,7 +295,9 @@ export function insertPart(
   const half1: Line = { ...firstValues, to: end1, bends: bendsOf([...route.slice(0, hit.segment + 1), at1]) };
   const half2: Line = { ...secondValues, id: ids("line"), from: end2, bends: bendsOf([at2, ...route.slice(hit.segment + 1)]) };
   const next = { ...base, lines: doc.lines.flatMap((l) => (l.id === line.id ? [half1, half2] : [l])) };
-  return relax(next, [half1.id, half2.id]);
+  const routed = normalise(next);
+  // Preserve the user's corners on a hand-routed pipe, including when it doubles back.
+  return line.bends.length ? routed : relax(routed, [half1.id, half2.id]);
 }
 
 /**
@@ -428,13 +427,45 @@ export function cleanUpJunctions(doc: Document, ids: Iterable<string>, onJoin?: 
   return d;
 }
 
-/**
- * Delete parts, junctions and lines. The lines of a deleted part or junction
- * stay, with free ends at the old positions. Deleted lines clean up their junctions.
- */
+/** Heal the run across a removed part. Both halves of a split pipe carry the same fluid assignment. */
+function healThroughPart(doc: Document, part: Part, lines: Set<string>, removed: readonly string[], joined: (j: LineJoin)=>void) {
+  for (const [p,q] of throughPairs(partType(part.type, doc),partPorts(part,doc))) {
+    const left = {part:part.id,port:p.name}, right = {part:part.id,port:q.name};
+    const atLeft = linesAt(doc,left), atRight = linesAt(doc,right);
+    if (atLeft.length !== 1 || atRight.length !== 1) continue;
+    // Keep the ID and values of the first pipe in drawing order, just as for a junction.
+    const [a,b] = doc.lines.filter(l => l === atLeft[0] || l === atRight[0]);
+    if (!a || !b || lines.has(a.id) || lines.has(b.id) || a.fluid !== b.fluid) continue;
+    const which = (l: Line): Which => sameEnd(l.to,left) || sameEnd(l.to,right) ? "to" : "from";
+    const aw = which(a), bw = which(b), from = a[other(aw)], to = b[other(bw)];
+    if (sameEnd(from,to) || hasLineBetween(doc,from,to)) continue;
+    const merge = mergeLines(doc,a,aw,b,bw);
+    // Two separate automatic pipes can leave opposite ports and both return to the same side.
+    // In that case heal only if the pipe between the far ends actually runs through this pair.
+    const axis = p.direction[0] ? 0 : 1, middle = (p.at[axis]+q.at[axis])/2;
+    const start = endPosition(doc,from), finish = endPosition(doc,to);
+    if (!a.bends.length && !b.bends.length && start && finish && (start[axis]-middle)*(finish[axis]-middle)>0) {
+      const automatic = {...merge.join.result!,bends:[]};
+      const clear = floatParts(replaceLine(merge.doc,automatic),removed);
+      const route = lineRoute(clear,automatic);
+      if (!route.slice(1).some((end,i) => {
+        const segment = rectOf([route[i]!,end]);
+        return inRect(p.at,segment) && inRect(q.at,segment);
+      })) continue;
+    }
+    doc = floatParts(merge.doc,removed);
+    joined(merge.join);
+  }
+  return doc;
+}
+
+/** Heal through runs, leave other connections loose, and clean up junctions that lost lines. */
 export function deleteItems(doc: Document, sel: Selection, onJoin?: (join: LineJoin) => void): Document {
   const parts = new Set(sel.parts), junctions = new Set(sel.junctions), lines = new Set(sel.lines);
-  const touched = new Set<string>();
+  const touched = new Set<string>(), healed: string[] = [];
+  for (const part of doc.parts) if (parts.has(part.id)) {
+    doc = healThroughPart(doc,part,lines,sel.parts,join => { healed.push(join.first.id); onJoin?.(join); });
+  }
   for (const line of doc.lines) {
     if (!lines.has(line.id)) continue;
     for (const end of [line.from, line.to]) {
@@ -459,5 +490,5 @@ export function deleteItems(doc: Document, sel: Selection, onJoin?: (join: LineJ
       return { ...line, from, to, bends: bendsOf(lineRoute(doc, line)) };
     }),
   };
-  return cleanUpJunctions(relax(next, loosened), touched, onJoin);
+  return cleanUpJunctions(relax(next, [...loosened, ...healed]), touched, onJoin);
 }

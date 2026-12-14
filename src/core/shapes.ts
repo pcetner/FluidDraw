@@ -103,7 +103,7 @@ export function fillOf(shape: Shape, position: string | undefined): Fill | "text
 const stepTo = (step: Step): Vec => ("to" in step ? step.to : step);
 
 /** The centre of the circle of an arc from `a` to `b`. */
-function arcCentre(a: Vec, b: Vec, radius: number, clockwise: boolean): Vec {
+export function arcCentre(a: Vec, b: Vec, radius: number, clockwise: boolean): Vec {
   const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const half = Math.hypot(dx, dy) / 2;

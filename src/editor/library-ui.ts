@@ -3,8 +3,9 @@
 // the drawing, or click a symbol and then click the drawing. The P key hides
 // the library and shows it again.
 
-import type { PartType, StyleId, Vec } from "../core/model";
-import { allTypes } from "../core/parts";
+import type { Document, PartType, StyleId, Vec } from "../core/model";
+import { allTypes, partType } from "../core/parts";
+import { openSymbol } from "./open-symbol-ui";
 import { disarm } from "./actions";
 import type { App } from "./app";
 import { button, byId, element } from "./dom";
@@ -54,8 +55,8 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
   }
   const hideGhost = (): void => { ghost.style.display = "none"; };
 
-  function dragGesture(type: PartType, done: () => void): Gesture {
-    const part = newPart(app, type.type);
+  function dragGesture(type: PartType, done: () => void, doc: Document): Gesture {
+    const part = newPart(app,type.type,doc);
     let plan: Plan | null = null;
     return {
       cursor: "grabbing",
@@ -79,7 +80,7 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
 
   interface Tile { readonly type: PartType; readonly node: HTMLButtonElement; readonly picture: SVGSVGElement }
 
-  const makeTile = (type: PartType): Tile => {
+  const makeTile = (type: PartType, prepare?: () => { type: PartType; doc: Document }): Tile => {
     const node = button("tile", "", `${type.name}. Drag it onto the drawing. Or click it, then click the drawing.`);
     node.setAttribute("aria-label", `Add a ${type.name.toLowerCase()}`);
     node.setAttribute("aria-pressed", "false");
@@ -104,7 +105,10 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
       node.blur();
       app.cancelPending();
       disarm(app);
-      runner.begin(dragGesture(type, () => { down = null; }), rawOf(e));
+      try {
+        const placement = prepare?.() ?? { type, doc: app.doc };
+        runner.begin(dragGesture(placement.type, () => { down = null; }, placement.doc), rawOf(e));
+      } catch (error) { down = null; app.message((error as Error).message); }
     });
     node.addEventListener("pointerup", (e) => {
       if (!down || e.pointerId !== down.id) return;
@@ -117,8 +121,13 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
       if (dragged) { dragged = false; return; }
       app.copy = null;
       app.cancelPending();
-      if (app.armed === type.type) disarm(app);
-      else { app.armed = type.type; app.invalidate(); }
+      try {
+        const placement = prepare?.() ?? { type, doc: app.doc };
+        if (placement.doc !== app.doc) app.commit(placement.doc);
+        if (app.armed === placement.type.type) disarm(app);
+        else { app.armed = placement.type.type; app.invalidate(); }
+        if (prepare && app.armed) app.message(`Click the drawing to place ${placement.type.name}.`);
+      } catch (error) { app.message((error as Error).message); }
     });
     return { type, node, picture };
   };
@@ -127,6 +136,38 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
   let catalog = allTypes(app.doc);
   const tiles = new Map(catalog.map((type) => [type.type, makeTile(type)]));
   const none = element("p", "note", "No symbol has this name.");
+  const mine = element("details","my-symbols"), saved = element("div","tiles");
+  mine.hidden = true;
+  mine.append(element("summary","","My symbols"),saved);
+  let generation = 0;
+  async function loadSaved() {
+    const request = ++generation;
+    try {
+      const { savedSymbols, mySymbolsStore, copyIntoDrawing } = await import("./my-symbols-actions");
+      const { types, damaged } = await savedSymbols(mySymbolsStore);
+      if (request !== generation) return;
+      mine.hidden = !types.length && !damaged;
+      if (!mine.open) return;
+      saved.replaceChildren();
+      for (const own of types.filter(t => t.name.toLowerCase().includes(search.value.trim().toLowerCase()))) {
+        const type = partType(own.id,{ library: { types:[own], symbols:[] } });
+        const tile = makeTile(type,() => {
+          const copy = copyIntoDrawing(app.drawing,own), doc = copy.drawing.doc;
+          return { type:partType(copy.type.id,doc), doc };
+        });
+        tile.picture.replaceChildren(symbol(type,app.style));
+        saved.append(tile.node);
+      }
+      if (!saved.childElementCount && types.length) saved.append(element("p","note","No saved symbol matches."));
+      if (damaged) saved.append(element("p","note","A saved symbol could not be read."));
+    } catch { if (request === generation) {
+      mine.hidden = false;
+      saved.replaceChildren(element("p","note","The browser could not read your symbols."));
+    } }
+  }
+  mine.addEventListener("toggle",() => { if (mine.open) void loadSaved(); });
+  document.addEventListener("my-symbols-changed",loadSaved);
+  void loadSaved();
 
   function fill(): void {
     const found = findTypes(search.value, app.doc);
@@ -138,6 +179,8 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
       return [element("h3", "", group.name), list];
     }));
     if (found.length === 0) container.append(none);
+    container.append(mine);
+    if (mine.open) void loadSaved();
   }
   fill();
   search.addEventListener("input", fill);
@@ -165,10 +208,22 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
   show(!hidden);
   byId("library-hide").addEventListener("click", () => keep(false, true));
   showButton.addEventListener("click", () => keep(true, true));
+  const newSymbol = byId("new-symbol");
+  newSymbol.addEventListener("click",() => void openSymbol(app,undefined,()=>newSymbol.focus()));
+  document.addEventListener("symbol-added",e => {
+    show(true);
+    search.value = "";
+    requestAnimationFrame(() => {
+      fill();
+      tiles.get((e as CustomEvent<string>).detail)?.node.scrollIntoView({ block:"nearest" });
+    });
+  });
 
   // The symbols have the style of the drawing.
   let drawn: StyleId | null = null;
+  let drawingNumber = app.loads;
   app.draw(() => {
+    if (app.loads !== drawingNumber) { drawingNumber = app.loads; mine.open = false; }
     const next = allTypes(app.doc);
     if (catalog !== next) {
       catalog = next;

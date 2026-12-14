@@ -3,7 +3,7 @@
 // The same plan serves a part that moves and a new part from the library.
 
 import type { Document, Part, PartTypeId, Selection, Vec } from "../core/model";
-import { findJunction, findPart } from "../core/model";
+import { findJunction, findPart, isPortEnd } from "../core/model";
 import { looseEnds, partIsFree, portIsFree } from "../core/connect";
 import type { LooseEnd } from "../core/connect";
 import { addPart, dockPorts, idSource, insertPart, moveItems, setEnd, teePart } from "../core/edit";
@@ -42,7 +42,7 @@ export interface Drag {
   readonly still: Document;
   /** True if the single part is a tap: its junction slides along the run. */
   readonly tap: boolean;
-  /** The straight run that the single part sits in, if it has a line on both ports. */
+  /** The straight run through a pair of opposite ports, including a run with one free end. */
   readonly inline: InlineRun | null;
   /** The junction, if the drag moves one junction of three lines and nothing else. It slides along its run. */
   readonly tee: string | null;
@@ -93,9 +93,10 @@ export function makeDrag(base: Document, moved: Selection, anchor: Anchor | null
 const scratch = idSource(); // IDs for trial edits that are thrown away
 
 /** The nearest line to a point within `reach`, among lines that the part is not on. */
-function lineNear(doc: Document, p: Vec, reach: number): string | undefined {
+function lineNear(doc: Document, p: Vec, reach: number, excludePart?: string): string | undefined {
   let best: string | undefined, bestD = reach;
   for (const line of doc.lines) {
+    if ([line.from, line.to].some(end => isPortEnd(end) && end.part === excludePart)) continue;
     const hit = nearestOnRoute(lineRoute(doc, line), p);
     if (hit && hit.distance <= bestD) { best = line.id; bestD = hit.distance; }
   }
@@ -114,7 +115,7 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
     const slid = off !== undefined && !leftRun(drag, off * scale) ? slideJunction(base, drag.tee, rawAt, alt) : undefined;
     if (slid) return { preview: slid, overlay: noOverlay, commit: () => slid };
   }
-  // A two-port part in a straight run slides along the run, between its neighbours.
+  // A part in a straight run slides between its neighbors.
   if (drag.inline?.both && !leftRun(drag, Math.abs(rawAt[drag.inline.axis === 0 ? 1 : 0] - drag.inline.across) * scale)) {
     const run = drag.inline;
     const along = Math.max(run.lo, Math.min(run.hi, alt ? rawAt[run.axis] : snapToGrid(rawAt[run.axis])));
@@ -126,7 +127,7 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
   let snapped: { at: Vec; guides: Overlay["guides"] } = drag.anchor
     ? alignedSnap(rawAt, drag.offsets, drag.statics, scale, drag.align, alt)
     : { at: alt ? rawAt : snapPoint(rawAt), guides: [] };
-  // A two-port part at the end of a straight line stops 20 units before the far end of the line.
+  // A part at the end of a straight line stops 20 units before the far end of the line.
   const end = drag.inline && !drag.inline.both ? drag.inline : null;
   if (end && snapped.at[end.axis === 0 ? 1 : 0] === end.across) {
     const along = Math.max(end.lo, Math.min(end.hi, snapped.at[end.axis]));
@@ -187,14 +188,20 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
     };
   }
 
-  // 3. A two-port part with no connections on a line: it goes into the line on release.
+  // 3. Preview and commit the same pair, turn, and split as the insertion operation.
   const ports = partType(single.type, base).ports.length;
-  if (ports === 2 && partIsFree(base, single.id)) {
-    const line = lineNear(drag.still, rawAt, reach);
-    if (line && insertPart(preview, single.id, line, rawAt, scratch)) {
+  if (free.length >= 2) {
+    const clear = drag.free ? drag.still : floatParts(preview,[single.id]);
+    const line = lineNear(clear, rawAt, reach, single.id);
+    let second = "";
+    const inserted = line && insertPart(preview, single.id, line, rawAt, () => {
+      do { second = "preview-" + scratch("line"); } while (preview.lines.some(l => l.id === second));
+      return second;
+    });
+    if (line && inserted) {
       return {
-        preview: shown,
-        overlay: { ...noOverlay, targetLines: [line] },
+        preview: inserted,
+        overlay: { ...noOverlay, targetLines: [line, second] },
         commit: () => insertPart(preview, single.id, line, rawAt, app.ids) ?? preview,
       };
     }
@@ -238,9 +245,9 @@ export interface NewPart {
   plan(at: Vec, alt: boolean): Plan;
 }
 
-export function newPart(app: Planner & { readonly doc: Document }, type: PartTypeId): NewPart {
+export function newPart(app: Planner & { readonly doc: Document }, type: PartTypeId, doc = app.doc): NewPart {
   const id = app.ids("part");
-  const base = addPart(app.doc, { id, type, at: [0, 0], angle: 0 });
+  const base = addPart(doc, { id, type, at: [0, 0], angle: 0 });
   const drag = makeDrag(base, { parts: [id], junctions: [], lines: [] }, { kind: "part", id });
-  return { id, type, doc: app.doc, plan: (at, alt) => planDrag(app, drag, at, alt) };
+  return { id, type, doc, plan: (at, alt) => planDrag(app, drag, at, alt) };
 }

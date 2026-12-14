@@ -180,8 +180,10 @@ A line can have `size`, `material`, `pressure`, `pressureRating` and `length`. A
 - A correct symbol check needs the published standards. Peter could have access to them through a school or an employer. Without access, I will compare each symbol with at least two public sources and mark the symbol "not checked against the standard".
 - Peter supplied the text of ISA-5.1-2009, without its drawings, and a supplier chart of ISO 1219 symbols. The symbols were compared with both on 2026-12-14. The drawings of ISA-5.1 and the text of ISO 1219-1 are still missing, so the status of the symbols stays "not checked against the standard".
 - In the FluidDraw style, Peter chose a sideways "z" for the check valve, and a valve with a squiggly line through its centre for the relief valve. The dot of the check valve is at the inlet.
-- The symbol editor edits a copy of a built-in symbol, so a user can always return to the original.
-- An imported SVG file can contain a hidden script. FluidDraw will keep only the shapes and remove everything else.
+- Step 8 is implemented and awaits hands-on review. Open **New symbol** in the parts library or **Edit symbol** from a part, its context menu, or the symbol settings. For a built-in type, change the shapes in the current style or make an independent type with editable ports and positions. The symbol settings can restore the original style.
+- The editor works on a draft with its own undo history. Save applies the type, connections, and state changes together. The body grid is 10 units. Shapes snap to one unit and ports snap to the body border. Resizing keeps the upper-left corner, shapes, and ports in place. Set separate fluid paths with **Connected inside to**. The first position starts a new part. A normal position has its own label.
+- Import reads a detached Scalable Vector Graphics (SVG) document, converts supported geometry to model shapes, and reports omissions. **Keep in my symbols** stores an own type in this browser. Dropping it into another drawing includes its definition in the drawing file.
+- For hands-on review, draw a heat exchanger, assign two independent port pairs, and compare its positions in both themes. Check the inspector scroll, point handles, and keyboard focus at 800 by 600 and 1440 by 900. Time the creation of a simple symbol against the two-minute target.
 
 ## 6. LLM and program access
 

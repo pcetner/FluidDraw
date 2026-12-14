@@ -100,6 +100,8 @@ export type FillIn = Readonly<Record<string, Fill>>;
 
 /** What every shape can have. */
 interface ShapeBase {
+  /** Draw the outline with dashes. */
+  readonly dash?: boolean;
   /** The positions in which the shape is drawn. Without it, the shape is drawn in every position. */
   readonly in?: readonly string[];
 }
@@ -110,7 +112,7 @@ export type Step =
 export type Shape = ShapeBase & (
   | { readonly kind: "circle"; readonly centre: Vec; readonly radius: number; readonly fill: Fill; readonly fillIn?: FillIn }
   | { readonly kind: "polygon"; readonly points: readonly Vec[]; readonly fill: Fill; readonly fillIn?: FillIn }
-  | { readonly kind: "polyline"; readonly points: readonly Vec[]; readonly dash?: boolean }
+  | { readonly kind: "polyline"; readonly points: readonly Vec[] }
   /** An outline with straight edges and arcs. An open path with a fill has no line on the edge that closes it. */
   | { readonly kind: "path"; readonly start: Vec; readonly steps: readonly Step[]; readonly closed?: boolean; readonly fill: Fill; readonly fillIn?: FillIn }
   /** Letters around a centre point. They stay horizontal when the part turns. */

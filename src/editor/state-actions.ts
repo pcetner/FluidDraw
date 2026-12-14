@@ -415,17 +415,17 @@ export interface Comparison {
 
 
 /** The comparison on the screen, or null. `parts` are the parts to compare: those of the document on the screen. */
-export function comparison(app: App, parts: readonly Part[] = app.doc.parts): Comparison | null {
+export function comparison(app: App, parts: readonly Part[] = app.doc.parts, doc = app.doc): Comparison | null {
   if (!app.compare) return null;
   const from = findState(app.states, app.compare.from) ?? defaultState(app.states), to = app.state;
   const byId = new Map(parts.map((part) => [part.id, part]));
   return {
     from, to,
-    differences: compareStates(app.states, from.id, to.id, parts, app.doc).map((change) => {
+    differences: compareStates(app.states, from.id, to.id, parts, doc).map((change) => {
       const part = byId.get(change.part)!;
-      const label = `${word(app.doc, part.type, change.from)} → ${word(app.doc, part.type, change.to)}`;
+      const label = `${word(doc, part.type, change.from)} → ${word(doc, part.type, change.to)}`;
       const side = (id: string): Difference["from"] => {
-        const position = findPosition(part.type, id, app.doc);
+        const position = findPosition(part.type, id, doc);
         return { label: position?.name ?? id, role: position?.role ?? null };
       };
       const from = side(change.from), to = side(change.to);

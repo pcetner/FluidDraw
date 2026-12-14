@@ -14,8 +14,8 @@ export const toScreen = (view: View, p: Vec): Vec => [p[0] * view.scale + view.x
 export const toPage = (view: View, s: Vec): Vec => [(s[0] - view.x) / view.scale, (s[1] - view.y) / view.scale];
 
 /** Zoom by a factor and keep the page point under the screen point `at` in place. */
-export function zoomAt(view: View, at: Vec, factor: number): View {
-  const scale = clamp(view.scale * factor, MIN_SCALE, MAX_SCALE);
+export function zoomAt(view: View, at: Vec, factor: number, min = MIN_SCALE, max = MAX_SCALE): View {
+  const scale = clamp(view.scale * factor, min, max);
   const p = toPage(view, at);
   return { scale, x: at[0] - p[0] * scale, y: at[1] - p[1] * scale };
 }

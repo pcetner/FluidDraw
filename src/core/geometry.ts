@@ -1,6 +1,6 @@
 // Positions, routes and distances. Pure functions of the document.
 
-import type { TypeContext, Angle, Document, End, Part, Rect, Vec } from "./model";
+import type { TypeContext, Angle, Document, End, Part, PartType, Port, Rect, Vec } from "./model";
 import { findJunction, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partType } from "./parts";
 
@@ -63,6 +63,18 @@ export function segmentInRect(p: Vec, q: Vec, r: Rect): boolean {
 // ------------------------------------------------------------------ parts
 
 export interface WorldPort { readonly name: string; readonly at: Vec; readonly direction: Vec }
+
+/** Opposite, outward-facing ports on a straight line in one internal fluid path. */
+export function throughPairs(type: PartType, ports = type.ports): [Port, Port][] {
+  const pairs: [Port, Port][] = [];
+  for (const [i, a] of ports.entries()) for (const b of ports.slice(i + 1)) {
+    const across = a.direction[0] ? 1 : 0;
+    if (a.at[across] !== b.at[across] || !same(a.direction, scale(b.direction, -1))) continue;
+    if (dot(sub(b.at, a.at), b.direction) <= 0) continue;
+    if (!type.paths || type.paths.some(path => path.includes(a.name) && path.includes(b.name))) pairs.push([a, b]);
+  }
+  return pairs;
+}
 
 interface WorldGeometry {
   readonly library: TypeContext["library"];

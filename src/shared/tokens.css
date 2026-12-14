@@ -10,7 +10,7 @@
 @font-face{font-family:"FluidDraw Sans";font-weight:600;font-style:normal;font-display:swap;
            src:url("../fonts/thermodraw-sans-600.woff2") format("woff2")}
 
-:root{
+[data-symbol-theme="dark"],:root{
   --paper:#131312; --panel:#1c1c1b; --raise:#292927; --well:#141413;
   --line:rgba(255,252,245,.085); --line-2:rgba(255,252,245,.16);
   --ink:#eceae6; --ink-2:#aeaba5; --ink-3:#8d8a84;
@@ -25,7 +25,7 @@
   --sans:"FluidDraw Sans","IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
   color-scheme:dark;
 }
-:root[data-theme="light"]{
+[data-symbol-theme="light"],:root[data-theme="light"]{
   --paper:#fafaf9; --panel:#fff; --raise:#efeeec; --well:#f6f5f3;
   --line:rgba(20,18,12,.11); --line-2:rgba(20,18,12,.22);
   --ink:#1b1a18; --ink-2:#57544e; --ink-3:#716d66;
