@@ -490,6 +490,11 @@ function routeAll(doc: Document, only?: Line): Result {
     }
   };
   const resolve = resolver(doc);
+  // A straight way through the body of another part is no straight way: such a line waits, so that it does
+  // not take the place of a line that is straight and clear.
+  const blocked = (line: Line, a: RouteEnd, b: RouteEnd): boolean => bodies.some(({ id, rect }) =>
+    !(isPortEnd(line.from) && line.from.part === id) && !(isPortEnd(line.to) && line.to.part === id)
+    && rectsOverlap(rectOf([a.at, b.at]), rect));
   interface Pending { readonly line: Line; readonly a: RouteEnd; readonly b: RouteEnd; readonly straight: boolean }
   const pending: Pending[] = [];
   for (const line of doc.lines) {
@@ -499,7 +504,7 @@ function routeAll(doc: Document, only?: Line): Result {
       const route = fixedRoute(a, line.bends, b);
       if (!routeIsBroken(route, a, b)) { place(line, route); continue; }
     }
-    pending.push({ line, a, b, straight: isStraight(a, b) });
+    pending.push({ line, a, b, straight: isStraight(a, b) && !blocked(line, a, b) });
   }
   for (const pass of [true, false]) {
     for (const item of pending) {

@@ -37,6 +37,8 @@ Step 1 is the first step because the movement is the main reason to base FluidDr
 
 Named states come directly after the file format, because Peter wants to see and understand the different states of a system first. Step 3 uses the pump and the ball valve from step 1.
 
+One rare routing fault is known. Random test sequence 1808 drags a gauge to the corner of a pipe loop between overlapping parts, and the pipe then changes its shape. No connection is lost.
+
 Step 2 reserves a place in the file for states, revisions, child schematics, and custom symbols, even though later steps build the controls. The early reservation prevents a change to the file format that breaks old files. The file also contains a format version number, and FluidDraw will convert older versions.
 
 ## 3. What FluidDraw takes from ThermoDraw

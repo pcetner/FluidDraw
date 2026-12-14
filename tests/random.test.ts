@@ -37,9 +37,6 @@ function dump(doc: Document): string {
   ].join("\n");
 }
 
-/** How often the known flaw of a tap showed: its line bends and comes to its junction along the run. */
-let tapsAlongRun = 0;
-
 /** The first rule that the document breaks, or undefined. */
 function problem(doc: Document, before: Document, op: Op): string | undefined {
   // Every ID is used once.
@@ -125,23 +122,7 @@ function problem(doc: Document, before: Document, op: Op): string | undefined {
           return route.slice(1).some((q, i) => entersRect([route[i]!, q], partBounds(p), own ? 1 : 0));
         });
         const body = enters(head, after.a) || enters(tail, after.b);
-        // A known flaw, also with the three parts of step 1 (found in step 4 by seed 266): the body of another part is in
-        // the way of the straight line of the tap. The automatic line of the tap then bends and comes to the junction
-        // along the run, and a line of the run goes round it.
-        const own = lineRoute(doc, after.branch);
-        const atJunction = same(own[0]!, j) ? [own[0]!, own[1]!] : [own.at(-1)!, own.at(-2)!];
-        // The exception is only for a straight way that another part blocks.
-        const straight: [Vec, Vec] = [own[0]!, own.at(-1)!];
-        const blocked = (straight[0][0] === straight[1][0] || straight[0][1] === straight[1][1])
-          && doc.parts.some((p) => p.id !== part.id && entersRect(straight, partBounds(p), 0));
-        const alongRun = blocked && own.length > 2 && was.slice(1).some((q, i) => {
-          const p = was[i]!, [s, e] = atJunction as [Vec, Vec];
-          // The two segments are on one line, and they share more than a point.
-          const k: 0 | 1 | undefined = p[0] === q[0] && s[0] === e[0] && s[0] === p[0] ? 1 : p[1] === q[1] && s[1] === e[1] && s[1] === p[1] ? 0 : undefined;
-          return k !== undefined && Math.min(Math.max(p[k], q[k]), Math.max(s[k], e[k])) > Math.max(Math.min(p[k], q[k]), Math.min(s[k], e[k]));
-        });
-        if (alongRun) tapsAlongRun++;
-        if (!body && !alongRun && !routeIsBroken(head, farA, here) && !routeIsBroken(tail, here, farB)) {
+        if (!body && !routeIsBroken(head, farA, here) && !routeIsBroken(tail, here, farB)) {
           return `the drag of tap ${part.id} changed the run: ${JSON.stringify(was)} -> ${JSON.stringify(is)}`;
         }
       }
@@ -244,9 +225,8 @@ describe("item 6: random sequences of edits", () => {
     }
     console.log(`random edits: ${count} sequences, ${stats.steps} operations of which ${stats.changed} changed the document. `
       + `Line states ${stats.lines}: ${stats.user} user-routed, ${stats.blocked} with no clear route `
-      + `(${(100 * stats.blocked / Math.max(1, stats.lines)).toFixed(1)}%). Junction states ${stats.junctions}. Why no clear route: ${JSON.stringify(stats.why)}. The line of a tap came to its junction along the run (a known flaw): ${tapsAlongRun} times.`);
+      + `(${(100 * stats.blocked / Math.max(1, stats.lines)).toFixed(1)}%). Junction states ${stats.junctions}. Why no clear route: ${JSON.stringify(stats.why)}`);
     if (failures.length) throw new Error(`\n${failures.join("\n\n")}`);
-    expect(tapsAlongRun).toBeLessThanOrEqual(Math.ceil(count / 200));
   }, 60_000 + count * 200);
 
   it("the same seed gives the same sequence", () => {
