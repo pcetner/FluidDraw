@@ -1,6 +1,6 @@
 // Positions, routes and distances. Pure functions of the document.
 
-import type { Angle, Document, End, Line, Part, Rect, Vec } from "./model";
+import type { Angle, Document, End, Part, Rect, Vec } from "./model";
 import { findJunction, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partType } from "./parts";
 
@@ -95,8 +95,6 @@ export interface RouteEnd {
   readonly dir: Vec | null;
   /** The body of the part at this end, or null. */
   readonly body: Rect | null;
-  /** Directions out of this end that other lines already use. A route that leaves this way lies on top of them. */
-  readonly taken?: readonly Vec[];
 }
 
 export function resolveEnd(doc: Document, end: End): RouteEnd | undefined {
@@ -120,8 +118,6 @@ export function endPosition(doc: Document, end: End): Vec | undefined {
 // ----------------------------------------------------------------- routes
 
 const aligned = (a: Vec, b: Vec): boolean => a[0] === b[0] || a[1] === b[1];
-/** The unit direction from a to b, for two points on one axis line. */
-const heading = (a: Vec, b: Vec): Vec => [Math.sign(b[0] - a[0]) + 0, Math.sign(b[1] - a[1]) + 0];
 
 /** Remove repeated points and the middle point of three points on one axis line. */
 export function simplify(points: readonly Vec[]): Vec[] {
@@ -160,7 +156,7 @@ export function routeLength(route: readonly Vec[]): number {
   return total;
 }
 
-function middle(u: number, v: number): number {
+export function middle(u: number, v: number): number {
   const m = (u + v) / 2;
   const g = snapToGrid(m);
   return g > Math.min(u, v) && g < Math.max(u, v) ? g : m;
@@ -182,10 +178,6 @@ function middles(p: Vec, q: Vec, d: Detours): Vec[][] {
 }
 
 function endCost(at: Vec, next: Vec, end: RouteEnd, straight: boolean): number {
-  if (end.taken?.length) {
-    const out = heading(at, next);
-    if (end.taken.some((d) => same(d, out))) return 3000;   // on top of another line
-  }
   if (!end.dir) return 0;
   const along = dot(sub(next, at), end.dir);
   if (along <= 0) return 10000;                         // leaves the port sideways or backward
@@ -193,7 +185,8 @@ function endCost(at: Vec, next: Vec, end: RouteEnd, straight: boolean): number {
   return 0;
 }
 
-function routeCost(route: readonly Vec[], a: RouteEnd, b: RouteEnd): number {
+/** The cost of a route by itself: length, corners, how it leaves its ports, and the bodies of its two end parts. */
+export function routeCost(route: readonly Vec[], a: RouteEnd, b: RouteEnd): number {
   const n = route.length;
   const straight = n === 2;
   let cost = routeLength(route) + 30 * (n - 2);
@@ -208,12 +201,13 @@ function routeCost(route: readonly Vec[], a: RouteEnd, b: RouteEnd): number {
 }
 
 /**
- * The automatic route between two ends: orthogonal, with a stub out of each
- * port where space allows, and around the bodies of the two parts.
- * The result includes both end points and has no repeated or collinear points.
+ * The routes that the automatic router tries first, in order of preference
+ * on equal cost. Each has a stub out of each port, or none, and at most two
+ * corners between the stubs. Each includes both end points and has no
+ * repeated or collinear points.
  */
-export function autoRoute(a: RouteEnd, b: RouteEnd): Vec[] {
-  if (same(a.at, b.at)) return [a.at, b.at];
+export function routeCandidates(a: RouteEnd, b: RouteEnd): Vec[][] {
+  if (same(a.at, b.at)) return [[a.at, b.at]];
   const starts = a.dir ? [add(a.at, scale(a.dir, STUB)), a.at] : [a.at];
   const ends = b.dir ? [add(b.at, scale(b.dir, STUB)), b.at] : [b.at];
   const box = rectOf([
@@ -225,18 +219,47 @@ export function autoRoute(a: RouteEnd, b: RouteEnd): Vec[] {
     left: snapToGrid(box.x0 - STUB), right: snapToGrid(box.x1 + STUB),
     top: snapToGrid(box.y0 - STUB), bottom: snapToGrid(box.y1 + STUB),
   };
-  let best: Vec[] = [a.at, b.at];
-  let bestCost = Infinity;
+  const out: Vec[][] = [];
   for (const p of starts) {
     for (const q of ends) {
-      for (const mid of middles(p, q, detours)) {
-        const route = simplify([a.at, p, ...mid, q, b.at]);
-        const cost = routeCost(route, a, b);
-        if (cost < bestCost) { best = route; bestCost = cost; }
-      }
+      for (const mid of middles(p, q, detours)) out.push(simplify([a.at, p, ...mid, q, b.at]));
     }
   }
+  return out;
+}
+
+/**
+ * The automatic route between two ends when nothing else is on the page:
+ * orthogonal, with a stub out of each port where space allows, and around the
+ * bodies of the two parts.
+ */
+export function autoRoute(a: RouteEnd, b: RouteEnd): Vec[] {
+  let best: Vec[] = [a.at, b.at];
+  let bestCost = Infinity;
+  for (const route of routeCandidates(a, b)) {
+    const cost = routeCost(route, a, b);
+    if (cost < bestCost) { best = route; bestCost = cost; }
+  }
   return best;
+}
+
+/** True if two segments of a route cross or lie on each other. Neighbouring segments may share their corner. */
+function crossesItself(route: readonly Vec[]): boolean {
+  for (let i = 0; i + 1 < route.length; i++) {
+    const r1 = rectOf([route[i]!, route[i + 1]!]);
+    for (let j = i + 2; j + 1 < route.length; j++) {
+      if (rectsOverlap(r1, rectOf([route[j]!, route[j + 1]!]))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * True if a user route is no longer usable: it leaves a port backward or
+ * sideways, goes through the body of a part at its ends, or doubles back on itself.
+ */
+export function routeIsBroken(route: readonly Vec[], a: RouteEnd, b: RouteEnd): boolean {
+  return route.length < 2 || routeCost(route, a, b) - routeLength(route) >= 5000 || crossesItself(route);
 }
 
 /**
@@ -300,48 +323,11 @@ function throughBends(a: RouteEnd, bends: readonly Vec[], b: RouteEnd): Vec[] {
   return simplify(out);
 }
 
-/**
- * The directions that lines use at a junction. Only lines before `line` in
- * the document count, so no two lines wait for each other. A line that is not
- * in the document comes after all of them.
- */
-function takenAt(doc: Document, end: End, line: Line | undefined): Vec[] {
-  if (!isJunctionEnd(end)) return [];
-  const taken: Vec[] = [];
-  for (const earlier of doc.lines) {
-    if (earlier === line) break;
-    const atStart = isJunctionEnd(earlier.from) && earlier.from.junction === end.junction;
-    const atEnd = isJunctionEnd(earlier.to) && earlier.to.junction === end.junction;
-    if (!atStart && !atEnd) continue;
-    const route = lineRoute(doc, earlier);
-    const n = route.length;
-    if (n < 2) continue;
-    if (atStart) taken.push(heading(route[0]!, route[1]!));
-    if (atEnd) taken.push(heading(route[n - 1]!, route[n - 2]!));
-  }
-  return taken;
-}
-
-/**
- * The route between two ends. With `line`, an automatic route keeps off the
- * lines that come before `line` at a junction.
- */
-export function routeBetween(doc: Document, from: End, to: End, bends: readonly Vec[], line?: Line): Vec[] {
+/** The route of a user-routed line, or the plain automatic route, with nothing else on the page. */
+export function routeBetween(doc: Document, from: End, to: End, bends: readonly Vec[]): Vec[] {
   const a = resolveEnd(doc, from), b = resolveEnd(doc, to);
   if (!a || !b) return [];
-  if (bends.length > 0) return fixedRoute(a, bends, b);
-  return autoRoute({ ...a, taken: takenAt(doc, from, line) }, { ...b, taken: takenAt(doc, to, line) });
-}
-
-const routeCache = new WeakMap<Document, Map<Line, Vec[]>>();
-
-/** The drawn route of a line, from end to end. Documents never change, so routes are cached. */
-export function lineRoute(doc: Document, line: Line): Vec[] {
-  let routes = routeCache.get(doc);
-  if (!routes) { routes = new Map(); routeCache.set(doc, routes); }
-  let route = routes.get(line);
-  if (!route) { route = routeBetween(doc, line.from, line.to, line.bends, line); routes.set(line, route); }
-  return route;
+  return bends.length > 0 ? fixedRoute(a, bends, b) : autoRoute(a, b);
 }
 
 // -------------------------------------------------------------- distances
@@ -374,16 +360,4 @@ export function nearestOnRoute(route: readonly Vec[], p: Vec): RouteHit | undefi
     if (!best || d < best.distance) best = { distance: d, segment: i, point };
   }
   return best;
-}
-
-/** The rectangle around everything in the document, or undefined if it is empty. */
-export function documentBounds(doc: Document): Rect | undefined {
-  const points: Vec[] = [];
-  for (const part of doc.parts) {
-    const b = partBounds(part);
-    points.push([b.x0, b.y0], [b.x1, b.y1]);
-  }
-  for (const junction of doc.junctions) points.push(junction.at);
-  for (const line of doc.lines) points.push(...lineRoute(doc, line));
-  return points.length ? rectOf(points) : undefined;
 }

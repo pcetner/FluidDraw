@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { linesAt, looseEnds, nets, portIsFree, sameEnd } from "../src/core/connect";
-import { lineRoute } from "../src/core/geometry";
+import { lineRoute } from "../src/core/route";
 import { doc, part } from "./helpers";
 
 describe("connectivity", () => {

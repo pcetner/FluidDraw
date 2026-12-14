@@ -95,6 +95,7 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 
 /* marks over the drawing: the same size on the screen at every zoom */
 .loose{fill:var(--loose);stroke:var(--paper);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.false-ring{fill:none;stroke:var(--loose);stroke-width:2px;vector-effect:non-scaling-stroke}
 .port-dot{fill:var(--panel);stroke:var(--select);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .port-dot.hot{fill:var(--select)}
 .target-ring{fill:var(--select);fill-opacity:.18;stroke:var(--select);stroke-width:2px;vector-effect:non-scaling-stroke}

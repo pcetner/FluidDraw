@@ -1,7 +1,7 @@
 // Commands that the keyboard and the top bar share.
 
 import { deleteItems, turnParts } from "../core/edit";
-import { documentBounds } from "../core/geometry";
+import { documentBounds } from "../core/route";
 import type { App } from "./app";
 import { fitView } from "./view";
 

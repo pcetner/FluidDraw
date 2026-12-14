@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Angle, Line, PartTypeId, Vec } from "../src/core/model";
-import {
-  ANGLES, STUB, autoRoute, dot, fixedRoute, lineRoute, nearestOnRoute, partBounds, partPorts, resolveEnd,
-  rotate, segmentInRect, grow, simplify, sub,
-} from "../src/core/geometry";
+import { ANGLES, STUB, autoRoute, dot, fixedRoute, nearestOnRoute, partBounds, partPorts, resolveEnd, rotate, segmentInRect, grow, simplify, sub } from "../src/core/geometry";
+import { lineRoute } from "../src/core/route";
 import { partTypes } from "../src/core/parts";
 import { doc, part, routeProblem } from "./helpers";
 

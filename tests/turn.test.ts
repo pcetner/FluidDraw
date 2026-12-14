@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Angle, Document } from "../src/core/model";
-import { isOrthogonal, lineRoute, partPorts } from "../src/core/geometry";
+import { isOrthogonal, partPorts } from "../src/core/geometry";
+import { lineRoute } from "../src/core/route";
 
 // A valve with a line on each side. Both lines have corners that the user fixed.
 const doc = (angle: Angle, at: readonly [number, number]): Document => ({

@@ -1,9 +1,12 @@
 // Gestures on lines: draw a line from a port, drag a loose end, and move a segment.
 
 import type { Document, End, PortEnd, Vec } from "../core/model";
-import { findLine } from "../core/model";
-import type { EditResult, Refusal, Which } from "../core/edit";
+import { findLine, findPart } from "../core/model";
+import { linesAt, sameEnd } from "../core/connect";
+import { partType } from "../core/parts";
+import type { EditResult, IdSource, Refusal, Which } from "../core/edit";
 import { addLine, joinLooseEnds, moveSegment, setEnd, splitLine } from "../core/edit";
+import { detachEnd } from "../core/slide";
 import { same, snapPoint, snapToGrid } from "../core/geometry";
 import type { App, Overlay } from "./app";
 import { noOverlay } from "./app";
@@ -24,9 +27,15 @@ type Target =
   | { readonly kind: "line"; readonly line: string; readonly at: Vec }
   | { readonly kind: "point"; readonly at: Vec };
 
+/** What a plan needs from the page: the zoom and the source of new IDs. */
+export interface Planner { readonly view: { readonly scale: number }; readonly ids: IdSource }
+
+/** Where the pointer is on the page, and whether Alt switches the grid off. */
+export interface At { readonly page: Vec; readonly alt: boolean }
+
 /** What a dragged line end would connect to at this pointer position. */
-function findTarget(app: App, doc: Document, p: Pointer, skipLine?: string): Target {
-  const px = 1 / app.view.scale;
+export function findTarget(ctx: Planner, doc: Document, p: At, skipLine?: string): Target {
+  const px = 1 / ctx.view.scale;
   const port = nearestPort(doc, p.page, TARGET_REACH * px);
   if (port) return { kind: "port", end: { part: port.part, port: port.port }, at: port.at };
   const junction = nearestJunction(doc, p.page, TARGET_REACH * px);
@@ -58,82 +67,137 @@ const refusals: Record<Refusal, string> = {
   "missing": "That end is gone.",
 };
 
-/** Commit a result, or say why it was refused. */
-function settle(app: App, result: EditResult, select?: Iterable<string>): void {
-  if (result.ok) app.commit(result.doc, select);
-  else app.message(refusals[result.reason]);
+/** What a line gesture shows now, and what it does if the pointer is released now. */
+export interface LinePlan {
+  readonly preview: Document;
+  readonly overlay: Overlay;
+  /** The result of a release now. Null if a release changes nothing. */
+  commit(): EditResult | null;
+}
+
+/** IDs for the junction and lines of a preview. They never reach the document. */
+function previewIds(): IdSource {
+  let n = 0;
+  return (kind) => (kind === "line" && n++ === 0 ? PREVIEW_ID : `preview-${kind}-${n++}`);
+}
+
+/** Draw a line from a port to the pointer. */
+export function planConnect(ctx: Planner, base: Document, from: PortEnd, fromAt: Vec, p: At): LinePlan {
+  const target = findTarget(ctx, base, p);
+  const self = target.kind === "port" && target.end.part === from.part && target.end.port === from.port;
+  /** What a release does. The new line takes the first line ID. */
+  const release = (ids: IdSource): EditResult | null => {
+    switch (target.kind) {
+      case "port":
+        return self ? null : addLine(base, ids("line"), from, target.end);
+      case "junction":
+        return addLine(base, ids("line"), from, target.end);
+      case "loose":
+        // The loose end of another line comes to this port.
+        return setEnd(base, target.line, target.which, from);
+      case "line": {
+        const id = ids("line");
+        const split = splitLine(base, target.line, target.at, ids);
+        return split ? addLine(split.doc, id, from, { junction: split.junction }) : null;
+      }
+      case "point":
+        return same(target.at, fromAt) ? null : addLine(base, ids("line"), from, { point: target.at });
+    }
+  };
+  // The preview is the result of a release now. A refused line is still drawn to the pointer, so the hand sees where it is.
+  const result = release(previewIds());
+  const fallback = addLine(base, PREVIEW_ID, from, { point: target.at });
+  const preview = result?.ok ? result.doc : fallback.ok ? fallback.doc : base;
+  return {
+    preview: self || same(target.at, fromAt) ? base : preview,
+    overlay: self ? noOverlay : marks(target),
+    commit: () => release(ctx.ids),
+  };
+}
+
+/** Move the loose end of a line to a port, a junction, a line, another loose end, or a new position. */
+export function planLooseEnd(ctx: Planner, base: Document, lineId: string, which: Which, p: At): LinePlan {
+  const target = findTarget(ctx, base, p, lineId);
+  const release = (ids: IdSource): EditResult | null => {
+    switch (target.kind) {
+      case "port":
+      case "junction":
+        return setEnd(base, lineId, which, target.end);
+      case "loose":
+        return joinLooseEnds(base, lineId, which, target.line, target.which);
+      case "line": {
+        const split = splitLine(base, target.line, target.at, ids);
+        return split ? setEnd(split.doc, lineId, which, { junction: split.junction }) : null;
+      }
+      case "point":
+        return setEnd(base, lineId, which, { point: target.at });
+    }
+  };
+  // The preview is the result of a release now, so the route does not change at the release.
+  const result = release(previewIds());
+  const fallback = setEnd(base, lineId, which, { point: target.at });
+  return {
+    preview: result?.ok ? result.doc : fallback.ok ? fallback.doc : base,
+    overlay: marks(target),
+    commit: () => release(ctx.ids),
+  };
+}
+
+/**
+ * The line of a one-port part, if a drag from this port moves that line.
+ * A one-port part keeps one line: a drag from its port moves the far end of
+ * the line and does not add a second line.
+ */
+export function lineToMove(doc: Document, port: PortEnd): { line: string; which: Which } | undefined {
+  const part = findPart(doc, port.part);
+  const line = linesAt(doc, port)[0];
+  if (!line || !part || partType(part.type).ports.length !== 1) return undefined;
+  return { line: line.id, which: sameEnd(line.from, port) ? "to" : "from" };
+}
+
+/**
+ * The document in which the far end of the line of a one-port part is off
+ * what it was connected to, and at `at`. What it leaves is cleaned up, so the
+ * run that it was on is one line again. Move the end with `planLooseEnd`.
+ */
+export function reconnectBase(doc: Document, lineId: string, which: Which, at: Vec): Document {
+  return detachEnd(doc, lineId, which, at);
+}
+
+function lineGesture(app: App, plan: (p: Pointer) => LinePlan, quiet = false): Gesture {
+  let last: LinePlan | null = null;
+  return {
+    cursor: "crosshair",
+    update(p: Pointer) {
+      last = plan(p);
+      app.show(last.preview, last.overlay);
+    },
+    finish() {
+      const result = last?.commit();
+      if (!result) return;
+      if (result.ok) app.commit(result.doc);
+      // A line moved back to its own port is not an error: nothing changes.
+      else if (!quiet || result.reason !== "same-end") app.message(refusals[result.reason]);
+    },
+  };
 }
 
 /** Drag from a port to draw a line. */
 export function connectGesture(app: App, from: PortEnd, fromAt: Vec): Gesture {
   const base = app.doc;
-  let target: Target = { kind: "point", at: fromAt };
-  return {
-    cursor: "crosshair",
-    update(p: Pointer) {
-      target = findTarget(app, base, p);
-      const self = target.kind === "port" && target.end.part === from.part && target.end.port === from.port;
-      const to: End = target.kind === "port" || target.kind === "junction" ? target.end : { point: target.at };
-      // A refused line is still drawn to the pointer, so the hand sees where it is.
-      const drawn = addLine(base, PREVIEW_ID, from, to);
-      const fallback = addLine(base, PREVIEW_ID, from, { point: target.at });
-      const preview = drawn.ok ? drawn.doc : fallback.ok ? fallback.doc : base;
-      app.show(self || same(target.at, fromAt) ? base : preview, self ? noOverlay : marks(target));
-    },
-    finish() {
-      const id = (): string => app.ids("line");
-      switch (target.kind) {
-        case "port":
-          if (target.end.part === from.part && target.end.port === from.port) return; // released on its own port
-          return settle(app, addLine(base, id(), from, target.end));
-        case "junction":
-          return settle(app, addLine(base, id(), from, target.end));
-        case "loose":
-          // The loose end of another line comes to this port.
-          return settle(app, setEnd(base, target.line, target.which, from));
-        case "line": {
-          const split = splitLine(base, target.line, target.at, app.ids);
-          if (split) settle(app, addLine(split.doc, id(), from, { junction: split.junction }));
-          return;
-        }
-        case "point":
-          if (!same(target.at, fromAt)) settle(app, addLine(base, id(), from, { point: target.at }));
-      }
-    },
-  };
+  return lineGesture(app, (p) => planConnect(app, base, from, fromAt, p));
+}
+
+/** Drag from the port of a one-port part that has its line: the far end of the line follows the pointer. */
+export function reconnectGesture(app: App, lineId: string, which: Which, at: Vec): Gesture {
+  const base = reconnectBase(app.doc, lineId, which, at);
+  return lineGesture(app, (p) => planLooseEnd(app, base, lineId, which, p), true);
 }
 
 /** Drag a loose end to a port, a junction, a line, another loose end, or a new position. */
 export function looseEndGesture(app: App, lineId: string, which: Which): Gesture {
   const base = app.doc;
-  let target: Target | null = null;
-  return {
-    cursor: "crosshair",
-    update(p: Pointer) {
-      target = findTarget(app, base, p, lineId);
-      const to: End = target.kind === "port" || target.kind === "junction" ? target.end : { point: target.at };
-      const drawn = setEnd(base, lineId, which, to);
-      const fallback = setEnd(base, lineId, which, { point: target.at });
-      app.show(drawn.ok ? drawn.doc : fallback.ok ? fallback.doc : base, marks(target));
-    },
-    finish() {
-      if (!target) return;
-      switch (target.kind) {
-        case "port":
-        case "junction":
-          return settle(app, setEnd(base, lineId, which, target.end));
-        case "loose":
-          return settle(app, joinLooseEnds(base, lineId, which, target.line, target.which));
-        case "line": {
-          const split = splitLine(base, target.line, target.at, app.ids);
-          if (split) settle(app, setEnd(split.doc, lineId, which, { junction: split.junction }));
-          return;
-        }
-        case "point":
-          return settle(app, setEnd(base, lineId, which, { point: target.at }));
-      }
-    },
-  };
+  return lineGesture(app, (p) => planLooseEnd(app, base, lineId, which, p));
 }
 
 /** Drag one segment of a line across itself. */

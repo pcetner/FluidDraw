@@ -4,10 +4,8 @@
 import type { Angle, Document, End, Line, Part, Selection, Vec } from "./model";
 import { findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
 import { hasLineBetween, linesAt, partIsFree, portIsFree, sameEnd } from "./connect";
-import {
-  ANGLES, STUB, add, distance, dot, endPosition, lineRoute, nearestOnRoute, partPort,
-  resolveEnd, rotate, routeBetween, same, sameRoute, scale, simplify, snapToGrid, sub, turn,
-} from "./geometry";
+import { ANGLES, STUB, add, distance, dot, endPosition, fixedRoute, nearestOnRoute, partPort, resolveEnd, rotate, routeIsBroken, same, sameRoute, scale, simplify, snapToGrid, sub, turn } from "./geometry";
+import { floatParts, lineRoute } from "./route";
 import type { RouteEnd } from "./geometry";
 import { partType } from "./parts";
 
@@ -32,18 +30,18 @@ export type EditResult = { readonly ok: true; readonly doc: Document } | { reado
 
 const refuse = (reason: Refusal): EditResult => ({ ok: false, reason });
 const other = (which: Which): Which => (which === "from" ? "to" : "from");
-const withEnd = (line: Line, which: Which, end: End): Line =>
+export const withEnd = (line: Line, which: Which, end: End): Line =>
   which === "from" ? { ...line, from: end } : { ...line, to: end };
-const replaceLine = (doc: Document, line: Line): Document =>
+export const replaceLine = (doc: Document, line: Line): Document =>
   ({ ...doc, lines: doc.lines.map((l) => (l.id === line.id ? line : l)) });
-const replacePart = (doc: Document, part: Part): Document =>
+export const replacePart = (doc: Document, part: Part): Document =>
   ({ ...doc, parts: doc.parts.map((p) => (p.id === part.id ? part : p)) });
 
 /** The bends that make a line keep `route`. */
-const bendsOf = (route: readonly Vec[]): Vec[] => simplify(route).slice(1, -1);
+export const bendsOf = (route: readonly Vec[]): Vec[] => simplify(route).slice(1, -1);
 
 /** Return these lines to the automatic route where it draws the same route as their bends. */
-function relax(doc: Document, ids: readonly string[]): Document {
+export function relax(doc: Document, ids: readonly string[]): Document {
   let d = doc;
   for (const id of ids) {
     const line = findLine(d, id);
@@ -55,12 +53,19 @@ function relax(doc: Document, ids: readonly string[]): Document {
   return d;
 }
 
-/** After an end moved: make every user route orthogonal again and store its real corners. */
-function normalise(doc: Document): Document {
+/**
+ * After an end moved: make every user route orthogonal again and store its
+ * real corners. A user route that now goes through the body of its part or
+ * doubles back on itself, also after the repair of its ends, becomes automatic.
+ */
+export function normalise(doc: Document): Document {
   let changed = false;
   const lines = doc.lines.map((line) => {
     if (line.bends.length === 0) return line;
-    const bends = routeBetween(doc, line.from, line.to, line.bends).slice(1, -1);
+    const a = resolveEnd(doc, line.from), b = resolveEnd(doc, line.to);
+    if (!a || !b) return line;
+    const route = fixedRoute(a, line.bends, b);
+    const bends = routeIsBroken(route, a, b) ? [] : route.slice(1, -1);
     if (sameRoute(bends, line.bends)) return line;
     changed = true;
     return { ...line, bends };
@@ -233,7 +238,8 @@ export function insertPart(
   if (axis[0] !== 0 && axis[1] !== 0) return undefined;
   const span = Math.hypot(axis[0], axis[1]);
 
-  const route = lineRoute(doc, line);
+  // The route as it is without this part in its way.
+  const route = lineRoute(floatParts(doc, [partId]), line);
   const hit = nearestOnRoute(route, near);
   if (!hit) return undefined;
   const s = route[hit.segment]!, e = route[hit.segment + 1]!;
@@ -277,7 +283,9 @@ export function teePart(
   const ports = partType(part.type).ports;
   const port = ports[0];
   if (ports.length !== 1 || !port || !portIsFree(doc, partId, port.name)) return undefined;
-  const route = lineRoute(doc, line);
+  // The route as it is without this part in its way.
+  const clear = floatParts(doc, [partId]);
+  const route = lineRoute(clear, line);
   const hit = nearestOnRoute(route, near);
   if (!hit) return undefined;
   const s = route[hit.segment]!, e = route[hit.segment + 1]!;
@@ -291,7 +299,7 @@ export function teePart(
   const angle = ANGLES.find((a) => same(rotate(port.direction, a), scale(normal, -1)));
   if (angle === undefined) return undefined;
 
-  const split = splitLine(doc, lineId, at, ids);
+  const split = splitLine(clear, lineId, at, ids);
   if (!split) return undefined;
   const junction = findJunction(split.doc, split.junction);
   if (!junction) return undefined;
@@ -357,7 +365,7 @@ export function joinLooseEnds(doc: Document, aId: string, aWhich: Which, bId: st
  * line, a junction with one line becomes a free end, and a junction with no
  * lines is removed.
  */
-function cleanUpJunctions(doc: Document, ids: Iterable<string>): Document {
+export function cleanUpJunctions(doc: Document, ids: Iterable<string>): Document {
   const queue = [...ids];
   let d = doc;
   for (let id = queue.pop(); id !== undefined; id = queue.pop()) {

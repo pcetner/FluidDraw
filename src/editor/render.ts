@@ -2,8 +2,10 @@
 // the committed drawing use this one function.
 
 import type { Document } from "../core/model";
+import { falseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
-import { GRID, lineRoute } from "../core/geometry";
+import { GRID } from "../core/geometry";
+import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
 import type { Overlay } from "./app";
 import { pointList, svg, symbol } from "./symbol";
@@ -26,7 +28,7 @@ export interface Scene {
 }
 
 // Sizes in screen pixels. They stay the same at every zoom.
-const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10;
+const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10, FALSE_R = 9;
 /** Radius of the dot on a junction of three or more lines, in page units. */
 const JUNCTION_R = 3.2;
 
@@ -66,6 +68,13 @@ export function render(layers: Layers, scene: Scene): void {
   }
   for (const end of looseEnds(doc)) {
     marks.push(svg("circle", { cx: end.at[0], cy: end.at[1], r: LOOSE_R * px, class: "loose" }));
+  }
+  // A port or loose end that lies on a line or port without a connection. Not shown where the
+  // drag in progress will connect it on release.
+  for (const flaw of falseConnections(doc)) {
+    const willConnect = overlay.targets.some((t) => t[0] === flaw.at[0] && t[1] === flaw.at[1])
+      || (flaw.line !== undefined && targetLines.has(flaw.line));
+    if (!willConnect) marks.push(svg("circle", { cx: flaw.at[0], cy: flaw.at[1], r: FALSE_R * px, class: "false-ring" }));
   }
   for (const guide of overlay.guides) {
     marks.push(svg("line", { x1: guide.from[0], y1: guide.from[1], x2: guide.to[0], y2: guide.to[1], class: "guide" }));

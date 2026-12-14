@@ -4,10 +4,11 @@
 import type { Rect, Vec } from "../core/model";
 import { findLine } from "../core/model";
 import { resetRoute } from "../core/edit";
-import { grow, inRect, lineRoute, partBounds, partPorts, rectOf, rectsOverlap, segmentInRect } from "../core/geometry";
+import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap, segmentInRect } from "../core/geometry";
+import { lineRoute } from "../core/route";
 import type { App } from "./app";
 import { noOverlay } from "./app";
-import { connectGesture, looseEndGesture, segmentGesture } from "./drag-lines";
+import { connectGesture, lineToMove, looseEndGesture, reconnectGesture, segmentGesture } from "./drag-lines";
 import type { NewPart, Plan } from "./drag-parts";
 import { moveGesture, newPart } from "./drag-parts";
 import type { Gesture, GestureRunner, Pointer } from "./gesture";
@@ -90,7 +91,13 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     if (p.button === 1) return panGesture(p.client);
     switch (hit.kind) {
       case "loose": return looseEndGesture(app, hit.line, hit.which);
-      case "port": return connectGesture(app, { part: hit.part, port: hit.port }, hit.at);
+      case "port": {
+        // A one-port part keeps one line: a drag from its port moves that line.
+        const own = { part: hit.part, port: hit.port };
+        const move = lineToMove(app.doc, own);
+        if (move) return reconnectGesture(app, move.line, move.which, hit.at);
+        return connectGesture(app, own, hit.at);
+      }
       case "junction": return dragSelection(p, hit.id, { kind: "junction", id: hit.id });
       case "part": return dragSelection(p, hit.id, { kind: "part", id: hit.id });
       case "line":

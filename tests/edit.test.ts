@@ -7,7 +7,8 @@ import {
   placePart, resetRoute, setEnd, splitLine, teePart, turnParts,
 } from "../src/core/edit";
 import type { IdSource } from "../src/core/edit";
-import { isOrthogonal, lineRoute, partPorts, portPosition } from "../src/core/geometry";
+import { isOrthogonal, partPorts, portPosition } from "../src/core/geometry";
+import { lineRoute } from "../src/core/route";
 import { doc, part, routeProblem } from "./helpers";
 
 /** New IDs n1, n2, ... that do not collide with the IDs written in these tests. */
@@ -75,7 +76,10 @@ describe("insert into a line", () => {
 
   it("turns the part to a vertical segment and keeps the rest of the route", () => {
     const start = doc(addPart(stepped, part("p2", "pump", [100, 50])));
-    const before = route(start, "l1");
+    // The route without the part. With the loose part on it, the line goes round the part.
+    const before = route(stepped, "l1");
+    expect(routeProblem(route(start, "l1"))).toBeUndefined();
+    expect(route(start, "l1")).not.toEqual(before);
     const d = insertPart(start, "p2", "l1", [100, 50], fresh())!;
     const p2 = findPart(d, "p2")!;
     expect(p2.at).toEqual([100, 50]);

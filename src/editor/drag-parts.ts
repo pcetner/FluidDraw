@@ -7,11 +7,15 @@ import { findJunction, findPart } from "../core/model";
 import { looseEnds, partIsFree, portIsFree } from "../core/connect";
 import type { LooseEnd } from "../core/connect";
 import { addPart, dockPorts, idSource, insertPart, moveItems, setEnd, teePart } from "../core/edit";
-import { add, distance, lineRoute, nearestOnRoute, partPorts, snapPoint, sub } from "../core/geometry";
+import { add, distance, nearestOnRoute, partPorts, snapPoint, snapToGrid, sub } from "../core/geometry";
+import { floatParts, lineRoute } from "../core/route";
 import type { WorldPort } from "../core/geometry";
 import { partType } from "../core/parts";
+import type { InlineRun } from "../core/slide";
+import { distanceToRun, inlineRun, slideJunction, slideTap, tapOf, teeAt } from "../core/slide";
 import type { App, Overlay } from "./app";
 import { noOverlay } from "./app";
+import type { Planner } from "./drag-lines";
 import type { Gesture, Pointer } from "./gesture";
 import type { AlignState } from "./snap";
 import { ACQUIRE, alignedSnap, alignmentPoints } from "./snap";
@@ -32,6 +36,28 @@ export interface Drag {
   readonly align: AlignState;
   /** The part, if the drag moves one part and nothing else. Only such a part docks, inserts or tees. */
   readonly single: Part | null;
+  /** True if the single part has no lines. Lines do not keep clear of it during the drag, so it can drop on a line. */
+  readonly free: boolean;
+  /** The base document as the lines are drawn during the drag of a free part. */
+  readonly still: Document;
+  /** True if the single part is a tap: its junction slides along the run. */
+  readonly tap: boolean;
+  /** The straight run that the single part sits in, if it has a line on both ports. */
+  readonly inline: InlineRun | null;
+  /** The junction, if the drag moves one junction of three lines and nothing else. It slides along its run. */
+  readonly tee: string | null;
+  /** True after the pointer left the run. The item then moves freely until the pointer comes back. */
+  offRun: boolean;
+}
+
+/** The pointer leaves a run at this distance in screen pixels, and returns at the smaller one. */
+const LEAVE_RUN = 40;
+const RETURN_TO_RUN = 28;
+
+/** Update and return whether the pointer is off the run, at `distance` screen pixels from it. */
+function leftRun(drag: Drag, distancePx: number): boolean {
+  if (drag.offRun ? distancePx < RETURN_TO_RUN : distancePx > LEAVE_RUN) drag.offRun = !drag.offRun;
+  return drag.offRun;
 }
 
 export interface Plan {
@@ -47,11 +73,20 @@ export function makeDrag(base: Document, moved: Selection, anchor: Anchor | null
   const origin: Vec = part?.at ?? junction?.at ?? [0, 0];
   const offsets: Vec[] = part ? [[0, 0], ...partPorts(part).map((port) => sub(port.at, part.at))] : [[0, 0]];
   const alone = moved.parts.length === 1 && moved.junctions.length === 0 && moved.lines.length === 0;
+  const single = part && alone ? part : null;
+  const free = !!single && partIsFree(base, single.id);
+  const onlyJunction = junction && moved.junctions.length === 1 && moved.parts.length === 0 && moved.lines.length === 0;
   return {
     base, moved, anchor, origin, offsets,
     statics: alignmentPoints(base, moved),
     align: { x: null, y: null },
-    single: part && alone ? part : null,
+    single,
+    free,
+    still: single && free ? floatParts(base, [single.id]) : base,
+    tap: !!single && !!tapOf(base, single.id),
+    inline: single ? inlineRun(base, single.id) ?? null : null,
+    tee: onlyJunction && teeAt(base, junction.id) ? junction.id : null,
+    offRun: false,
   };
 }
 
@@ -68,16 +103,45 @@ function lineNear(doc: Document, p: Vec, reach: number): string | undefined {
 }
 
 /** `rawAt` is where the pointer puts the anchor. Without an anchor it is the offset of the drag. */
-export function planDrag(app: App, drag: Drag, rawAt: Vec, alt: boolean): Plan {
+export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Plan {
   const { base, moved, single } = drag;
   const scale = app.view.scale;
   const reach = ACQUIRE / scale;
-  const snapped = drag.anchor
+
+  // A junction of three lines slides along its run while the pointer is near the run.
+  if (drag.tee) {
+    const off = distanceToRun(base, drag.tee, rawAt);
+    const slid = off !== undefined && !leftRun(drag, off * scale) ? slideJunction(base, drag.tee, rawAt, alt) : undefined;
+    if (slid) return { preview: slid, overlay: noOverlay, commit: () => slid };
+  }
+  // A two-port part in a straight run slides along the run, between its neighbours.
+  if (drag.inline?.both && !leftRun(drag, Math.abs(rawAt[drag.inline.axis === 0 ? 1 : 0] - drag.inline.across) * scale)) {
+    const run = drag.inline;
+    const along = Math.max(run.lo, Math.min(run.hi, alt ? rawAt[run.axis] : snapToGrid(rawAt[run.axis])));
+    const at: Vec = run.axis === 0 ? [along, run.across] : [run.across, along];
+    const slid = moveItems(base, moved, sub(at, drag.origin));
+    return { preview: slid, overlay: noOverlay, commit: () => slid };
+  }
+
+  let snapped: { at: Vec; guides: Overlay["guides"] } = drag.anchor
     ? alignedSnap(rawAt, drag.offsets, drag.statics, scale, drag.align, alt)
     : { at: alt ? rawAt : snapPoint(rawAt), guides: [] };
+  // A two-port part at the end of a straight line stops 20 units before the far end of the line.
+  const end = drag.inline && !drag.inline.both ? drag.inline : null;
+  if (end && snapped.at[end.axis === 0 ? 1 : 0] === end.across) {
+    const along = Math.max(end.lo, Math.min(end.hi, snapped.at[end.axis]));
+    snapped = { ...snapped, at: end.axis === 0 ? [along, end.across] : [end.across, along] };
+  }
   const preview = moveItems(base, moved, sub(snapped.at, drag.origin));
-  const plain: Plan = { preview, overlay: { ...noOverlay, guides: snapped.guides }, commit: () => preview };
+  const float = (d: Document): Document => (single && drag.free ? floatParts(d, [single.id]) : d);
+  const shown = float(preview);
+  const plain: Plan = { preview: shown, overlay: { ...noOverlay, guides: snapped.guides }, commit: () => preview };
   if (!single) return plain;
+  // A tap takes its junction with it along the run. It follows the grid only: its place depends on the run.
+  if (drag.tap) {
+    const slid = slideTap(base, single.id, alt ? rawAt : snapPoint(rawAt));
+    if (slid) return { preview: slid, overlay: noOverlay, commit: () => slid };
+  }
 
   const rawPorts = partPorts({ ...single, at: rawAt });
   const free = rawPorts.filter((port) => portIsFree(base, single.id, port.name));
@@ -94,7 +158,7 @@ export function planDrag(app: App, drag: Drag, rawAt: Vec, alt: boolean): Plan {
     const { port, end } = loose;
     const docked = moveItems(base, moved, sub(sub(end.at, sub(port.at, rawAt)), drag.origin));
     return {
-      preview: docked,
+      preview: float(docked),
       overlay: { ...noOverlay, targets: [end.at] },
       commit: () => {
         const joined = setEnd(docked, end.line, end.which, { part: single.id, port: port.name });
@@ -117,7 +181,7 @@ export function planDrag(app: App, drag: Drag, rawAt: Vec, alt: boolean): Plan {
   if (dock) {
     const { port, part, other } = dock;
     return {
-      preview,
+      preview: shown,
       overlay: { ...noOverlay, targets: [other.at] },
       commit: () => dockPorts(preview, single.id, port.name, part, other.name, app.ids) ?? preview,
     };
@@ -126,10 +190,10 @@ export function planDrag(app: App, drag: Drag, rawAt: Vec, alt: boolean): Plan {
   // 3. A two-port part with no connections on a line: it goes into the line on release.
   const ports = partType(single.type).ports.length;
   if (ports === 2 && partIsFree(base, single.id)) {
-    const line = lineNear(base, rawAt, reach);
+    const line = lineNear(drag.still, rawAt, reach);
     if (line && insertPart(preview, single.id, line, rawAt, scratch)) {
       return {
-        preview,
+        preview: shown,
         overlay: { ...noOverlay, targetLines: [line] },
         commit: () => insertPart(preview, single.id, line, rawAt, app.ids) ?? preview,
       };
@@ -139,10 +203,10 @@ export function planDrag(app: App, drag: Drag, rawAt: Vec, alt: boolean): Plan {
   // 4. The free port of a one-port part on a line: a tee on release.
   const only = free[0];
   if (ports === 1 && only) {
-    const line = lineNear(base, only.at, reach);
+    const line = lineNear(drag.still, only.at, reach);
     if (line && teePart(preview, single.id, line, only.at, scratch)) {
       return {
-        preview,
+        preview: shown,
         overlay: { ...noOverlay, targetLines: [line] },
         commit: () => teePart(preview, single.id, line, only.at, app.ids) ?? preview,
       };
@@ -174,7 +238,7 @@ export interface NewPart {
   plan(at: Vec, alt: boolean): Plan;
 }
 
-export function newPart(app: App, type: PartTypeId): NewPart {
+export function newPart(app: Planner & { readonly doc: Document }, type: PartTypeId): NewPart {
   const id = app.ids("part");
   const base = addPart(app.doc, { id, type, at: [0, 0], angle: 0 });
   const drag = makeDrag(base, { parts: [id], junctions: [], lines: [] }, { kind: "part", id });

@@ -4,7 +4,8 @@
 import type { Document, Part, Vec } from "../core/model";
 import { looseEnds } from "../core/connect";
 import type { Which } from "../core/edit";
-import { distance, grow, inRect, lineRoute, nearestOnRoute, partBounds, partPorts } from "../core/geometry";
+import { distance, grow, inRect, nearestOnRoute, partBounds, partPorts } from "../core/geometry";
+import { lineRoute } from "../core/route";
 
 export interface PortHit { readonly kind: "port"; readonly part: string; readonly port: string; readonly at: Vec }
 export interface LooseHit { readonly kind: "loose"; readonly line: string; readonly which: Which; readonly at: Vec }
