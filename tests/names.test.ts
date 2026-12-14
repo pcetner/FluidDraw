@@ -599,7 +599,7 @@ describe("step 5: names and fluids in the file", () => {
     chooseArea(app, 1);
     setFluidLetter(app, "water", "H");
     const text = write(app.file());
-    expect(text).toContain('    {"id": "water", "name": "Water", "letter": "H", "color": "#4885b4"},\n    {"id": "air", "name": "Compressed air", "letter": "A", "color": "#9770c7"},\n');
+    expect(text).toContain('    {"id": "water", "name": "Water", "letter": "H"},\n    {"id": "air", "name": "Compressed air", "letter": "A"},\n');
     expect(text).toContain('    {"id": "p1", "type": "pump", "number": 1, "at": [0, 0]},\n');
     expect(text).toContain('    {"id": "p3", "type": "ball-valve", "number": 2, "name": "Drain \\"A\\" <b>", "at": [400, 0]},\n');
     expect(text).toContain('"bends": [], "fluid": "air"}\n');

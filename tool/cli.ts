@@ -1,0 +1,88 @@
+import { readFile, realpath } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { stdin } from "node:process";
+import { tools } from "./actions";
+import { Files, Usage } from "./files";
+import { serve } from "./mcp";
+import { listPartTypes } from "../src/core/describe";
+import { parseJson } from "../src/core/json";
+import format from "../docs/format.md?raw";
+export { newSchematic, read, write } from "../src/core/file";
+export { problems } from "../src/core/problems";
+export { describe, listPartTypes } from "../src/core/describe";
+export { operations } from "../src/core/operations";
+export { renderSvg } from "../src/core/svg";
+export { diff, diffText } from "../src/core/diff";
+
+const help = `FluidDraw reads and writes local schematic files. Each command accepts --root <folder>.
+  fluiddraw new loop.fluid.json --title "Cooling loop"
+  fluiddraw check loop.fluid.json
+  fluiddraw describe loop.fluid.json
+  fluiddraw render loop.fluid.json --state "Drain mode" --theme dark --out drawing.svg
+  fluiddraw diff old.fluid.json loop.fluid.json
+  fluiddraw edit loop.fluid.json operations.json
+  fluiddraw types
+  fluiddraw format
+  fluiddraw mcp --root .
+Use - in place of operations.json to read the list from standard input.
+Omit --out to print the image. Use --help to print these examples.`;
+function argumentsOf(args: string[], flags: string[]) {
+  const options: Record<string, string> = {}, positional: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (!arg.startsWith("--")) { positional.push(arg); continue; }
+    const key = arg.slice(2);
+    if (!flags.includes(key) || Object.hasOwn(options, key)) throw new Usage(`Unknown or repeated option ${arg}. Use --help to see the commands.`);
+    const value = args[++i];
+    if (value === undefined || value.startsWith("--")) throw new Usage(`Supply a value after ${arg}.`);
+    options[key] = value;
+  }
+  return {options, positional};
+}
+
+async function main(args: string[]) {
+  if (!args.length) throw new Usage(help);
+  if (args.includes("--help") || args[0] === "help") { console.log(help); return 0; }
+  const [cmd, ...rest] = args;
+  const flags = cmd === "render" ? ["state", "theme", "out"] : cmd === "new" ? ["title"] : [];
+  const {options, positional} = argumentsOf(rest, [...flags, "root"]);
+  const count = cmd === "edit" || cmd === "diff" ? 2 : ["types", "format", "mcp"].includes(cmd!) ? 0 : 1;
+  if (positional.length !== count) throw new Usage(`The ${cmd} command takes ${count} positional arguments.\n${help}`);
+  const files = await Files.under(options.root), [path, other] = positional;
+  const {root: _root, ...params} = options;
+  let output;
+  switch (cmd) {
+    case "new": output = await tools.new_schematic.call(files, {path, ...params}); break;
+    case "describe": output = await tools.describe_schematic.call(files, {path}); break;
+    case "check": output = await tools.check_schematic.call(files, {path}); break;
+    case "render": output = await tools.render_schematic.call(files, {path, ...params}); break;
+    case "diff": output = await tools.compare_schematics.call(files, {path, other}); break;
+    case "edit": {
+      let bytes;
+      if (other === "-") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of stdin) chunks.push(chunk);
+        bytes = Buffer.concat(chunks);
+      } else bytes = await readFile(await files.path(other!, ".json"));
+      const parsed = parseJson(new TextDecoder("utf-8", {fatal: true}).decode(bytes), true);
+      if (!parsed.ok) throw new Usage(parsed.problems.join("\n"));
+      output = await tools.edit_schematic.call(files, {path, operations: parsed.value});
+      break;
+    }
+    case "mcp": await serve(files); return 0;
+    case "types": console.log(listPartTypes()); return 0;
+    case "format": process.stdout.write(format); return 0;
+    default: throw new Usage(`Unknown command "${cmd}".\n${help}`);
+  }
+  process.stdout.write((output.data ? JSON.stringify(output.data, null, 2) : output.text.trimEnd()) + "\n");
+  return output.errors ? 1 : 0;
+}
+
+const entry = process.argv[1];
+if (entry && [resolve(entry), await realpath(entry).catch(() => "")].some((p) => p && pathToFileURL(p).href === import.meta.url)) {
+  main(process.argv.slice(2)).then((status) => { process.exitCode = status; }).catch((e: Error) => {
+    console.error(e.message);
+    process.exitCode = e instanceof Usage ? 2 : 1;
+  });
+}

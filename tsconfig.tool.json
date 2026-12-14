@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {"types": ["node", "vite/client"]},
+  "include": ["tool", "vite.tool.config.ts", "tests/tool-process.test.ts"],
+  "exclude": []
+}

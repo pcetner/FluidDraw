@@ -185,12 +185,11 @@ A line can have `size`, `material`, `pressure`, `pressureRating` and `length`. A
 
 ## 6. LLM and program access
 
-- The **library** is a JavaScript and TypeScript package that reads, changes, checks, and draws schematics.
-- The **format document** is one page that a person can paste into an LLM conversation.
-- The **command-line tool** has the commands `check`, `describe`, `render`, and `diff`.
-- The **MCP server** gives an LLM the same operations as direct tools, for example "add a part" and "connect two ports".
+Step 7 shares the editor's routing, edit, value, naming and state functions. Programs can import the pure functions from the Node.js bundle. The command-line commands are `new`, `edit`, `check`, `describe`, `render`, `diff`, `types`, `format` and `mcp`. The format reference contains the version 1 fields, units, part table and two tested examples. [File format](format.md)
 
-Checks report real problems in plain text. The first checks will find a line that ends at nothing, two parts with the same name, two fluids joined in one path, and a check valve that points against the stated flow direction.
+An edit list runs as one transaction. A failed operation reports its number and a correction. A successful list returns the new identifiers and the findings. Checks cover open connections, duplicate names, mixed fluids, overlapping bodies, blocked pump outlets by state, check valve direction and pressure ratings. The outlet checks follow declared connections and stop at uncertain branches or equipment. These are schematic checks. They do not calculate flow or predict operating pressure.
+
+The server offers creation, description, checks, edits, rendering, comparison and the type list. It supports per-request version metadata and discovery for the 2026-07-28 protocol, plus the initialization handshake for earlier clients. Rendering writes a standalone Scalable Vector Graphics (SVG) file or returns its text. Differences match permanent identifiers and expose data for step 9. Setup commands for both Claude clients are in the README. [Version negotiation](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)
 
 A web page stores its schematics inside the browser, and an LLM tool on the computer cannot read browser storage. In step 7, the LLM and Peter will exchange a file. If the file exchange is too slow, a later step can add a small local program that connects the open page to the LLM, so that edits appear live.
 

@@ -1,0 +1,80 @@
+import type { Schematic } from "./file";
+import type { End } from "./model";
+import { partNames } from "./names";
+import { equalData } from "./json";
+
+export interface Difference {
+  kind: "added" | "removed" | "moved" | "changed";
+  entity: "drawing" | "part" | "junction" | "line" | "state" | "fluid";
+  id: string;
+  name: string;
+  field?: string;
+  before?: unknown;
+  after?: unknown;
+}
+
+export function diff(before: Schematic, after: Schematic): Difference[] {
+  const list: Difference[] = [];
+  const oldNames = partNames(before.doc, before), newNames = partNames(after.doc, after);
+  function fields(item: Pick<Difference, "entity" | "id" | "name">, a: object, b: object, prefix = "") {
+    const first = a as Record<string, unknown>, last = b as Record<string, unknown>;
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const old = first[key], next = last[key], field = prefix + key;
+      if (equalData(old, next)) continue;
+      if (item.entity === "part" && key === "name" && oldNames.get(item.id) !== newNames.get(item.id)) continue;
+      if (!prefix && key === "set" && item.entity === "state" && old && next) {
+        fields(item, old, next, "position of ");
+        continue;
+      }
+      const free = (end: unknown) => end && typeof end === "object" && "point" in (end as End);
+      const moved = key === "at" || key === "bends" || ((key === "from" || key === "to") && free(old) && free(next));
+      list.push({...item, field, kind: moved ? "moved" : "changed", before: old, after: next});
+    }
+  }
+  function compare<T extends {id: string}>(entity: Difference["entity"], a: readonly T[], b: readonly T[],
+    name: (row: T, added: boolean) => string) {
+    const prior = new Map(a.map((v) => [v.id, v])), current = new Set(b.map((v) => v.id));
+    for (const row of a) if (!current.has(row.id)) list.push({entity, id: row.id, name: name(row, false), kind: "removed", before: row});
+    for (const row of b) {
+      const item = {entity, id: row.id, name: name(row, true)}, old = prior.get(row.id);
+      if (!old) list.push({...item, kind: "added", after: row});
+      else fields(item, old, row);
+    }
+  }
+  compare("part", before.doc.parts, after.doc.parts, (p, added) => (added ? newNames : oldNames).get(p.id)!);
+  for (const [id, name] of newNames) {
+    const was = oldNames.get(id);
+    if (was !== undefined && was !== name) list.push({kind: "changed", entity: "part", id, name, field: "name", before: was, after: name});
+  }
+  compare("junction", before.doc.junctions, after.doc.junctions, () => "Junction");
+  compare("line", before.doc.lines, after.doc.lines, () => "Line");
+  compare("state", before.states, after.states, (s) => s.name);
+  compare("fluid", before.fluids, after.fluids, (f) => f.name);
+  const oldOrder = before.states.filter((s) => after.states.some((t) => s.id === t.id));
+  after.states.filter((s) => oldOrder.some((t) => s.id === t.id)).forEach((s, index) => {
+    const was = oldOrder.findIndex((t) => t.id === s.id);
+    if (was !== index) list.push({entity: "state", id: s.id, name: s.name, kind: "moved", field: "order", before: was + 1, after: index + 1});
+  });
+  function settings(file: Schematic) {
+    return {...file.more, title: file.title, style: file.style, library: {...file.library, naming: file.naming},
+      extraMarks: file.doc.extraMarks, atmosphericPressure: file.doc.atmosphericPressure, children: file.children, revisions: file.revisions};
+  }
+  fields({entity: "drawing", id: "", name: "Drawing"}, settings(before), settings(after));
+  return list;
+}
+
+function show(value: unknown): string {
+  if (value === undefined) return "unspecified";
+  if (Array.isArray(value) && value.every((v) => v && typeof v.value === "string" && Array.isArray(v.marks))) {
+    return value.map((v) => v.value + (v.marks.length ? " (" + v.marks.join(", ") + ")" : "")).join(", ");
+  }
+  return JSON.stringify(value);
+}
+export function diffText(list: readonly Difference[]): string {
+  return list.map((d) => {
+    const subject = d.name + (d.id ? ` (${d.id})` : "");
+    if (!d.field) return `${subject} was ${d.kind}.`;
+    if (d.kind === "moved" && d.field === "at") return `${subject} moved from ${show(d.before)} to ${show(d.after)}.`;
+    return `${subject} ${d.kind} ${d.field} from ${show(d.before)} to ${show(d.after)}.`;
+  }).join("\n") || "No changes.";
+}

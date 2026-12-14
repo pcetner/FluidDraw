@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { Document, End, Line, Rect } from "../src/core/model";
 import { partBounds, rectsOverlap } from "../src/core/geometry";
 import { lineRoute } from "../src/core/route";
-import type { Label, LabelMemory, Wanted } from "../src/editor/labels";
-import { nameAt, placeLabels, sideBox } from "../src/editor/labels";
+import type { Label, LabelMemory, Wanted } from "../src/core/labels";
+import { nameAt, placeLabels, sideBox } from "../src/core/labels";
 import { hitTest } from "../src/editor/hit";
 import { doc, part } from "./helpers";
 

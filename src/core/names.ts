@@ -42,7 +42,7 @@ export const FLUID_PALETTE = [
   { name: "Indigo", color: "#707ac4" },
 ] as const;
 export const NEW_DRAWING_FLUIDS: readonly Fluid[] = [
-  ...BUILT_IN_FLUIDS.map((fluid, index) => ({ ...fluid, color: FLUID_PALETTE[index]!.color })),
+  ...BUILT_IN_FLUIDS,
   { id: "nitrogen", name: "Nitrogen", letter: "N", color: FLUID_PALETTE[2].color },
   { id: "oil", name: "Hydraulic oil", letter: "H", color: FLUID_PALETTE[3].color },
   { id: "glycol", name: "Glycol mix", letter: "G", color: FLUID_PALETTE[4].color },
@@ -80,6 +80,17 @@ export function withBuiltInFluids(fluids: readonly Fluid[]): readonly Fluid[] {
 
 export const findFluid = (fluids: readonly Fluid[], id: string | undefined): Fluid | undefined =>
   (id === undefined ? undefined : fluids.find((fluid) => fluid.id === id));
+
+export function fluidColor(fluid: Fluid | undefined, water: string, air: string): string | null {
+  if (!fluid) return null;
+  if (fluid.color !== undefined && COLOR.test(fluid.color)) return fluid.color;
+  return fluid.id === "water" ? water : fluid.id === "air" ? air : null;
+}
+
+export function lineName(fluids: readonly Fluid[], line: Line): string {
+  const fluid = findFluid(fluids, line.fluid);
+  return fluid ? `${fluid.name} line` : "Line";
+}
 
 // ------------------------------------------------------------ name styles
 
@@ -257,7 +268,7 @@ function linesByEnd(doc: Document): Map<string, Line[]> {
 }
 
 /** The ports of a part type that share a fluid path with a port, with the port itself. */
-function sharedPorts(type: PartType, port: string): readonly string[] {
+export function sharedPorts(type: PartType, port: string): readonly string[] {
   if (!type.paths) return type.ports.map((p) => p.name);
   return type.paths.find((path) => path.includes(port)) ?? [port];
 }
@@ -302,8 +313,16 @@ const withFluid = (line: Line, fluid: string | undefined): Line => {
  * Give a line a fluid, or none with undefined. Every line that shares its
  * fluid with the line gets it too. `changed` is the number of lines that changed.
  */
-export function setFluid(doc: Document, lineId: string, fluid: string | undefined): { readonly doc: Document; readonly changed: number } {
-  const change = new Set(connectedLines(doc, lineId).filter((line) => line.fluid !== fluid).map((line) => line.id));
+export function setFluid(doc: Document, lineId: string | readonly string[], fluid: string | undefined): { readonly doc: Document; readonly changed: number } {
+  const selected = typeof lineId === "string" ? [lineId] : lineId;
+  const paths = new Set(selected);
+  if (!doc.lines.every((line) => paths.has(line.id))) {
+    paths.clear();
+    for (const id of selected) {
+      if (!paths.has(id)) for (const line of connectedLines(doc, id)) paths.add(line.id);
+    }
+  }
+  const change = new Set(doc.lines.filter((line) => paths.has(line.id) && line.fluid !== fluid).map((line) => line.id));
   if (change.size === 0) return { doc, changed: 0 };
   return { doc: { ...doc, lines: doc.lines.map((line) => (change.has(line.id) ? withFluid(line, fluid) : line)) }, changed: change.size };
 }
@@ -372,6 +391,18 @@ export function partNames(doc: Document, names: Names): ReadonlyMap<string, stri
   const map = new Map(doc.parts.map((part) => [part.id, part.name ?? suggestionFor(doc, part, names)]));
   nameCache.set(doc, { fluids: names.fluids, naming: names.naming, map });
   return map;
+}
+
+/** Each duplicate display name and the identifiers of the parts using it. */
+export function duplicatePartNames(doc: Document, names: Names) {
+  const groups = new Map<string, {name: string; parts: string[]}>();
+  for (const [id, name] of partNames(doc, names)) {
+    if (!name) continue;
+    const key = nameKey(name), group = groups.get(key);
+    if (group) group.parts.push(id);
+    else groups.set(key, {name, parts: [id]});
+  }
+  return [...groups.values()].filter((group) => group.parts.length > 1);
 }
 
 /** The name of a part as a sentence uses it. A part with no name yet has the name of its type. */

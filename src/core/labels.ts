@@ -7,9 +7,9 @@
 // some room. So it does not jump from side to side during a drag.
 // Nothing here knows the markup of the page, so tests can run it.
 
-import type { Document, Part, Rect, Vec } from "../core/model";
-import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap } from "../core/geometry";
-import { lineRoute } from "../core/route";
+import type { Document, Part, Rect, Vec } from "./model";
+import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap } from "./geometry";
+import { lineRoute } from "./route";
 
 export type LabelSide = "below" | "above" | "right" | "left";
 export type LabelKind = "name" | "change";
@@ -56,6 +56,17 @@ const PORT_REACH = 10;
 
 /** An estimate of the width of a text, for a page that cannot measure it. */
 export const estimateWidth = (text: string, size: number): number => text.length * size * 0.64;
+
+export const LINE_HEIGHT = 1.2;
+export const nameSize = (scale: number): number => Math.min(14, Math.max(11, 11.5 / scale));
+
+export function wantedNames(doc: Document, names: ReadonlyMap<string, string> | null | undefined,
+  size: number, measure = estimateWidth): Wanted[] {
+  return doc.parts.flatMap((part) => {
+    const text = names?.get(part.id);
+    return text ? [{part, kind: "name", text, width: measure(text, size), height: size * LINE_HEIGHT}] : [];
+  });
+}
 
 /** The box of a text of this size on one side of a body. */
 export function sideBox(body: Rect, side: LabelSide, width: number, height: number, gap = LABEL_GAP): Rect {

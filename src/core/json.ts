@@ -6,6 +6,15 @@
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 export type JsonObject = { readonly [key: string]: Json };
 
+/** Compare data by value. The order of object keys carries no meaning. */
+export function equalData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key)
+    && equalData((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+}
+
 export type Parsed =
   | { readonly ok: true; readonly value: Json }
   | { readonly ok: false; readonly problems: readonly string[] };
@@ -25,7 +34,18 @@ class Stop extends Error {
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 const ESCAPES: Readonly<Record<string, string>> = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
 
-export function parseJson(text: string): Parsed {
+// Decimal spellings can differ without losing digits (for example 1.00e2
+// and 100). Compare significant digits and the power of ten independently.
+function decimalKey(token: string): string {
+  const [base = "", exponent = "0"] = token.toLowerCase().split("e");
+  const digits = base.replace(/[-.]/g, "").replace(/^0+/, "");
+  if (!digits) return "0";
+  const significant = digits.replace(/0+$/, "");
+  const scale = Number(exponent) - (base.split(".")[1]?.length ?? 0) + digits.length - significant.length;
+  return (base.startsWith("-") ? "-" : "") + significant + "e" + scale;
+}
+
+export function parseJson(text: string, exactNumbers = false): Parsed {
   let i = text.charCodeAt(0) === 0xfeff ? 1 : 0;   // some editors put a mark at the start
   const notes: string[] = [];
 
@@ -121,6 +141,9 @@ export function parseJson(text: string): Parsed {
     }
     if (/^-?\d{16,}$/.test(token) && BigInt(token) !== BigInt(value)) {
       note(`${where(start)}: the whole number ${short} is too long to keep exactly. Use at most 15 digits, or write it as text in quotes.`);
+    }
+    if (exactNumbers && decimalKey(token) !== decimalKey(String(value))) {
+      note(`${where(start)}: the number ${short} would lose digits. Use fewer digits or quote it as text.`);
     }
     return value;
   }

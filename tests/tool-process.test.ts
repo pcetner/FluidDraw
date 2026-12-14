@@ -1,0 +1,225 @@
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { build } from "vite";
+import { execFile, spawn, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, readdir, symlink, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createInterface } from "node:readline";
+import { once } from "node:events";
+import { loopOps } from "./access-fixtures";
+
+let folder: string, root: string, bundle: string;
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), "fluiddraw-test-"));
+  root = join(folder, "drawings");
+  await mkdir(root);
+  const outDir = join(folder, "build");
+  await build({configFile: resolve("vite.tool.config.ts"), build: {outDir}, logLevel: "error"});
+  bundle = join(outDir, "fluiddraw.js");
+});
+afterAll(async () => {
+  // This is the unique directory returned by mkdtemp for this suite.
+  if (folder && dirname(resolve(folder)) === resolve(tmpdir()) && basename(folder).startsWith("fluiddraw-test-"))
+    await rm(folder, {recursive: true, force: true});
+});
+function cli(args: string[], input?: string) {
+  const run = spawnSync(process.execPath, [bundle, ...args, "--root", root], {input, encoding: "utf8", timeout: 10000});
+  if (run.error) throw run.error;
+  return {code: run.status, out: run.stdout, err: run.stderr};
+}
+
+it("runs the command-line examples and returns the documented exit codes", async () => {
+  expect(cli(["--help"]).out).toContain("fluiddraw mcp");
+  expect(cli(["format"]).out).toBe(await readFile("docs/format.md", "utf8"));
+  expect(cli(["types"]).out).toContain("solenoid-valve has ports in, out");
+  const name = "cli.fluid.json";
+  expect(cli(["new", name, "--title", "Initial"]).code).toBe(0);
+  const original = await readFile(join(root, name));
+  expect(cli(["new", name]).code).toBe(1);
+  expect(await readFile(join(root, name))).toEqual(original);
+  expect(cli(["edit", name, "-"], JSON.stringify([...loopOps, {op: "delete", id: "bad"}]))).toMatchObject({code: 2, err: expect.stringMatching(/Operation \d+ failed/)});
+  expect(await readFile(join(root, name))).toEqual(original);
+  await writeFile(join(root, "ops.json"), JSON.stringify(loopOps));
+  expect(cli(["edit", name, "ops.json"])).toMatchObject({code: 0, out: expect.stringContaining("WPU-001")});
+  expect(cli(["check", name])).toEqual({code: 0, out: "No problems found.\n", err: ""});
+  expect(cli(["describe", name]).out).toContain("WBV-001 port a");
+  expect(cli(["render", name, "--state", "missing"]).code).toBe(2);
+  expect(cli(["render", name, "--out", "cli.svg"]).code).toBe(0);
+  expect(await readFile(join(root, "cli.svg"), "utf8")).toContain("<svg");
+  expect(cli(["new", "blank.fluid.json"]).code).toBe(0);
+  expect(cli(["diff", "blank.fluid.json", name]).out).toContain("WPU-001 (p1) was added.");
+  expect(cli(["edit", name, "-"], '[{"op":"set_line","line":"l1","pressure":"30 psig","pressureRating":"20 psig"}]').code).toBe(1);
+  expect(cli(["check", name])).toMatchObject({code: 1, out: expect.stringContaining("30 psig")});
+  expect(cli(["check"]).code).toBe(2);
+  expect(cli(["render", name, "--theme", "amber"]).code).toBe(2);
+  expect(cli(["bad", name]).code).toBe(2);
+}, 30000);
+
+it("refuses escapes, wrong suffixes, duplicate keys, lossy numbers, future files and invalid text", async () => {
+  const outside = join(folder, "outside");
+  await mkdir(outside);
+  await symlink(outside, join(root, "link"), process.platform === "win32" ? "junction" : "dir");
+  for (const path of ["../outside/x.fluid.json", "link/x.fluid.json", "bad.txt"]) expect(cli(["new", path]).code).toBe(2);
+  expect(await readdir(outside)).toEqual([]);
+  for (const [i, bytes] of [
+    Buffer.from('{"format":"fluiddraw","version":9}'),
+    Buffer.from('{"format":"fluiddraw","version":1,"x":1,"x":2}'),
+    Buffer.from('{"format":"fluiddraw","version":1,"future":1.0000000000000000001}'),
+    Buffer.from('{"format":"fluiddraw","version":1,"parts":[{"id":"p1","type":"tank","at":[0.0000001,0]}]}'),
+    Buffer.concat([Buffer.from('{"format":"fluiddraw","version":1,"title":"'), Buffer.from([0xff]), Buffer.from('"}')]),
+  ].entries()) {
+    const path = "bad-" + i + ".fluid.json";
+    await writeFile(join(root, path), bytes);
+    expect(cli(["edit", path, "-"], '[{"op":"set_title","title":"Lost"}]').code).toBe(1);
+    expect(await readFile(join(root, path))).toEqual(bytes);
+  }
+  expect((await readdir(root)).filter((f) => f.endsWith(".lock") || f.endsWith(".tmp"))).toEqual([]);
+  expect(cli(["new", "protected.fluid.json"]).code).toBe(0);
+  expect(cli(["render", "protected.fluid.json", "--out", "../outside/stolen.svg"]).code).toBe(2);
+});
+
+it("imports the same bundle as a library without starting the command line", () => {
+  const url = pathToFileURL(bundle).href;
+  const run = spawnSync(process.execPath, ["--input-type=module", "-e",
+    `const lib = await import(${JSON.stringify(url)}); const f = lib.newSchematic(); console.log(lib.diffText(lib.diff(f, f)));`], {encoding: "utf8"});
+  expect(run.status, run.stderr).toBe(0);
+  expect(run.stdout).toBe("No changes.\n");
+});
+
+it("publishes exactly one complete file when two clients create the same path", async () => {
+  const create = (title: string) => new Promise<number | string>((done) => {
+    execFile(process.execPath, [bundle, "new", "race.fluid.json", "--title", title, "--root", root],
+      (err) => done(err?.code ?? 0));
+  });
+  expect((await Promise.all([create("First"), create("Second")])).sort()).toEqual([0, 1]);
+  const saved = JSON.parse(await readFile(join(root, "race.fluid.json"), "utf8"));
+  expect(["First", "Second"]).toContain(saved.title);
+  expect(saved.states[0].name).toBe("Default State");
+});
+
+function mcp() {
+  const child = spawn(process.execPath, [bundle, "mcp", "--root", root], {stdio: "pipe"});
+  const output = createInterface({input: child.stdout})[Symbol.asyncIterator]();
+  const exited = once(child, "exit");
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", (text) => { stderr += text; });
+  const send = (obj: object) => child.stdin.write(JSON.stringify(obj) + "\n");
+  const read = async () => {
+    const next = await output.next();
+    if (next.done) throw new Error("The server exited. " + stderr);
+    return JSON.parse(next.value);
+  };
+  let id = 0;
+  return {child, read, send, async request(method: string, params: object = {}) {
+    send({jsonrpc: "2.0", id: ++id, method, params});
+    const reply = await read();
+    expect(reply).toMatchObject({jsonrpc: "2.0", id});
+    return reply;
+  }, async end() {
+    child.stdin.end();
+    expect((await exited)[0], stderr).toBe(0);
+    expect(stderr).toBe("");
+  }};
+}
+
+// Parse the image with the platform's XML parser. No Node package is needed.
+function parseSvg(text: string) {
+  const windows = process.platform === "win32";
+  const script = windows
+    ? "$ErrorActionPreference='Stop'; [Console]::InputEncoding=[Text.Encoding]::UTF8; $xml=[xml][Console]::In.ReadToEnd(); $xml.DocumentElement.NamespaceURI; $xml.GetElementsByTagName('script').Count; $xml.GetElementsByTagName('text') | ForEach-Object { $_.InnerText }"
+    : "import sys,xml.etree.ElementTree as E; r=E.fromstring(sys.stdin.buffer.read()); print(r.tag); print(len(r.findall('.//{*}script'))); print(*[n.text for n in r.findall('.//{*}text')],sep='\\n')";
+  const parsed = spawnSync(windows ? "powershell.exe" : "python3", windows ? ["-NoProfile", "-NonInteractive", "-Command", script] : ["-c", script], {input: text, encoding: "utf8"});
+  expect(parsed.status, parsed.stderr).toBe(0);
+  expect(parsed.stdout).toContain("http://www.w3.org/2000/svg");
+  expect(parsed.stdout.split(/\r?\n/)[1]).toBe("0");
+  return parsed.stdout;
+}
+
+it("negotiates a legacy session and builds, checks, describes, compares and draws a loop", async () => {
+  const server = mcp();
+  try {
+    const init = await server.request("initialize", {protocolVersion: "1999-01-01", capabilities: {}, clientInfo: {name: "test", version: "1"}});
+    expect(init.result).toMatchObject({protocolVersion: "2025-11-25", capabilities: {tools: {}}});
+    expect(init.result.instructions).toMatch(/list_part_types.*new_schematic.*one edit_schematic.*render_schematic.*check_schematic.*Open file/);
+    server.send({jsonrpc: "2.0", method: "notifications/initialized"});
+    const reply = await server.request("tools/list");
+    expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(10000);
+    const listing = reply.result.tools;
+    expect(listing).toHaveLength(7);
+    const edit = listing.find((t: {name: string}) => t.name === "edit_schematic");
+    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(15);
+    const schemaText = JSON.stringify(edit.inputSchema);
+    expect(schemaText.match(/"right_of":/g)).toHaveLength(1);
+    for (const [, key] of schemaText.matchAll(/"\$ref":"#\/\$defs\/(\w+)"/g))
+      expect(Object.hasOwn(edit.inputSchema.$defs, key!)).toBe(true);
+    expect(edit.description).toMatch(/^Place and connect.*"from":\{"part":"Tank"/);
+    const types = await server.request("tools/call", {name: "list_part_types"});
+    expect(types.result.content[0].text).toContain("pump has ports in, out");
+    const path = "protocol.fluid.json";
+    const call = async (name: string, args: object) => (await server.request("tools/call", {name, arguments: {path, ...args}})).result;
+    expect((await call("new_schematic", {title: "Cooling loop"})).isError).toBeUndefined();
+    expect((await call("new_schematic", {})).isError).toBe(true);
+    const changes = await call("edit_schematic", {operations: [...loopOps, {op: "rename_part", part: "p3", name: "<script>Tank</script>"},
+      {op: "add_state", name: "Drain mode"}, {op: "set_position", state: "Drain mode", part: "p1", position: "stopped"}]});
+    const rows = changes.content[0].text.split("\n");
+    expect(rows).toHaveLength(8);
+    expect(rows).toContain("Part p1 WPU-001 (pump) at (0, 0)");
+    expect(rows).toContain("Line l1: WPU-001 port out to WBV-001 port a");
+    expect(rows).toContain("State s2 Drain mode");
+    expect(rows.at(-1)).toBe("No problems found.");
+    expect((await call("check_schematic", {})).content[0].text).toBe("No problems found.");
+    expect((await call("describe_schematic", {})).content[0].text).toContain("out -> WBV-001 port a");
+    expect((await call("list_part_types", {})).content[0].text).toContain("pressure-gauge");
+    expect((await call("compare_schematics", {other: path})).content[0].text).toBe("No changes.");
+    const svg = (await call("render_schematic", {state: "Drain mode", theme: "dark"})).content[0].text;
+    expect(parseSvg(svg)).toContain("<script>Tank</script>");
+    const dest = (await call("render_schematic", {out: "loop.svg", state: "Drain mode", theme: "dark"})).content[0].text;
+    expect(await readFile(dest, "utf8")).toBe(svg);
+    expect((await call("edit_schematic", {operations: [{op: "turn_part", part: "p8", by: 90}]}))).toMatchObject({isError: true, content: [{type: "text", text: expect.stringContaining("Operation 1 failed.")}]});
+    expect((await call("describe_schematic", {path: "../escape.fluid.json"})).isError).toBe(true);
+  } finally { await server.end(); }
+}, 15000);
+
+it("builds the shipped filter skid with one edit call and reports a refusal without changing the file", async () => {
+  const server = mcp(), path = "skid.fluid.json";
+  const call = async (name: string, args: object) => (await server.request("tools/call", {
+    name, arguments: {path, ...args}, _meta: {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}},
+  })).result;
+  try {
+    await call("new_schematic", {});
+    const operations = JSON.parse(await readFile("examples/filter-skid.operations.json", "utf8"));
+    const changes = await call("edit_schematic", {operations});
+    expect(changes.content[0].text.split("\n")).toHaveLength(30);
+    expect(changes.content[0].text).toContain("Junction j4 at (710, 20)");
+    const saved = await readFile(join(root, path), "utf8");
+    expect(saved).toBe((await readFile("examples/filter-skid.fluid.json", "utf8")).replaceAll("\r\n", "\n"));
+    expect((await call("check_schematic", {})).content[0].text).toBe("No problems found.");
+    expect(parseSvg((await call("render_schematic", {})).content[0].text)).toContain("Inlet pressure");
+    const bad = await call("edit_schematic", {operations: [{op:"set_title",title:"Incomplete"},
+      {op:"add_part",type:"pump",from:{part:"Tank",port:"right"}}]});
+    expect(bad).toMatchObject({isError: true, content: [{type: "text", text: expect.stringMatching(/Operation 2.*occupied/)}]});
+    expect(await readFile(join(root, path), "utf8")).toBe(saved);
+    const warning = await call("edit_schematic", {operations: [{op:"add_part",type:"pump",at:[900,0],name:"Spare"}]});
+    expect(warning.content[0].text).toMatch(/^Part p10 Spare \(pump\) at \(900, 0\)\nWarning: Spare \(p10\) has no connections/);
+  } finally { await server.end(); }
+}, 15000);
+
+it("handles broken JSON, split messages, several requests per chunk and modern discovery", async () => {
+  const server = mcp();
+  try {
+    server.child.stdin.write('broken\n{"jsonrpc":"2.0","id":10,"method":"pi');
+    server.child.stdin.write('ng"}\n{"jsonrpc":"2.0","id":11,"method":"unknown"}\n');
+    expect((await server.read()).error.code).toBe(-32700);
+    expect(await server.read()).toMatchObject({id: 10, result: {}});
+    expect(await server.read()).toMatchObject({id: 11, error: {code: -32601}});
+    const meta = (version: string) => ({_meta: {"io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientCapabilities": {}}});
+    expect((await server.request("server/discover", meta("2099-01-01"))).error).toMatchObject({code: -32022, data: {requested: "2099-01-01"}});
+    const current = meta("2026-07-28");
+    expect((await server.request("server/discover", current)).result).toMatchObject({supportedVersions: expect.arrayContaining(["2026-07-28"]), resultType: "complete"});
+    expect((await server.request("tools/list", current)).result.tools).toHaveLength(7);
+    expect((await server.request("tools/call", {...current, name: "check_schematic", arguments: {path: "../bad.fluid.json"}})).result.isError).toBe(true);
+    expect((await server.request("initialize", {protocolVersion: "2025-03-26", capabilities: {}, clientInfo: {name: "test", version: "1"}})).result.protocolVersion).toBe("2025-03-26");
+  } finally { await server.end(); }
+});

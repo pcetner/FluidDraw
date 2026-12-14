@@ -1,0 +1,112 @@
+import type { Schematic } from "./file";
+import { linesAt, looseEnds, portIsFree } from "./connect";
+import { partBounds } from "./geometry";
+import { connectedLines, duplicatePartNames, findFluid } from "./names";
+import { partType } from "./parts";
+import { positionOf } from "./states";
+import { closedBoundary, opposingCheck } from "./outlet";
+import { label, lineInfo, partInfo } from "./references";
+import { atmospherePsia } from "./values";
+import { convertPressure, numericValue, readValue, unitsFor } from "./units";
+import type { PressureUnit } from "./units";
+import { findPart } from "./model";
+
+export interface Problem {
+  kind: "loose-end" | "isolated-part" | "open-port" | "duplicate-name" | "mixed-fluids" | "overlap"
+    | "blocked-outlet" | "reversed-check" | "overpressure";
+  severity: "warning" | "error";
+  items: {id: string; name: string}[];
+  state?: string;
+  message: string;
+}
+
+function pressure(text: string, atmosphere: number) {
+  const p = readValue(text, "pressure", undefined, atmosphere);
+  if (!p.ok) return;
+  const unit = p.value.unit as PressureUnit;
+  if (unitsFor("pressure").find((u) => u.id === unit)?.reference === "not stated") return;
+  const n = numericValue(p.value.value);
+  if (n.ok) return {unit, value: n.value};
+}
+
+export function problems(file: Schematic): Problem[] {
+  const {doc} = file;
+  const result: Problem[] = [];
+  const report = (kind: Problem["kind"], items: Problem["items"], message: string,
+    severity: Problem["severity"] = "warning", state?: string) => result.push({kind, items, message, severity, ...(state && {state})});
+  for (const end of looseEnds(doc)) {
+    const item = lineInfo(file, doc.lines.find((l) => l.id === end.line)!);
+    report("loose-end", [item], `The ${end.which} end of ${label(item)} at (${end.at.join(", ")}) is loose, so connect it to a port or junction.`);
+  }
+  for (const j of doc.junctions) {
+    const lines = linesAt(doc, {junction: j.id});
+    if (lines.length !== 1) continue;
+    const item = lineInfo(file, lines[0]!);
+    report("loose-end", [item], `${label(item)} ends alone at junction ${j.id}, so connect another line there.`);
+  }
+  for (const [index, part] of doc.parts.entries()) {
+    const info = partInfo(file, part), name = label(info);
+    const ports = partType(part.type).ports;
+    const open = ports.filter((port) => portIsFree(doc, part.id, port.name));
+    if (open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
+    else if (ports.length === 2 && open.length) report("open-port", [info], `Port ${open[0]!.name} on ${name} is open, so connect it if this path should continue.`);
+    const a = partBounds(part);
+    for (const other of doc.parts.slice(0, index)) {
+      const b = partBounds(other);
+      if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) {
+        const second = partInfo(file, other);
+        report("overlap", [info, second], `${name} overlaps ${label(second)}, so move one of the parts.`);
+      }
+    }
+    if (part.type !== "pump") continue;
+    const check = opposingCheck(file, part);
+    if (check) {
+      const valve = partInfo(file, check);
+      report("reversed-check", [info, valve], `The outlet of ${name} leads to the outlet of ${label(valve)}, so check which port should face the pump.`);
+    }
+    for (const state of file.states) {
+      if (positionOf(file.states, state.id, part)?.position !== "running") continue;
+      const closed = closedBoundary(file, part, state.id).map((p) => partInfo(file, p));
+      if (closed.length) report("blocked-outlet", [info, ...closed], `In "${state.name}", running pump ${name} has no outlet past the closed valves (${closed.map(label).join(", ")}), so review the pump and valve positions.`, "warning", state.id);
+    }
+  }
+  for (const group of duplicatePartNames(doc, file)) {
+    const items = group.parts.map((id) => partInfo(file, findPart(doc, id)!));
+    report("duplicate-name", items, `Parts ${items.map((i) => i.id).join(", ")} share the name "${items[0]!.name}", so give each part a distinct name.`, "error");
+  }
+
+  const seen = new Set<string>();
+  const atm = atmospherePsia(doc.atmosphericPressure);
+  for (const line of doc.lines) {
+    if (!seen.has(line.id)) {
+      const path = connectedLines(doc, line.id);
+      path.forEach((l) => seen.add(l.id));
+      const fluids = new Set(path.flatMap((l) => l.fluid ? [l.fluid] : []));
+      if (fluids.size > 1) {
+        const items = path.filter((l) => l.fluid).map((l) => lineInfo(file, l));
+        const names = [...fluids].map((id) => findFluid(file.fluids, id)?.name ?? id);
+        report("mixed-fluids", items, `Lines ${items.map((i) => i.id).join(", ")} join ${names.join(" and ")} in one path, so separate the paths or correct their fluids.`, "error");
+      }
+    }
+    if (!atm.ok || !line.pressure?.length) continue;
+    const source = lineInfo(file, line);
+    const owners = new Set([line, ...[line.from, line.to].flatMap((end) => "part" in end ? [findPart(doc, end.part)!] : [])]);
+    for (const owner of owners) for (const rating of owner.pressureRating ?? []) {
+      const limit = pressure(rating.value, atm.value);
+      if (!limit) continue;
+      for (const entry of line.pressure) {
+        const p = pressure(entry.value, atm.value);
+        if (!p) continue;
+        const converted = convertPressure(p.value, p.unit, limit.unit, atm.value);
+        if (!converted.ok || converted.value - limit.value <= Math.max(Math.abs(converted.value), Math.abs(limit.value)) * 1e-12) continue;
+        const target = "type" in owner ? partInfo(file, owner) : source;
+        report("overpressure", target === source ? [source] : [source, target],
+          `The pressure of ${entry.value} on ${label(source)} exceeds the ${rating.value} rating of ${label(target)}, so verify the pressure and rating.`, "error");
+      }
+    }
+  }
+  return result;
+}
+
+export const problemText = (list: readonly Problem[]) => list.length
+  ? list.map((p) => `${p.severity === "error" ? "Error" : "Warning"}: ${p.message}`).join("\n") : "No problems found.";

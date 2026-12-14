@@ -6,8 +6,8 @@ import { looseEnds } from "../core/connect";
 import type { Which } from "../core/edit";
 import { distance, grow, inRect, nearestOnRoute, partBounds, partPorts } from "../core/geometry";
 import { lineRoute } from "../core/route";
-import type { Label } from "./labels";
-import { nameAt } from "./labels";
+import type { Label } from "../core/labels";
+import { nameAt } from "../core/labels";
 
 export interface PortHit { readonly kind: "port"; readonly part: string; readonly port: string; readonly at: Vec }
 export interface LooseHit { readonly kind: "loose"; readonly line: string; readonly which: Which; readonly at: Vec }

@@ -341,14 +341,18 @@ export interface RouteHit {
 }
 
 export function nearestOnSegment(p: Vec, a: Vec, b: Vec): Vec {
+  // On an orthogonal pipe the projected coordinate is exactly the input
+  // coordinate (or an endpoint). Interpolation can move it off the grid.
+  const clamp = (v: number, x: number, y: number) => Math.max(Math.min(x,y), Math.min(Math.max(x,y), v));
+  if (a[0] === b[0]) return [a[0], clamp(p[1], a[1], b[1])];
+  if (a[1] === b[1]) return [clamp(p[0], a[0], b[0]), a[1]];
   const ab = sub(b, a);
   const len2 = dot(ab, ab);
   if (len2 === 0) return a;
   const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / len2));
   if (t === 0) return a;
   if (t === 1) return b;
-  // Keep the fixed coordinate of an axis-aligned segment exact.
-  return [a[0] === b[0] ? a[0] : a[0] + ab[0] * t, a[1] === b[1] ? a[1] : a[1] + ab[1] * t];
+  return add(a, scale(ab, t));
 }
 
 /** The hit distance from a point to a route. */

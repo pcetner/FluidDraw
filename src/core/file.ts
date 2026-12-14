@@ -21,11 +21,11 @@
 import type { Angle, Document, End, Junction, Line, Part, PartType, StyleId, Vec } from "./model";
 import { isJunctionEnd, isPortEnd } from "./model";
 import type { Json, JsonObject } from "./json";
-import { FORBIDDEN_NAMES, parseJson } from "./json";
+import { equalData, FORBIDDEN_NAMES, parseJson } from "./json";
 import type { Fluid, Naming } from "./names";
 import {
   BUILT_IN_FLUIDS, COLOR, DEFAULT_NAMING, MAX_AREA, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS, MAX_NAME, MAX_NUMBER,
-  NEW_DRAWING_FLUIDS, findFluid, findNameStyle, lettersProblem, nameKey, nameStyles, partNames, settle,
+  NEW_DRAWING_FLUIDS, duplicatePartNames, findFluid, findNameStyle, lettersProblem, nameStyles, settle,
 } from "./names";
 import { DEFAULT_STYLE, findStyle, normalPositionsOf, partTypes, positionsOf, styles } from "./parts";
 import type { State } from "./states";
@@ -101,16 +101,23 @@ const JUNCTION = ["id", "at"];
 const LINE = ["id", "from", "to", "bends", "fluid", ...LINE_FIELDS];
 const END = ["part", "port", "junction", "point"];
 
+/** Field lists used by the writer and the pasteable format reference. */
+export const fileFields = {
+  Drawing: TOP, "Last identifiers": LAST_ID, Fluid: FLUID, Part: PART, Junction: JUNCTION, Line: LINE,
+  "End alternatives": END, State: STATE, Library: Object.keys(defaultLibrary()), Naming: NAMING,
+  "Value entry": ["value", "marks"] satisfies (keyof ValueEntry)[],
+};
+
 type Pair = readonly [name: string, text: string];
 
 const quote = (text: string): string => JSON.stringify(text);
 
 /** A coordinate with no float noise: at most 6 decimals, and never -0. */
-function coordinate(value: number): string {
+export function fileCoordinate(value: number): number {
   const rounded = Math.round(value * 1e6) / 1e6;
-  return String(rounded === 0 ? 0 : rounded);
+  return rounded === 0 ? 0 : rounded;
 }
-const position = (p: Vec): string => `[${coordinate(p[0])}, ${coordinate(p[1])}]`;
+const position = (p: Vec): string => `[${fileCoordinate(p[0])}, ${fileCoordinate(p[1])}]`;
 
 /** Any value on one text line. */
 function compact(value: Json): string {
@@ -234,6 +241,7 @@ function show(value: Json | undefined): string {
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+export { ID as FILE_ID };
 const COUNTED_ID = /^([pjl])([1-9]\d{0,14})$/;
 const COUNTED_STATE = /^s([1-9]\d{0,14})$/;
 const COUNTER: Readonly<Record<string, keyof LastId>> = { p: "part", j: "junction", l: "line" };
@@ -323,12 +331,12 @@ function* objects(list: readonly Json[], name: string, example: string, problems
 
 const endShape = 'one of {"part": "p1", "port": "out"}, {"junction": "j1"} and {"point": [200, 100]}';
 
-function readChecked(text: string): ReadResult {
+function readChecked(text: string, exactNumbers: boolean): ReadResult {
   if (typeof text !== "string") return { ok: false, problems: ["The file has no text."] };
   if (text.length > MAX_SIZE) {
     return { ok: false, problems: [`The file is too large: ${(text.length / 1024 / 1024).toFixed(1)} MB. FluidDraw opens files of up to ${MAX_SIZE / 1024 / 1024} MB.`] };
   }
-  const parsed = parseJson(text);
+  const parsed = parseJson(text, exactNumbers);
   if (!parsed.ok) return parsed;
   const top = parsed.value;
   if (!isObject(top)) {
@@ -728,14 +736,7 @@ function readChecked(text: string): ReadResult {
   // No two parts have the same name. A part with no number gets the lowest free number of its prefix.
   const names = { fluids, naming };
   const read: Document = { ...settings, parts, junctions, lines };
-  const users = new Map<string, { name: string; parts: string[] }>();
-  for (const [id, name] of partNames(read, names)) {
-    if (name === "") continue;
-    const entry = users.get(nameKey(name));
-    if (entry) entry.parts.push(id); else users.set(nameKey(name), { name, parts: [id] });
-  }
-  for (const { name, parts: ids } of users.values()) {
-    if (ids.length < 2) continue;
+  for (const { name, parts: ids } of duplicatePartNames(read, names)) {
     problems.push(`The name "${name}" is used ${ids.length === 2 ? "twice" : `${ids.length} times`}: by the parts ${named(ids)}. Every part needs its own name. Change the "number" or the "name" of all but one, or remove "number" there.`);
   }
   if (problems.length > 0) return { ok: false, problems };
@@ -771,10 +772,21 @@ function readChecked(text: string): ReadResult {
 }
 
 /** Check a file text. Gives the schematic, or the problems that keep it from opening. */
-export function read(text: string): ReadResult {
+export function read(text: string, exactNumbers = false): ReadResult {
   try {
-    return readChecked(text);
+    return readChecked(text, exactNumbers);
   } catch (error) {
     return { ok: false, problems: [`FluidDraw could not read the file (${error instanceof Error ? error.message : String(error)}).`] };
   }
+}
+
+/** Check that an unattended save can reopen the entire drawing without loss. */
+export function checkedWrite(file: Schematic) {
+  const text = write(file), reopened = read(text);
+  if (!reopened.ok) return reopened;
+  // The editable naming object replaces the original copy in the library.
+  const content = (f: Schematic) => ({...f, library: {...f.library, naming: f.naming}});
+  if (!equalData(content(file), content(reopened.file))) return {ok: false,
+    problems: ["This file cannot be saved without losing data. Use coordinates with at most six decimal places and preserve all file fields."]} as const;
+  return {ok: true, text} as const;
 }

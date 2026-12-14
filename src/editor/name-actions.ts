@@ -9,7 +9,7 @@ import type { Fluid, LettersProblem, NameStyleId, Names, PartNameProblem } from 
 import {
   MAX_AREA, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS, MAX_NAME, exampleName, findFluid, findNameStyle, lettersOf, lettersProblem,
   nameStyles, numberAgain, partLabel, partNameProblem, partNames, resetLetters, setArea, setFluid, setLetters, setNameStyle,
-  setPartName, settle, suggestionFor, addFluid, removeFluid, setFluidColor,
+  setPartName, settle, suggestionFor, addFluid, removeFluid, setFluidColor, lineName,
 } from "../core/names";
 import { partTypes } from "../core/parts";
 import type { Drawing } from "../core/states";
@@ -117,8 +117,7 @@ export function fluidChoices(app: App, line: Line): FluidChoice[] {
 
 /** "Water line", or "Line" for a line with no fluid. */
 export function lineTitle(app: App, line: Line): string {
-  const fluid = findFluid(app.fluids, line.fluid);
-  return fluid ? `${fluid.name} line` : "Line";
+  return lineName(app.fluids, line);
 }
 
 /** A change of the fluid of lines. */

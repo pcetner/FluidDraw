@@ -395,6 +395,7 @@ function routeIn(scene: Scene): Vec[] {
 
 /** A segment of a routed line, and the junctions at the ends of that line. */
 interface Placed extends Wall {
+  readonly line: string;
   readonly j1: string | undefined;
   readonly j2: string | undefined;
   /** The same segment for a line that shares no junction with it. */
@@ -415,7 +416,8 @@ export function floatParts(doc: Document, ids: readonly string[]): Document {
   return copy;
 }
 
-function sceneFor(line: Line, a: RouteEnd, b: RouteEnd, bodies: readonly Body[], placed: readonly Placed[]): Scene {
+function sceneFor(line: Pick<Line, "from" | "to">, a: RouteEnd, b: RouteEnd, bodies: readonly Body[], placed: readonly Placed[],
+  teeLines?: readonly string[]): Scene {
   let x0 = Math.min(a.at[0], b.at[0]), y0 = Math.min(a.at[1], b.at[1]);
   let x1 = Math.max(a.at[0], b.at[0]), y1 = Math.max(a.at[1], b.at[1]);
   for (const body of [a.body, b.body]) {
@@ -435,7 +437,7 @@ function sceneFor(line: Line, a: RouteEnd, b: RouteEnd, bodies: readonly Body[],
   const walls: Wall[] = [];
   for (const s of placed) {
     if (outside(s.rect)) continue;
-    const related = (ja !== undefined && (ja === s.j1 || ja === s.j2)) || (jb !== undefined && (jb === s.j1 || jb === s.j2));
+    const related = teeLines?.includes(s.line) || (ja !== undefined && (ja === s.j1 || ja === s.j2)) || (jb !== undefined && (jb === s.j1 || jb === s.j2));
     walls.push(related ? s : s.plain);
   }
   return { a, b, bodies: near, walls, region };
@@ -446,6 +448,8 @@ const isStraight = (a: RouteEnd, b: RouteEnd): boolean =>
   routeCost([a.at, b.at], a, b) === routeLength([a.at, b.at]);
 
 interface Result {
+  readonly bodies: Body[];
+  readonly placed: Placed[];
   readonly routes: Map<Line, Vec[]>;
   /** The scene of each automatic line: what was around it when it was routed. */
   readonly scenes: Map<Line, Scene>;
@@ -486,7 +490,7 @@ function routeAll(doc: Document, only?: Line): Result {
       if (same(p, q)) continue;
       const rect: Rect = { x0: Math.min(p[0], q[0]), y0: Math.min(p[1], q[1]), x1: Math.max(p[0], q[0]), y1: Math.max(p[1], q[1]) };
       const horizontal = p[1] === q[1];
-      placed.push({ rect, horizontal, related: true, j1, j2, plain: { rect, horizontal, related: false } });
+      placed.push({ rect, horizontal, related: true, line: line.id, j1, j2, plain: { rect, horizontal, related: false } });
     }
   };
   const resolve = resolver(doc);
@@ -514,7 +518,7 @@ function routeAll(doc: Document, only?: Line): Result {
       place(item.line, routeIn(scene));
     }
   }
-  return { routes, scenes };
+  return { routes, scenes, bodies, placed };
 }
 
 const results = new WeakMap<Document, Result>();
@@ -528,6 +532,15 @@ function resultOf(doc: Document): Result {
 /** The drawn route of a line, from end to end. Documents never change, so routes are cached. */
 export function lineRoute(doc: Document, line: Line): Vec[] {
   return resultOf(doc).routes.get(line) ?? routeBetween(doc, line.from, line.to, line.bends);
+}
+
+/** Cost of a proposed branch against all the pipes already drawn. Includes turns and crossings. */
+export function connectionCost(doc: Document, from: End, to: End, teeLines: readonly string[]): number {
+  const a = resolveEnd(doc, from), b = resolveEnd(doc, to);
+  if (!a || !b || same(a.at, b.at)) return Infinity;
+  const {bodies, placed} = resultOf(doc);
+  const scene = sceneFor({from, to}, a, b, bodies, placed, teeLines);
+  return judge(routeIn(scene), scene).cost;
 }
 
 /**

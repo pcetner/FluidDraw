@@ -1,0 +1,125 @@
+import type { Schematic } from "./file";
+import { checkedWrite } from "./file";
+import type { Part } from "./model";
+import { findJunction, findLine } from "./model";
+import { addPart, deleteItems, idSource, insertPart, placePart, turnParts } from "./edit";
+import type { IdSource } from "./edit";
+import { addFluid, MAX_NAME, partNameProblem, setPartName, settle } from "./names";
+import { addState, deleteState, followDefault, followParts, isDefaultState, MAX_STATE_NAME, nameProblem, renameState, setPosition } from "./states";
+import { positionsOf } from "./parts";
+import { operationSchema } from "./operation-schema";
+import type { Operation } from "./operation-schema";
+import { attachPart, connect, placement } from "./operation-geometry";
+import { editValues } from "./operation-values";
+import { lineRef, partInfo, lineInfo, partRef, stateRef } from "./references";
+import { problems } from "./problems";
+import { LINE_FIELDS } from "./values";
+
+type LineProperties = Omit<Extract<Operation, {op: "set_line"}>, "op" | "line">;
+function newLineValues(file: Schematic, values?: LineProperties) {
+  if (!values || (values.fluid === undefined && LINE_FIELDS.every((key) => values[key] === undefined))) return file;
+  return editValues(file, {...values, op: "set_line", line: file.doc.lines.at(-1)!.id});
+}
+
+function rename(file: Schematic, id: string, name: string | null): Schematic {
+  if (name !== null && partNameProblem(file.doc, file, id, name))
+    throw new Error(`Choose an unused part name of 1 to ${MAX_NAME} characters, or use null to restore the suggested name.`);
+  return {...file, doc: setPartName(file.doc, id, name ?? undefined)};
+}
+
+function apply(file: Schematic, op: Operation, ids: IdSource): Schematic {
+  const {doc, states} = file;
+  switch (op.op) {
+    case "add_part": {
+      const part: Part = {id: ids("part"), type: op.type, angle: op.angle ?? 0, at: [0, 0]};
+      const next = "from" in op
+        ? newLineValues({...file, doc: attachPart(file, part, op, ids)}, op.line)
+        : {...file, doc: addPart(doc, {...part, at: placement(file, part, op.at)})};
+      if (op.name === undefined) return next;
+      // On the page a new part receives its number before the user types a name.
+      return rename({...next, doc: settle(next.doc, file, {doc, names: file})}, part.id, op.name);
+    }
+    case "connect": return newLineValues({...file, doc: connect(file, op.from, op.to, ids)}, op);
+    case "insert_part": {
+      const part = partRef(file, op.part), line = lineRef(file, op.line);
+      const next = insertPart(doc, part.id, line.id, op.at ?? part.at, ids);
+      if (!next) throw new Error("Choose an unconnected part with two aligned ports and a straight line segment long enough for the part and both end clearances.");
+      return {...file, doc: next};
+    }
+    case "delete": {
+      const line = findLine(doc, op.id), j = findJunction(doc, op.id);
+      return {...file, doc: deleteItems(doc, {lines: line ? [line.id] : [], junctions: j ? [j.id] : [],
+        parts: line || j ? [] : [partRef(file, op.id).id]})};
+    }
+    case "move_part": {
+      const part = partRef(file, op.part);
+      return {...file, doc: placePart(doc, part.id, placement(file, part, op.at))};
+    }
+    case "turn_part": {
+      const part = partRef(file, op.part);
+      return {...file, doc: "by" in op ? turnParts(doc, [part.id], op.by) : placePart(doc, part.id, part.at, op.angle)};
+    }
+    case "rename_part": return rename(file, partRef(file, op.part).id, op.name);
+    case "set_line":
+    case "set_part": return editValues(file, op);
+    case "add_fluid": {
+      if (file.fluids.some((f) => f.name.toLowerCase() === op.name.toLowerCase())) throw new Error("Choose a fluid name that the drawing does not already use.");
+      const fresh = addFluid(file.fluids).at(-1)!;
+      const fluid = {...fresh, id: op.id ?? fresh.id, name: op.name, letter: op.letter, color: op.color ?? fresh.color};
+      return {...file, fluids: [...file.fluids, fluid]};
+    }
+    case "add_state":
+    case "rename_state": {
+      const state = op.op === "rename_state" ? stateRef(file, op.state) : undefined;
+      if (nameProblem(states, op.name, state?.id)) throw new Error(`Choose an unused state name of 1 to ${MAX_STATE_NAME} characters.`);
+      return {...file, states: state ? renameState(states, state.id, op.name) : addState(states, ids("state"), op.name)};
+    }
+    case "delete_state": {
+      const state = stateRef(file, op.state);
+      if (isDefaultState(states, state.id)) throw new Error("The default state must stay first. Choose another state to delete.");
+      return {...file, states: deleteState(states, state.id)};
+    }
+    case "set_position": {
+      const state = stateRef(file, op.state), part = partRef(file, op.part), positions = positionsOf(part.type);
+      if (!positions.length) throw new Error(`A ${part.type} has no positions. Choose a part with positions.`);
+      if (op.position === null && !isDefaultState(states, state.id)) return {...file, states: followDefault(states, state.id, part.id)};
+      if (!positions.some((p) => p.id === op.position)) throw new Error(`Choose a position for ${part.id} from ${positions.map((p) => p.id).join(", ")}.`);
+      return {...file, states: setPosition(states, state.id, part, op.position!)};
+    }
+    case "set_title": return {...file, title: op.title};
+  }
+}
+
+export function createdItems(before: Schematic, after: Schematic) {
+  const added = <T extends {id: string}>(old: readonly T[], next: readonly T[]) => {
+    const ids = new Set(old.map((row) => row.id));
+    return next.filter((row) => !ids.has(row.id));
+  };
+  return [
+    ...added(before.doc.parts, after.doc.parts).map((p) => ({kind: "part", ...partInfo(after, p)})),
+    ...added(before.doc.lines, after.doc.lines).map((l) => ({kind: "line", ...lineInfo(after, l)})),
+    ...added(before.doc.junctions, after.doc.junctions).map((j) => ({kind: "junction", id: j.id, name: "Junction"})),
+    ...added(before.states, after.states).map((s) => ({kind: "state", id: s.id, name: s.name})),
+    ...added(before.fluids, after.fluids).map((f) => ({kind: "fluid", id: f.id, name: f.name})),
+  ];
+}
+
+/** Run one transaction. Only a successful result contains a replacement drawing. */
+export function operations(original: Schematic, input: unknown) {
+  if (!Array.isArray(input)) return {ok: false, message: "Give the operations as a list in square brackets."} as const;
+  let file = original;
+  const ids = idSource(file.lastId);
+  for (const [index, raw] of input.entries()) {
+    try {
+      const op = operationSchema.read(raw, "the operation");
+      const next = apply(file, op, ids);
+      const doc = settle(next.doc, next, {doc: file.doc, names: file});
+      file = {...next, doc, states: followParts(next.states, file.doc.parts, doc.parts), lastId: {...file.lastId, ...ids.last()}};
+      const checked = checkedWrite(file);
+      if (!checked.ok) throw new Error(checked.problems.join(" "));
+    } catch (error) {
+      return {ok: false, message: `Operation ${index + 1} failed. ${(error as Error).message}`} as const;
+    }
+  }
+  return {ok: true, file, created: createdItems(original, file), problems: problems(file)} as const;
+}

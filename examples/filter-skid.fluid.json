@@ -1,0 +1,55 @@
+{
+  "format": "fluiddraw",
+  "version": 1,
+  "title": "Filter skid",
+  "style": "custom",
+  "lastId": {"part": 9, "junction": 4, "line": 14, "state": 3},
+  "fluids": [
+    {"id": "water", "name": "Water", "letter": "W"},
+    {"id": "air", "name": "Compressed air", "letter": "A"},
+    {"id": "nitrogen", "name": "Nitrogen", "letter": "N", "color": "#298d9d"},
+    {"id": "oil", "name": "Hydraulic oil", "letter": "H", "color": "#b57142"},
+    {"id": "glycol", "name": "Glycol mix", "letter": "G", "color": "#707ac4"}
+  ],
+  "parts": [
+    {"id": "p1", "type": "tank", "number": 1, "name": "Tank", "at": [0, 0]},
+    {"id": "p2", "type": "pump", "number": 1, "name": "Pump", "at": [130, 20]},
+    {"id": "p3", "type": "check-valve", "number": 1, "name": "Check", "at": [250, 20]},
+    {"id": "p4", "type": "ball-valve", "number": 1, "name": "Filter inlet", "at": [390, 20]},
+    {"id": "p5", "type": "filter", "number": 1, "name": "Filter", "at": [530, 20]},
+    {"id": "p6", "type": "ball-valve", "number": 1, "name": "Filter outlet", "at": [670, 20]},
+    {"id": "p7", "type": "pressure-gauge", "number": 1, "name": "Inlet pressure", "at": [460, -40]},
+    {"id": "p8", "type": "pressure-gauge", "number": 1, "name": "Outlet pressure", "at": [600, -40]},
+    {"id": "p9", "type": "ball-valve", "number": 1, "name": "Bypass", "at": [530, -120]}
+  ],
+  "junctions": [
+    {"id": "j1", "at": [460, 20]},
+    {"id": "j2", "at": [600, 20]},
+    {"id": "j3", "at": [350, 20]},
+    {"id": "j4", "at": [710, 20]}
+  ],
+  "lines": [
+    {"id": "l1", "from": {"part": "p1", "port": "right"}, "to": {"part": "p2", "port": "in"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l2", "from": {"part": "p2", "port": "out"}, "to": {"part": "p3", "port": "in"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l3", "from": {"part": "p3", "port": "out"}, "to": {"junction": "j3"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l11", "from": {"junction": "j3"}, "to": {"part": "p4", "port": "a"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l4", "from": {"part": "p4", "port": "b"}, "to": {"junction": "j1"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l7", "from": {"junction": "j1"}, "to": {"part": "p5", "port": "in"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l5", "from": {"part": "p5", "port": "out"}, "to": {"junction": "j2"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l9", "from": {"junction": "j2"}, "to": {"part": "p6", "port": "a"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l6", "from": {"part": "p6", "port": "b"}, "to": {"junction": "j4"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l13", "from": {"junction": "j4"}, "to": {"part": "p1", "port": "bottom"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l8", "from": {"junction": "j1"}, "to": {"part": "p7", "port": "process"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l10", "from": {"junction": "j2"}, "to": {"part": "p8", "port": "process"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l12", "from": {"junction": "j3"}, "to": {"part": "p9", "port": "a"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}},
+    {"id": "l14", "from": {"part": "p9", "port": "b"}, "to": {"junction": "j4"}, "bends": [], "fluid": "water", "size": "1 in", "material": "Stainless steel", "pressure": {"value": "150 psig", "marks": ["design"]}}
+  ],
+  "states": [
+    {"id": "s1", "name": "Default State", "set": {"p2": "running", "p4": "open", "p6": "open", "p9": "closed"}},
+    {"id": "s2", "name": "Filter change", "set": {"p9": "open", "p4": "closed", "p6": "closed"}},
+    {"id": "s3", "name": "Shutdown", "set": {"p2": "stopped", "p4": "closed", "p6": "closed", "p9": "closed"}}
+  ],
+  "revisions": [],
+  "children": [],
+  "library": {"types": [], "symbols": [], "naming": {}}
+}

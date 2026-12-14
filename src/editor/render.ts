@@ -6,12 +6,13 @@ import { falseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
 import { GRID, partBounds } from "../core/geometry";
 import type { Fluid } from "../core/names";
-import { COLOR, findFluid } from "../core/names";
+import { findFluid, fluidColor } from "../core/names";
 import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
 import type { Overlay } from "./app";
-import type { Label, LabelMemory, Wanted } from "./labels";
-import { estimateWidth, placeLabels } from "./labels";
+import type { Label, LabelMemory, Wanted } from "../core/labels";
+import { estimateWidth, LINE_HEIGHT, nameSize, placeLabels, wantedNames } from "../core/labels";
+export { nameSize } from "../core/labels";
 import type { Difference, Shown } from "./state-actions";
 import { paint, pointList, svg, symbol, turnLetters } from "./symbol";
 import type { View } from "./view";
@@ -52,23 +53,12 @@ export interface Scene {
  * the line then has the colour of the symbols.
  */
 export function fluidColour(fluid: Fluid | undefined): string | null {
-  if (!fluid) return null;
-  if (fluid.color !== undefined && COLOR.test(fluid.color)) return fluid.color;
-  return fluid.id === "water" ? "var(--water)" : fluid.id === "air" ? "var(--air)" : null;
+  return fluidColor(fluid, "var(--water)", "var(--air)");
 }
 
 // Sizes in screen pixels. They stay the same at every zoom.
 const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10, FALSE_R = 9;
 const SET_MARK_R = 3, SET_MARK_GAP = 3, DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6;
-/** A text takes this much height for each unit of its font size. */
-const LINE_HEIGHT = 1.2;
-
-/**
- * The font size of a name, in page units. It is 11.5 pixels on the screen
- * near the normal zoom, and it stays between 11 and 14 page units, so a name
- * grows with the drawing and does not cover it when the drawing is small.
- */
-export const nameSize = (scale: number): number => Math.min(14, Math.max(11, 11.5 / scale));
 
 // The width of a text, measured in the font of the page. A page that cannot measure uses an estimate.
 let pen: CanvasRenderingContext2D | null | undefined;
@@ -196,11 +186,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   // side of its part that is clear of the lines, the ports, the other parts and the other texts.
   const nameFont = nameSize(view.scale), changeFont = DIFFER_FONT * px;
   const differing = new Set(differences?.map((d) => d.part.id));
-  const wanted: Wanted[] = [];
-  for (const part of doc.parts) {
-    const text = scene.names?.get(part.id);
-    if (text) wanted.push({ part, kind: "name", text, width: textWidth(text, nameFont, 400), height: nameFont * LINE_HEIGHT });
-  }
+  const wanted: Wanted[] = wantedNames(doc, scene.names, nameFont, (text, size) => textWidth(text, size, 400));
   for (const difference of differences ?? []) {
     wanted.push({ part: difference.part, kind: "change", text: difference.change, width: textWidth(difference.change, changeFont, 600), height: changeFont * LINE_HEIGHT });
   }

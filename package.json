@@ -3,13 +3,17 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "bin": {"fluiddraw": "build/fluiddraw.js"},
+  "exports": "./build/fluiddraw.js",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:tool": "tsc -p tsconfig.tool.json && vite build --config vite.tool.config.ts",
     "check": "tsc --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"

@@ -2,7 +2,7 @@
 
 FluidDraw will be a browser tool and a code library for drawing fluid system schematics, with parts such as pumps, valves, gauges, and filters. FluidDraw is a sister project to [ThermoDraw](https://github.com/pcetner/ThermoDraw).
 
-The project is at step 6 of the plan. The page has ten parts to drag and connect, in three symbol styles. No symbol is fully checked against a published standard yet. The page `symbols.html` shows every symbol in every style. A drawing can have several named states, such as "Drain mode", and the page shows which valves and pumps change between two states. Each part has a name such as WBV-001, which FluidDraw suggests from the fluid of the line, the letters of the part type and a number. You can type another name, and the settings have the letters, the number range and the fluids. The browser saves each drawing, and you can download a drawing as a text file and open the file again. The folder [examples](examples) has two example files.
+Step 7 adds a command-line tool and program access to drawing files. The page has ten parts to drag and connect, in three symbol styles. No symbol is fully checked against a published standard yet. The page `symbols.html` shows every symbol in every style. A drawing can have several named states, such as "Drain mode", and the page shows which valves and pumps change between two states. Each part has a name such as WBV-001, which FluidDraw suggests from the fluid of the line, the letters of the part type and a number. You can type another name, and the settings have the letters, the number range and the fluids. The browser saves each drawing, and you can download a drawing as a text file and open the file again. The folder [examples](examples) has three drawings.
 
 Open the drain-mode example and select the water line leaving the pump. Its properties include both design and measured pressures. Click a value to edit it. Use the units beside the zoom to see a conversion. “Copy line data” copies the size, material and pressure rating to each line you click. Done ends the run, and Undo takes it back.
 
@@ -19,3 +19,84 @@ Then open http://localhost:5180 in a browser.
 
 - [docs/plan.md](docs/plan.md) contains the design and the build steps.
 - [docs/requirements.md](docs/requirements.md) contains the requirements that the plan must satisfy.
+
+## Work with drawing files
+
+From this folder, build the tool with Node.js 22.12 or later. These commands work in PowerShell and in a macOS terminal.
+
+```sh
+npm ci
+npm run build:tool
+node build/fluiddraw.js --help
+node build/fluiddraw.js check examples/drain-mode.fluid.json
+node build/fluiddraw.js describe examples/drain-mode.fluid.json
+node build/fluiddraw.js render examples/drain-mode.fluid.json --state "Drain mode" --theme dark --out drain.svg
+node build/fluiddraw.js new supply.fluid.json --title "Supply"
+node build/fluiddraw.js types
+node build/fluiddraw.js format
+```
+
+Save this list as `operations.json`. Use `add_part` with `from` to align the new port and connect it. Part and state references accept identifiers or page names.
+
+```json
+[
+  {"op":"add_part","type":"tank","at":[0,0],"name":"Tank"},
+  {"op":"add_part","type":"pump","name":"Supply","from":{"part":"Tank","port":"right"},"port":"in","gap":80,"line":{"size":"1 in"}},
+  {"op":"add_part","type":"pressure-gauge","from":{"line":"l1","at":[70,20]},"side":"above"},
+  {"op":"connect","from":{"part":"Supply","port":"out"},"to":{"part":"Tank","port":"bottom"},"material":"Stainless steel"},
+  {"op":"set_line","line":"all","fluid":"water","pressure":{"value":"15 psig","marks":["design"]}}
+]
+```
+
+```sh
+node build/fluiddraw.js edit supply.fluid.json operations.json
+node build/fluiddraw.js diff examples/drain-mode.fluid.json supply.fluid.json
+```
+
+The first port of the new part is the default. Its port faces the source. You can give an `angle` that keeps the ports facing each other. The port gap defaults to 40 units. Smaller gaps increase to 40, and placement rounds outward to the 10-unit grid. For an unconnected part, use a point or body placement such as `"at":{"right_of":"Tank","gap":120}`.
+
+For a gauge, give a grid point on a line and a side (`above`, `below`, `left` or `right`) across the line. In a separate `connect`, use `{"line":"l3"}` at either end to let the router choose a tee. It compares grid points on all segments using length, turns and crossings.
+
+Supply `fluid`, `size`, `material`, `pressure`, `pressureRating` and `length` inside `line` on a connected `add_part`, or directly on `connect` and `set_line`. For `set_line`, give one line identifier, a list such as `["l1","l3"]`, or `"all"`. Fluid follows the connected path as it does on the page.
+
+The filter skid has two pressure gauges and a bypass for filter changes. Open its drawing with **Open file**, or apply its operations to a new drawing in one edit. [Filter skid drawing](examples/filter-skid.fluid.json) · [Operations](examples/filter-skid.operations.json)
+
+Use `-` for the operations file to read standard input. An edit returns the new identifiers, names and findings. A rejected operation cancels the entire list. A completed edit can contain schematic problems for the next edit to fix. Exit status 0 includes warnings, 1 indicates a drawing error or file failure, and 2 indicates incorrect use. The drain example has three open-port warnings for the pump inlet and port b on each ball valve.
+
+Programs can import `newSchematic`, `read`, `write`, `operations`, `problems`, `describe`, `renderSvg`, `diff` and `diffText` from `./build/fluiddraw.js`. These functions operate on data in memory. For example, `read(text)` returns either `{ok:true,file}` or `{ok:false,problems}`. To install the local `fluiddraw` command, run `npm link` after building. The format reference includes two complete drawings. [File format](docs/format.md)
+
+Each save writes a temporary file in the destination folder. Edits replace the old file by rename. Creation uses a hard link to publish a complete file only if its name is free. Creating drawings requires a file system that supports hard links. The standalone image shares the page's shapes, routing, colors and label placement. It estimates text width using the page's fallback because font measurements depend on the viewer.
+
+## Connect Claude to the local server
+
+Build the tool first. The examples assume the project is in `C:\FluidDraw` on Windows or `/Users/peter/FluidDraw` on macOS. They use its existing `examples` folder as the root. Substitute your actual absolute paths. To find the Node executable, run `node -p "process.execPath"`. Paths passed to tools are relative to the root unless absolute. Download a file from the browser, edit it with Claude, then reopen the file in FluidDraw.
+
+**Claude Code.** Run the command for your system, then use `claude mcp list` to check the connection. [Claude Code setup](https://code.claude.com/docs/en/mcp)
+
+Windows PowerShell
+
+```powershell
+claude mcp add --transport stdio fluiddraw -- "C:\Program Files\nodejs\node.exe" "C:\FluidDraw\build\fluiddraw.js" mcp --root "C:\FluidDraw\examples"
+```
+
+macOS
+
+```sh
+claude mcp add --transport stdio fluiddraw -- /opt/homebrew/bin/node /Users/peter/FluidDraw/build/fluiddraw.js mcp --root /Users/peter/FluidDraw/examples
+```
+
+**Claude Desktop.** Open Settings, Developer, Edit Config. Add the `fluiddraw` entry under `mcpServers`, save and restart Claude Desktop. The same JSON works in a Claude Code project file named `.mcp.json`. [Local server setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
+
+Windows (`%APPDATA%\Claude\claude_desktop_config.json`)
+
+```json
+{"mcpServers":{"fluiddraw":{"command":"C:\\Program Files\\nodejs\\node.exe","args":["C:\\FluidDraw\\build\\fluiddraw.js","mcp","--root","C:\\FluidDraw\\examples"]}}}
+```
+
+macOS (`~/Library/Application Support/Claude/claude_desktop_config.json`)
+
+```json
+{"mcpServers":{"fluiddraw":{"command":"/opt/homebrew/bin/node","args":["/Users/peter/FluidDraw/build/fluiddraw.js","mcp","--root","/Users/peter/FluidDraw/examples"]}}}
+```
+
+Ask Claude to describe `drain-mode.fluid.json` and draw its Drain mode state. The Model Context Protocol (MCP) server advertises seven tools and the complete edit schema. It uses one JSON-RPC message per line over standard input and output.

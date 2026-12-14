@@ -6,7 +6,7 @@
    without colour. */
 
 /* The colours. The editor and the symbol sheet read them from this one file. */
-@import "./tokens.css";
+@import "../shared/tokens.css";
 .symbol *{stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 .fill-panel{fill:var(--paper)}
 /* the body of a part: the colour of its position, or the paper for a part with no position */

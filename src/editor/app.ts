@@ -12,7 +12,7 @@ import { settle } from "../core/names";
 import type { Drawing, State } from "../core/states";
 import { defaultState, findState, followParts } from "../core/states";
 import { History } from "./history";
-import type { Label } from "./labels";
+import type { Label } from "../core/labels";
 import type { Pending } from "./pending";
 import type { View } from "./view";
 import type { DisplayChoice } from "../core/units";
