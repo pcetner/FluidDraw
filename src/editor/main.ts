@@ -1,14 +1,17 @@
 // Starts the page.
 
+import { write } from "../core/file";
 import type { Document, Vec } from "../core/model";
 import { App } from "./app";
 import { installCanvas } from "./canvas";
 import { installChrome } from "./chrome";
+import { installFiles } from "./files";
 import { GestureRunner } from "./gesture";
 import { installKeys } from "./keys";
 import { installPalette } from "./palette";
 import type { Layers } from "./render";
 import { render } from "./render";
+import { browserStore } from "./store";
 import { fitView, toScreen } from "./view";
 
 function need<T extends Element>(selector: string): T {
@@ -37,13 +40,16 @@ app.draw(() => render(layers, { doc: app.shown, selection: app.selection, overla
 installCanvas(app, runner, stage, canvas);
 installPalette(app, runner, need<HTMLElement>("#cards"));
 installKeys(app, runner, stage);
-installChrome(app, stage);
+const chrome = installChrome(app, stage);
+installFiles(app, runner, stage, chrome, browserStore());
 app.invalidate();
 
 if (import.meta.env.DEV) {
   // For browser tests. `toScreen` gives the position in the browser window.
   const hook = {
     document: (): Document => app.doc,
+    /** The text of the open drawing as a file. */
+    text: (): string => write(app.file()),
     toScreen: (p: Vec): Vec => {
       const r = stage.getBoundingClientRect();
       const s = toScreen(app.view, p);

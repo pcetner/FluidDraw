@@ -1,0 +1,475 @@
+// The schematic file: text that a person, a program or git can read.
+//
+// `write` gives the same text for the same schematic, with one part, junction,
+// line or state on each text line. `read` checks a text and gives either the
+// schematic or a list of problems in plain words. `read` never throws, and it
+// treats the text as untrusted.
+//
+// Fields that this version does not know are kept. On a part, junction, line
+// or line end they stay on the object itself, so every edit that copies the
+// object keeps them. At the top level they are in `more`.
+
+import type { Angle, Document, End, Junction, Line, Part, PartType, Vec } from "./model";
+import { isJunctionEnd, isPortEnd } from "./model";
+import type { Json, JsonObject } from "./json";
+import { FORBIDDEN_NAMES, parseJson } from "./json";
+import { partTypes } from "./parts";
+
+export type { Json, JsonObject } from "./json";
+
+export const FORMAT = "fluiddraw";
+export const VERSION = 1;
+/** A larger text is not read. */
+export const MAX_SIZE = 20 * 1024 * 1024;
+export const MAX_TITLE = 200;
+/** A coordinate is between -MAX_COORDINATE and MAX_COORDINATE. */
+export const MAX_COORDINATE = 1e7;
+export const DEFAULT_TITLE = "Untitled";
+
+/** The highest number that an ID of each kind ever had. A new ID is higher, so no ID is used twice. */
+export interface LastId { readonly part: number; readonly junction: number; readonly line: number }
+
+export interface Schematic {
+  readonly title: string;
+  readonly lastId: LastId;
+  /** The parts, junctions and lines. */
+  readonly doc: Document;
+  // Reserved for later steps. This version keeps what is in them.
+  readonly fluids: readonly Json[];
+  readonly states: readonly Json[];
+  readonly revisions: readonly Json[];
+  readonly children: readonly Json[];
+  readonly library: JsonObject;
+  /** Top-level fields that this version does not know. */
+  readonly more: JsonObject;
+}
+
+export type ReadResult =
+  | { readonly ok: true; readonly file: Schematic }
+  | { readonly ok: false; readonly problems: readonly string[] };
+
+const defaultStates = (): Json[] => [{ id: "s1", name: "Default State", set: {} }];
+const defaultLibrary = (): JsonObject => ({ types: [], symbols: [], naming: {} });
+
+/** A new, empty schematic. */
+export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
+  return {
+    title,
+    lastId: { part: 0, junction: 0, line: 0 },
+    doc: { parts: [], junctions: [], lines: [] },
+    fluids: [], states: defaultStates(), revisions: [], children: [], library: defaultLibrary(),
+    more: {},
+  };
+}
+
+// ----------------------------------------------------------------- write
+
+const TOP = ["format", "version", "title", "lastId", "fluids", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
+const LAST_ID = ["part", "junction", "line"];
+const PART = ["id", "type", "at", "angle"];
+const JUNCTION = ["id", "at"];
+const LINE = ["id", "from", "to", "bends"];
+const END = ["part", "port", "junction", "point"];
+
+type Pair = readonly [name: string, text: string];
+
+const quote = (text: string): string => JSON.stringify(text);
+
+/** A coordinate with no float noise: at most 6 decimals, and never -0. */
+function coordinate(value: number): string {
+  const rounded = Math.round(value * 1e6) / 1e6;
+  return String(rounded === 0 ? 0 : rounded);
+}
+const position = (p: Vec): string => `[${coordinate(p[0])}, ${coordinate(p[1])}]`;
+
+/** Any value on one text line. */
+function compact(value: Json): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return `[${(value as readonly Json[]).map(compact).join(", ")}]`;
+  return object(unknown(value as JsonObject, []));
+}
+const object = (pairs: readonly Pair[]): string => `{${pairs.map(([name, text]) => `${quote(name)}: ${text}`).join(", ")}}`;
+
+/** The fields of an object that are not in `known`, in their order. */
+function unknown(item: object, known: readonly string[]): Pair[] {
+  const out: Pair[] = [];
+  for (const [name, value] of Object.entries(item)) {
+    if (value !== undefined && !known.includes(name)) out.push([name, compact(value as Json)]);
+  }
+  return out;
+}
+
+const partText = (part: Part): string => object([
+  ["id", quote(part.id)], ["type", quote(part.type)], ["at", position(part.at)],
+  ...(part.angle ? [["angle", String(part.angle)] as const] : []),
+  ...unknown(part, PART),
+]);
+const junctionText = (junction: Junction): string =>
+  object([["id", quote(junction.id)], ["at", position(junction.at)], ...unknown(junction, JUNCTION)]);
+const endText = (end: End): string => object([
+  ...(isPortEnd(end) ? [["part", quote(end.part)] as const, ["port", quote(end.port)] as const]
+    : isJunctionEnd(end) ? [["junction", quote(end.junction)] as const]
+    : [["point", position(end.point)] as const]),
+  ...unknown(end, END),
+]);
+const lineText = (line: Line): string => object([
+  ["id", quote(line.id)], ["from", endText(line.from)], ["to", endText(line.to)],
+  ["bends", `[${line.bends.map(position).join(", ")}]`],
+  ...unknown(line, LINE),
+]);
+
+/** A list with one entry on each text line. */
+const rows = (entries: readonly string[]): string =>
+  entries.length === 0 ? "[]" : `[\n${entries.map((entry) => `    ${entry}`).join(",\n")}\n  ]`;
+
+/** The text of a schematic file. The same schematic always gives the same text. */
+export function write(file: Schematic): string {
+  const { doc } = file;
+  const fields: Pair[] = [
+    ["format", quote(FORMAT)],
+    ["version", String(VERSION)],
+    ["title", quote(file.title)],
+    ["lastId", object([
+      ...LAST_ID.map((kind) => [kind, String(file.lastId[kind as keyof LastId])] as const),
+      ...unknown(file.lastId, LAST_ID),
+    ])],
+    ["fluids", rows(file.fluids.map(compact))],
+    ["parts", rows(doc.parts.map(partText))],
+    ["junctions", rows(doc.junctions.map(junctionText))],
+    ["lines", rows(doc.lines.map(lineText))],
+    ["states", rows(file.states.map(compact))],
+    ["revisions", rows(file.revisions.map(compact))],
+    ["children", rows(file.children.map(compact))],
+    ["library", compact(file.library)],
+    ...unknown(file.more, TOP),
+  ];
+  return `{\n${fields.map(([name, text]) => `  ${quote(name)}: ${text}`).join(",\n")}\n}\n`;
+}
+
+// ------------------------------------------------------------------ read
+
+const isObject = (value: Json | undefined): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isList = (value: Json | undefined): value is readonly Json[] => Array.isArray(value);
+const has = (item: JsonObject, name: string): boolean => Object.hasOwn(item, name);
+
+/** A value in a few words, for a message. */
+function show(value: Json | undefined): string {
+  if (value === undefined) return "missing";
+  if (isList(value) && value.length > 4) return `a list of ${value.length} entries`;
+  if (isObject(value) && Object.keys(value).length > 5) return "an object";
+  const text = compact(value);
+  return text.length > 60 ? `${text.slice(0, 57)}...` : text;
+}
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const COUNTED_ID = /^([pjl])([1-9]\d{0,14})$/;
+const COUNTER: Readonly<Record<string, keyof LastId>> = { p: "part", j: "junction", l: "line" };
+const types: ReadonlyMap<string, PartType> = new Map(partTypes.map((type) => [type.type, type]));
+
+const named = (names: readonly string[]): string => {
+  const quoted = names.map((name) => `"${name}"`);
+  return quoted.length < 2 ? quoted.join("") : `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)}`;
+};
+const portsOf = (type: PartType): string =>
+  type.ports.length === 1 ? `only the port ${named(type.ports.map((p) => p.name))}` : `the ports ${named(type.ports.map((p) => p.name))}`;
+
+type Kind = "part" | "junction" | "line";
+
+class Reader {
+  readonly problems: string[] = [];
+  /** Which kinds of item use each ID, in file order. */
+  private readonly uses = new Map<string, Kind[]>();
+
+  /** The ID of an item, or undefined with a problem. */
+  id(raw: JsonObject, kind: Kind, place: string): string | undefined {
+    const id = raw["id"];
+    if (id === undefined) {
+      this.problems.push(`${place}: the ${kind} has no "id". Give it an ID that no other part, junction or line has, for example "${kind[0]}7".`);
+      return undefined;
+    }
+    if (typeof id !== "string" || !ID.test(id) || FORBIDDEN_NAMES.has(id)) {
+      this.problems.push(`${place}: the ID ${show(id)} is not allowed. An ID is text of 1 to 64 letters, digits, "-" or "_", for example "${kind[0]}7".`);
+      return undefined;
+    }
+    const list = this.uses.get(id);
+    if (list) list.push(kind); else this.uses.set(id, [kind]);
+    return id;
+  }
+
+  /** A position, or undefined with a problem. */
+  position(value: Json | undefined, place: string, name: string): Vec | undefined {
+    if (value === undefined) {
+      this.problems.push(`${place}: has no "${name}". Add a position, for example "${name}": [200, 100].`);
+      return undefined;
+    }
+    return this.point(value, `${place}: "${name}"`);
+  }
+
+  point(value: Json, what: string): Vec | undefined {
+    if (!isList(value) || value.length !== 2 || typeof value[0] !== "number" || typeof value[1] !== "number"
+      || !Number.isFinite(value[0]) || !Number.isFinite(value[1])) {
+      this.problems.push(`${what} must be a position of two numbers such as [200, 100], but it is ${show(value)}.`);
+      return undefined;
+    }
+    if (Math.abs(value[0]) > MAX_COORDINATE || Math.abs(value[1]) > MAX_COORDINATE) {
+      this.problems.push(`${what} is ${show(value)}, which is too far away. A coordinate must be between -${MAX_COORDINATE} and ${MAX_COORDINATE}.`);
+      return undefined;
+    }
+    return [value[0], value[1]];
+  }
+
+  duplicates(): void {
+    for (const [id, kinds] of this.uses) {
+      if (kinds.length < 2) continue;
+      const by = kinds.map((kind) => `a ${kind}`);
+      const times = kinds.length === 2 ? "twice" : `${kinds.length} times`;
+      this.problems.push(`The ID "${id}" is used ${times}: by ${by.slice(0, -1).join(", ")} and ${by.at(-1)}. Every part, junction and line needs its own ID. Change all but one.`);
+    }
+  }
+
+  ids(): IterableIterator<string> { return this.uses.keys(); }
+}
+
+/** A top-level list. Undefined with a problem if it is not a list. */
+function listField(top: JsonObject, name: string, fallback: readonly Json[], problems: string[]): readonly Json[] {
+  const value = top[name];
+  if (value === undefined) return fallback;
+  if (isList(value)) return value;
+  problems.push(`"${name}" must be a list in square brackets, for example "${name}": [], but it is ${show(value)}.`);
+  return fallback;
+}
+
+/** The entries of a list that are objects. Other entries give a problem. */
+function* objects(list: readonly Json[], name: string, example: string, problems: string[]): Generator<[JsonObject, string]> {
+  for (const [index, raw] of list.entries()) {
+    const place = `"${name}", entry ${index + 1}`;
+    if (isObject(raw)) yield [raw, place];
+    else problems.push(`${place}: must be an object in braces such as ${example}, but it is ${show(raw)}.`);
+  }
+}
+
+const endShape = 'one of {"part": "p1", "port": "out"}, {"junction": "j1"} and {"point": [200, 100]}';
+
+function readChecked(text: string): ReadResult {
+  if (typeof text !== "string") return { ok: false, problems: ["The file has no text."] };
+  if (text.length > MAX_SIZE) {
+    return { ok: false, problems: [`The file is too large: ${(text.length / 1024 / 1024).toFixed(1)} MB. FluidDraw opens files of up to ${MAX_SIZE / 1024 / 1024} MB.`] };
+  }
+  const parsed = parseJson(text);
+  if (!parsed.ok) return parsed;
+  const top = parsed.value;
+  if (!isObject(top)) {
+    return { ok: false, problems: [`A FluidDraw file is one object in braces: { ... }. This file is ${isList(top) ? "a list" : `only the value ${show(top)}`}.`] };
+  }
+
+  // What kind of file this is. Nothing else is checked if this is wrong.
+  const first: string[] = [];
+  if (top["format"] === undefined) first.push(`The file has no "format" field, so it is not a FluidDraw file. A FluidDraw file has "format": "${FORMAT}".`);
+  else if (top["format"] !== FORMAT) first.push(`"format" is ${show(top["format"])}, so this is not a FluidDraw file. A FluidDraw file has "format": "${FORMAT}".`);
+  const version = top["version"];
+  if (version === undefined) first.push(`The file has no "version" field. Add "version": ${VERSION}.`);
+  else if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
+    first.push(`"version" must be a whole number such as ${VERSION}, but it is ${show(version)}.`);
+  } else if (version > VERSION && first.length === 0) {
+    first.push(`This file was made by a newer FluidDraw (file version ${version}). This FluidDraw opens file version ${VERSION} only. Get the newest FluidDraw, then open the file again.`);
+  }
+  if (first.length > 0) return { ok: false, problems: first };
+
+  const reader = new Reader();
+  const problems = reader.problems;
+
+  let title = DEFAULT_TITLE;
+  if (typeof top["title"] === "string") {
+    title = top["title"];
+    if (title.length > MAX_TITLE) problems.push(`"title" has ${title.length} characters. Use ${MAX_TITLE} characters or fewer.`);
+  } else if (top["title"] !== undefined) {
+    problems.push(`"title" must be text in double quotes, but it is ${show(top["title"])}.`);
+  }
+
+  const counts = { part: 0, junction: 0, line: 0 };
+  let lastIdMore: JsonObject = {};
+  const rawLast = top["lastId"];
+  if (isObject(rawLast)) {
+    lastIdMore = rawLast;
+    for (const kind of ["part", "junction", "line"] as const) {
+      const n = rawLast[kind];
+      if (n === undefined) continue;
+      if (typeof n === "number" && Number.isSafeInteger(n) && n >= 0) counts[kind] = n;
+      else problems.push(`"lastId": "${kind}" must be a whole number that is 0 or more, but it is ${show(n)}.`);
+    }
+  } else if (rawLast !== undefined) {
+    problems.push(`"lastId" must be an object such as {"part": 0, "junction": 0, "line": 0}, but it is ${show(rawLast)}.`);
+  }
+
+  const fluids = listField(top, "fluids", [], problems);
+
+  // Parts
+  const parts: Part[] = [];
+  /** The type of each part by ID. Undefined for a part with an unknown type. */
+  const partType = new Map<string, PartType | undefined>();
+  for (const [raw, entry] of objects(listField(top, "parts", [], problems), "parts", '{"id": "p1", "type": "pump", "at": [200, 100]}', problems)) {
+    const id = reader.id(raw, "part", entry);
+    const place = id === undefined ? entry : `part "${id}"`;
+    const typeName = raw["type"];
+    const type = typeof typeName === "string" ? types.get(typeName) : undefined;
+    if (typeName === undefined) problems.push(`${place}: has no "type". Add one of the part types ${named([...types.keys()])}.`);
+    else if (!type) problems.push(`${place}: "type" is ${show(typeName)}, but this FluidDraw has no such part type. The part types are ${named([...types.keys()])}.`);
+    const at = reader.position(raw["at"], place, "at");
+    const angle = raw["angle"] ?? 0;
+    const angleOk = angle === 0 || angle === 90 || angle === 180 || angle === 270;
+    if (!angleOk) problems.push(`${place}: "angle" is ${show(angle)}, but it must be 0, 90, 180 or 270.`);
+    if (id !== undefined && !partType.has(id)) partType.set(id, type);
+    if (id !== undefined && type && at && angleOk) parts.push({ ...raw, id, type: type.type, at, angle: angle as Angle });
+  }
+
+  // Junctions
+  const junctions: Junction[] = [];
+  const junctionIds = new Set<string>();
+  for (const [raw, entry] of objects(listField(top, "junctions", [], problems), "junctions", '{"id": "j1", "at": [200, 100]}', problems)) {
+    const id = reader.id(raw, "junction", entry);
+    const place = id === undefined ? entry : `junction "${id}"`;
+    const at = reader.position(raw["at"], place, "at");
+    if (id !== undefined) junctionIds.add(id);
+    if (id !== undefined && at) junctions.push({ ...raw, id, at });
+  }
+
+  // Lines
+  const lines: Line[] = [];
+  const usedJunctions = new Set<string>();
+  /** The first line between each pair of ports or junctions. */
+  const between = new Map<string, string>();
+
+  function readEnd(raw: Json | undefined, place: string, which: "from" | "to"): End | undefined {
+    if (raw === undefined) {
+      problems.push(`${place}: has no "${which}". Add the end of the line as ${endShape}.`);
+      return undefined;
+    }
+    const kinds = isObject(raw) ? ["part", "junction", "point"].filter((name) => has(raw, name)) : [];
+    if (!isObject(raw) || kinds.length !== 1) {
+      problems.push(`${place}: "${which}" must be ${endShape}, but it is ${show(raw)}.`);
+      return undefined;
+    }
+    if (kinds[0] === "point") {
+      const point = reader.point(raw["point"]!, `${place}: "point" of "${which}"`);
+      return point && { ...raw, point };
+    }
+    if (kinds[0] === "junction") {
+      const junction = raw["junction"];
+      if (typeof junction !== "string") {
+        problems.push(`${place}: "junction" of "${which}" must be the ID of a junction in double quotes, but it is ${show(junction)}.`);
+        return undefined;
+      }
+      usedJunctions.add(junction);
+      if (!junctionIds.has(junction)) {
+        problems.push(`${place}: "${which}" names junction "${junction}", but there is no junction "${junction}". Use the ID of a junction in "junctions", or add the junction.`);
+        return undefined;
+      }
+      return { ...raw, junction };
+    }
+    const part = raw["part"], port = raw["port"];
+    if (typeof part !== "string" || typeof port !== "string") {
+      problems.push(`${place}: "${which}" names a part, so it needs "part" and "port" as text, for example {"part": "p1", "port": "out"}. It is ${show(raw)}.`);
+      return undefined;
+    }
+    if (!partType.has(part)) {
+      problems.push(`${place}: "${which}" names part "${part}", but there is no part "${part}". Use the ID of a part in "parts", or add the part.`);
+      return undefined;
+    }
+    const type = partType.get(part);
+    if (!type) return undefined;   // the part has its own problem
+    if (!type.ports.some((p) => p.name === port)) {
+      problems.push(`${place}: "${which}" names port "${port}" of part "${part}", but a part of the type "${type.type}" has ${portsOf(type)}.`);
+      return undefined;
+    }
+    return { ...raw, part, port };
+  }
+
+  const endKey = (end: End): string | undefined =>
+    isPortEnd(end) ? `p ${end.part} ${end.port}` : isJunctionEnd(end) ? `j ${end.junction}` : undefined;
+  const endName = (end: End): string =>
+    isPortEnd(end) ? `port "${end.port}" of part "${end.part}"` : isJunctionEnd(end) ? `junction "${end.junction}"` : "a free point";
+
+  for (const [raw, entry] of objects(listField(top, "lines", [], problems), "lines",
+    '{"id": "l1", "from": {"part": "p1", "port": "out"}, "to": {"point": [300, 100]}}', problems)) {
+    const id = reader.id(raw, "line", entry);
+    const place = id === undefined ? entry : `line "${id}"`;
+    const from = readEnd(raw["from"], place, "from"), to = readEnd(raw["to"], place, "to");
+    const bends: Vec[] = [];
+    let bendsOk = true;
+    const rawBends = raw["bends"] ?? [];
+    if (!isList(rawBends)) {
+      problems.push(`${place}: "bends" must be a list of positions such as [[200, 100], [200, 160]], or [] for the automatic route, but it is ${show(rawBends)}.`);
+      bendsOk = false;
+    } else {
+      for (const [index, bend] of rawBends.entries()) {
+        const point = reader.point(bend, `${place}: bend ${index + 1} in "bends"`);
+        if (point) bends.push(point); else bendsOk = false;
+      }
+    }
+    if (!from || !to) continue;
+    const a = endKey(from), b = endKey(to);
+    if (a !== undefined && a === b) {
+      problems.push(`${place}: both ends are at ${endName(from)}. Move one end to another port or junction, or remove the line.`);
+      continue;
+    }
+    if (a !== undefined && b !== undefined && id !== undefined) {
+      const pair = a < b ? `${a}|${b}` : `${b}|${a}`;
+      const other = between.get(pair);
+      if (other !== undefined) {
+        problems.push(`${place}: line "${other}" already joins the same two ends (${endName(from)} and ${endName(to)}). Remove one of the two lines.`);
+        continue;
+      }
+      between.set(pair, id);
+    }
+    if (id !== undefined && bendsOk) lines.push({ ...raw, id, from, to, bends });
+  }
+
+  for (const junction of junctionIds) {
+    if (!usedJunctions.has(junction)) {
+      problems.push(`junction "${junction}": no line ends at this junction. End a line here with {"junction": "${junction}"}, or remove the junction.`);
+    }
+  }
+  reader.duplicates();
+
+  const states = listField(top, "states", defaultStates(), problems);
+  const revisions = listField(top, "revisions", [], problems);
+  const children = listField(top, "children", [], problems);
+  let library = defaultLibrary();
+  if (isObject(top["library"])) library = top["library"];
+  else if (top["library"] !== undefined) {
+    problems.push(`"library" must be an object such as {"types": [], "symbols": [], "naming": {}}, but it is ${show(top["library"])}.`);
+  }
+
+  if (problems.length > 0) return { ok: false, problems };
+
+  // No new ID can repeat an ID in use, whatever the file says.
+  for (const id of reader.ids()) {
+    const match = COUNTED_ID.exec(id);
+    if (!match) continue;
+    const kind = COUNTER[match[1]!]!;
+    counts[kind] = Math.max(counts[kind], Number(match[2]));
+  }
+
+  const more: { [key: string]: Json } = {};
+  for (const [name, value] of Object.entries(top)) if (!TOP.includes(name)) more[name] = value;
+
+  return {
+    ok: true,
+    file: {
+      title,
+      lastId: { ...lastIdMore, ...counts },
+      doc: { parts, junctions, lines },
+      fluids, states, revisions, children, library, more,
+    },
+  };
+}
+
+/** Check a file text. Gives the schematic, or the problems that keep it from opening. */
+export function read(text: string): ReadResult {
+  try {
+    return readChecked(text);
+  } catch (error) {
+    return { ok: false, problems: [`FluidDraw could not read the file (${error instanceof Error ? error.message : String(error)}).`] };
+  }
+}

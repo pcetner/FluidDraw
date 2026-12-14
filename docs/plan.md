@@ -1,6 +1,6 @@
 # FluidDraw plan
 
-Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Step 2 is next.
+Status: Peter answered the open decisions on 2026-12-13. Step 1 works, and Peter accepted the movement. Step 2 is built and waits for Peter's comments.
 
 FluidDraw is a browser tool and a code library for drawing fluid system schematics. A schematic contains parts (pumps, valves, gauges, filters) and the lines that connect the parts. A program or a large language model (LLM) can read and write the same schematic file that a person draws.
 

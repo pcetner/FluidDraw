@@ -1,0 +1,26 @@
+{
+  "format": "fluiddraw",
+  "version": 1,
+  "title": "Cooling water loop",
+  "lastId": {"part": 3, "junction": 1, "line": 3},
+  "fluids": [],
+  "parts": [
+    {"id": "p1", "type": "pump", "at": [-140, 0]},
+    {"id": "p2", "type": "ball-valve", "at": [100, 0]},
+    {"id": "p3", "type": "pressure-gauge", "at": [-20, -60]}
+  ],
+  "junctions": [
+    {"id": "j1", "at": [-20, 0]}
+  ],
+  "lines": [
+    {"id": "l1", "from": {"part": "p1", "port": "out"}, "to": {"junction": "j1"}, "bends": []},
+    {"id": "l2", "from": {"junction": "j1"}, "to": {"part": "p2", "port": "a"}, "bends": []},
+    {"id": "l3", "from": {"part": "p3", "port": "process"}, "to": {"junction": "j1"}, "bends": []}
+  ],
+  "states": [
+    {"id": "s1", "name": "Default State", "set": {}}
+  ],
+  "revisions": [],
+  "children": [],
+  "library": {"types": [], "symbols": [], "naming": {}}
+}

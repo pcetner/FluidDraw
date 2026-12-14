@@ -9,7 +9,14 @@
 <body>
   <header id="top">
     <span class="wordmark">FluidDraw</span>
-    <span class="note">Step 1 test page - nothing is saved</span>
+    <div class="group">
+      <button type="button" id="files-button" title="Show or hide the list of drawings" aria-label="Show or hide the list of drawings" aria-expanded="true" aria-controls="files">Files</button>
+    </div>
+    <div class="group name">
+      <input type="text" id="title" value="Untitled" maxlength="200" spellcheck="false" autocomplete="off" aria-label="The title of the drawing"
+             title="The title of the drawing. Click to change it. Enter saves it, Esc restores it. Undo does not change the title.">
+      <span id="save-status" role="status" data-status="saved">Saved in this browser</span>
+    </div>
     <div class="group">
       <button type="button" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>Undo</button>
       <button type="button" id="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo" disabled>Redo</button>
@@ -65,12 +72,39 @@
         <dt>Ctrl + Z</dt><dd>Undo</dd>
         <dt>Ctrl + Shift + Z</dt><dd>Redo</dd>
         <dt>Ctrl + A</dt><dd>Select all</dd>
+        <dt>Ctrl + S</dt><dd>Download the drawing</dd>
+        <dt>Ctrl + O</dt><dd>Open a file</dd>
         <dt>F</dt><dd>Fit the drawing</dd>
         <dt>Esc</dt><dd>Cancel</dd>
       </dl>
     </section>
-    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <section id="problems" class="panel" aria-labelledby="problems-title" hidden>
+      <header>
+        <h2 id="problems-title">The file was not opened</h2>
+        <button type="button" id="problems-close" title="Close this list" aria-label="Close this list">Close</button>
+      </header>
+      <p id="problems-intro"></p>
+      <ol id="problems-list"></ol>
+      <p id="problems-more" hidden></p>
+      <button type="button" id="problems-copy" title="Copy all the problems as text, for example to give them to the writer of the file">Copy the list</button>
+    </section>
+    <div id="toasts">
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+    <p id="drop-hint" aria-hidden="true">Drop the file to open it as a new drawing</p>
   </main>
+
+  <aside id="files" aria-label="Files">
+    <h2>Files</h2>
+    <div class="file-actions">
+      <button type="button" id="new" title="Make a new, empty drawing">New</button>
+      <button type="button" id="open-file" title="Open a FluidDraw file from this computer as a new drawing (Ctrl+O)">Open file...</button>
+      <button type="button" id="download" title="Download the open drawing as a file (Ctrl+S)">Download</button>
+    </div>
+    <ul id="drawings" aria-label="Drawings in this browser"></ul>
+    <p class="help">The drawings are in this browser only, and the browser can delete them. Download a drawing to keep it as a file.</p>
+    <input type="file" id="file-input" accept=".json,application/json" hidden>
+  </aside>
 
   <aside id="palette" aria-label="Parts">
     <h2>Parts</h2>

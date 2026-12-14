@@ -1,6 +1,7 @@
-/* FluidDraw step 1. Dark is the default, in sand colours. Light is the ThermoDraw palette.
+/* FluidDraw step 1. Dark is the default: neutral greys with a hint of sand. Light is the ThermoDraw palette.
    Gold (blue in light) marks what is selected or what a drag will connect to.
-   Red marks a loose end. The accent colour is for the page controls. */
+   Red marks a loose end, and work that is not safe yet: a drawing that is not saved or not downloaded.
+   The accent colour is for the page controls and for the open drawing in the list. */
 
 @font-face{font-family:"FluidDraw Sans";font-weight:400;font-style:normal;font-display:swap;
            src:url("../fonts/thermodraw-sans-400.woff2") format("woff2")}
@@ -8,9 +9,9 @@
            src:url("../fonts/thermodraw-sans-600.woff2") format("woff2")}
 
 :root{
-  --paper:#1c1611; --panel:#282019; --ink:#f1e4cd; --ink-2:#c4b296; --ink-3:#9a8a72;
-  --rule:#43382b; --accent:#dfa56b; --tint:#32281f;
-  --select:#f2c46d; --loose:#f27d68;
+  --paper:#121211; --panel:#1a1a18; --ink:#e9e7e2; --ink-2:#a9a69f; --ink-3:#7d7a73;
+  --rule:#2c2b28; --accent:#d3c2a0; --tint:#22211f;
+  --select:#e2c791; --loose:#ec7d6c;
   --sans:"FluidDraw Sans","Helvetica Neue",Arial,sans-serif;
   color-scheme:dark;
 }
@@ -24,10 +25,15 @@
 *{box-sizing:border-box}
 [hidden]{display:none !important}
 html,body{height:100%;overflow:hidden}
-body{margin:0;display:grid;grid-template-rows:auto 1fr;grid-template-columns:1fr 172px;
-     grid-template-areas:"top top" "stage palette";
+body{margin:0;display:grid;grid-template-rows:auto 1fr;grid-template-columns:196px 1fr 172px;
+     grid-template-areas:"top top top" "files stage palette";
      background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.4;
      -webkit-font-smoothing:antialiased}
+
+body.no-files{grid-template-columns:1fr 172px;grid-template-areas:"top top" "stage palette"}
+body.no-files #files{display:none}
+/* until the stored drawing is on the page */
+body.loading #stage,body.loading #palette,body.loading #files{pointer-events:none}
 
 button{font-family:var(--sans);font-size:13px;font-weight:400;background:var(--panel);color:var(--ink);
        border:1px solid var(--rule);border-radius:999px;padding:5px 12px;cursor:pointer;
@@ -41,13 +47,44 @@ button[aria-pressed="true"],button[aria-expanded="true"]{border-color:var(--acce
 #top{grid-area:top;display:flex;align-items:center;gap:6px 16px;padding:6px 12px;flex-wrap:wrap;
      border-bottom:1px solid var(--rule);background:var(--panel)}
 .wordmark{font-weight:600;font-size:15px;letter-spacing:.01em}
-.note{font-size:12.5px;color:var(--ink-3);margin-right:8px}
 .group{display:flex;align-items:center;gap:5px}
 .group.end{margin-left:auto}
+.group.name{gap:8px;min-width:0;flex:0 1 auto}
+#title{font-family:var(--sans);font-size:14px;font-weight:600;color:var(--ink);background:transparent;
+       border:1px solid transparent;border-radius:6px;padding:4px 7px;min-width:90px;max-width:min(300px,19vw);
+       field-sizing:content;text-overflow:ellipsis}
+@supports not (field-sizing:content){#title{width:190px}}
+#title:hover{border-color:var(--rule)}
+#title:focus{outline:none;border-color:var(--accent);background:var(--paper)}
+#save-status{font-size:12.5px;color:var(--ink-3);white-space:nowrap}
+#save-status[data-status="unsaved"]{color:var(--loose);font-weight:600}
+
+/* the files panel */
+#files{grid-area:files;border-right:1px solid var(--rule);padding:10px 8px 10px 10px;overflow-y:auto;scrollbar-gutter:stable}
+.file-actions{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+#drawings{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.drawing{border:1px solid transparent;border-radius:8px}
+.drawing:hover{background:var(--tint)}
+.drawing.current{border-color:var(--accent);background:var(--panel)}
+.drawing .open{display:grid;gap:1px;width:100%;text-align:left;white-space:normal;background:none;border:0;
+               border-radius:8px;padding:6px 8px 3px;color:var(--ink)}
+.drawing .open:hover:not(:disabled){color:var(--ink)}
+.drawing:not(.current) .open:hover .name{color:var(--accent)}
+.drawing.current .open{cursor:default}
+.drawing .name{font-weight:600;font-size:13px;overflow-wrap:anywhere}
+.drawing .when,.drawing .state{font-size:11.5px;color:var(--ink-3)}
+.drawing .state.warn{color:var(--ink-2)}
+.drawing .state.warn::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
+                             background:var(--loose);margin-right:5px;vertical-align:1px}
+.row-actions{display:flex;flex-wrap:wrap;gap:0;padding:0 4px 5px}
+.row-actions button{font-size:11.5px;padding:2px 4px;border-color:transparent;background:none;color:var(--ink-2)}
+.rename{font-family:var(--sans);font-size:13px;font-weight:600;color:var(--ink);background:var(--paper);
+        border:1px solid var(--accent);border-radius:6px;padding:4px 6px;margin:4px 4px 2px;width:calc(100% - 8px)}
+.rename:focus{outline:none}
 
 /* the parts panel */
 #palette{grid-area:palette;border-left:1px solid var(--rule);padding:10px;overflow-y:auto}
-#palette h2,#shortcuts h2{margin:2px 2px 8px;font-size:12px;font-weight:600;letter-spacing:.08em;
+#palette h2,#files h2,.panel h2{margin:2px 2px 8px;font-size:12px;font-weight:600;letter-spacing:.08em;
                           text-transform:uppercase;color:var(--ink-2)}
 #cards{display:grid;gap:6px}
 .card{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px 6px;
@@ -114,8 +151,34 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .panel dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 14px}
 .panel dt{font-weight:600;white-space:nowrap}
 .panel dd{margin:0;color:var(--ink-2)}
-#toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:8;
-       background:var(--ink);color:var(--paper);padding:8px 14px;border-radius:999px;
-       font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.2);max-width:80%}
+.panel p{margin:0 0 8px}
+#problems{left:50%;top:12px;bottom:auto;transform:translateX(-50%);z-index:6;width:min(560px,calc(100% - 24px));
+          border-color:var(--loose);user-select:text;-webkit-user-select:text}
+#problems h2{text-transform:none;letter-spacing:0;font-size:13.5px;color:var(--ink);overflow-wrap:anywhere}
+#problems ol{margin:0 0 8px;padding-left:24px;display:grid;gap:6px}
+#problems li{overflow-wrap:anywhere}
+#problems-more{color:var(--ink-2)}
+
+/* messages: the newest is on top. They keep clear of the shortcuts list. */
+#toasts{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:8;display:flex;flex-direction:column;
+        align-items:center;gap:6px;width:max-content;max-width:80%;pointer-events:none}
+#shortcuts:not([hidden]) ~ #toasts{left:calc(50% + 168px);max-width:calc(100% - 360px)}
+.toast{pointer-events:auto;background:var(--ink);color:var(--paper);padding:8px 14px;border-radius:999px;
+       font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.2);max-width:100%}
+.toast.notice{display:flex;align-items:center;gap:8px;border-radius:14px;padding:8px 10px 8px 14px}
+.toast.notice span{margin-right:4px}
+.toast.notice button{background:transparent;color:var(--paper);font-size:12px;padding:3px 10px;
+                     border-color:color-mix(in srgb,var(--paper) 45%,transparent)}
+.toast.notice button:hover:not(:disabled){color:var(--paper);border-color:var(--paper)}
+.toast.notice button:focus-visible{outline-color:var(--paper)}
+.toast.warn{background:var(--panel);color:var(--ink);border:1.5px solid var(--loose)}
+.toast.warn button{color:var(--ink);border-color:var(--rule)}
+.toast.warn button:hover:not(:disabled){color:var(--accent);border-color:var(--accent)}
+
+/* a file is dragged over the page */
+#drop-hint{display:none}
+body.dropping #drop-hint{display:flex;position:absolute;inset:8px;z-index:9;margin:0;align-items:center;justify-content:center;
+                         border:2px dashed var(--select);border-radius:12px;font-size:16px;pointer-events:none;
+                         background:color-mix(in srgb,var(--paper) 82%,transparent)}
 
 *{scrollbar-color:var(--ink-3) var(--panel);scrollbar-width:thin}

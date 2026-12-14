@@ -12,11 +12,18 @@ import { partType } from "./parts";
 export type IdKind = "part" | "junction" | "line";
 /** Gives a new ID on every call. IDs are never used twice. */
 export type IdSource = (kind: IdKind) => string;
+/** An ID source that also tells the highest number that it gave out for each kind. */
+export interface CountedIds extends IdSource { readonly last: () => Record<IdKind, number> }
 
-export function idSource(): IdSource {
-  const count: Record<IdKind, number> = { part: 0, junction: 0, line: 0 };
+/**
+ * IDs "p1", "j1", "l1" and up. `start` is the highest number that each kind
+ * had before, for example in a saved file, so that no old ID comes back.
+ */
+export function idSource(start: Partial<Record<IdKind, number>> = {}): CountedIds {
+  const count: Record<IdKind, number> = { part: start.part ?? 0, junction: start.junction ?? 0, line: start.line ?? 0 };
   const prefix: Record<IdKind, string> = { part: "p", junction: "j", line: "l" };
-  return (kind) => `${prefix[kind]}${++count[kind]}`;
+  const next = (kind: IdKind): string => `${prefix[kind]}${++count[kind]}`;
+  return Object.assign(next, { last: () => ({ ...count }) });
 }
 
 /** The length of the line made when a port docks on a port or a gauge tees into a line. */
@@ -214,8 +221,9 @@ export function splitLine(
   const withJunction: Document = { ...doc, junctions: [...doc.junctions, { id: junction, at: point }] };
   const before = route.slice(0, hit.segment + 1).filter((p) => !same(p, point));
   const after = route.slice(hit.segment + 1).filter((p) => !same(p, point));
-  const half1: Line = { id: line.id, from: line.from, to: end, bends: bendsOf([...before, point]) };
-  const half2: Line = { id: ids("line"), from: end, to: line.to, bends: bendsOf([point, ...after]) };
+  // Both halves keep the other data of the line.
+  const half1: Line = { ...line, to: end, bends: bendsOf([...before, point]) };
+  const half2: Line = { ...line, id: ids("line"), from: end, bends: bendsOf([point, ...after]) };
   const next = { ...withJunction, lines: doc.lines.flatMap((l) => (l.id === line.id ? [half1, half2] : [l])) };
   return { doc: relax(next, [half1.id, half2.id]), junction };
 }
@@ -264,8 +272,9 @@ export function insertPart(
   const base = replacePart(doc, placed);
   const end1: End = { part: part.id, port: first.name }, end2: End = { part: part.id, port: second.name };
   const at1 = partPort(placed, first.name)!.at, at2 = partPort(placed, second.name)!.at;
-  const half1: Line = { id: line.id, from: line.from, to: end1, bends: bendsOf([...route.slice(0, hit.segment + 1), at1]) };
-  const half2: Line = { id: ids("line"), from: end2, to: line.to, bends: bendsOf([at2, ...route.slice(hit.segment + 1)]) };
+  // Both halves keep the other data of the line.
+  const half1: Line = { ...line, to: end1, bends: bendsOf([...route.slice(0, hit.segment + 1), at1]) };
+  const half2: Line = { ...line, id: ids("line"), from: end2, bends: bendsOf([at2, ...route.slice(hit.segment + 1)]) };
   const next = { ...base, lines: doc.lines.flatMap((l) => (l.id === line.id ? [half1, half2] : [l])) };
   return relax(next, [half1.id, half2.id]);
 }
@@ -337,7 +346,7 @@ function mergeLines(
   const tail = bWhich === "from" ? rb : [...rb].reverse();
   const from = a[other(aWhich)], to = b[other(bWhich)];
   const merged = !sameEnd(from, to);
-  const joined: Line = { id: a.id, from, to, bends: bendsOf([...head, ...tail]) };
+  const joined: Line = { ...a, from, to, bends: bendsOf([...head, ...tail]) };
   const next = { ...doc, lines: doc.lines.flatMap((l) => (l.id === a.id ? (merged ? [joined] : []) : l.id === b.id ? [] : [l])) };
   return { doc: relax(next, [a.id]), from, to, merged };
 }
