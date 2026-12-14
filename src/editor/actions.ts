@@ -1,10 +1,18 @@
-// Commands that the keyboard and the top bar share. A command that acts on
-// the selection stops a pending connection first.
+// Commands that the keyboard, the menus and the panels share. A command that
+// acts on the selection stops a pending connection first.
 
 import { deleteItems, turnParts } from "../core/edit";
 import { documentBounds } from "../core/route";
 import type { App } from "./app";
-import { fitView } from "./view";
+import type { Room, Size } from "./layout";
+import { centreView, fitView, zoomStep } from "./layout";
+import { middleOf } from "./selection-actions";
+
+/** The window as the commands see it: its size, and the room that the bars and panels take. */
+export interface Page {
+  size(): Size;
+  room(): Room;
+}
 
 export function turnSelection(app: App, by: 90 | -90): void {
   app.cancelPending();
@@ -22,11 +30,25 @@ export function selectAll(app: App): void {
   app.select([...app.doc.parts, ...app.doc.junctions, ...app.doc.lines].map((item) => item.id));
 }
 
-/** Show the whole drawing. */
-export function fit(app: App, stage: HTMLElement): void {
-  const r = stage.getBoundingClientRect();
-  app.view = fitView(documentBounds(app.doc), r.width, r.height);
+/** Show the whole drawing in the part of the window that the bars and panels leave free. */
+export function fit(app: App, page: Page): void {
+  app.view = fitView(documentBounds(app.doc), page.size(), page.room());
   app.invalidate();
+}
+
+/** Zoom in (1) or out (-1) by one step. */
+export function zoom(app: App, page: Page, direction: 1 | -1): void {
+  app.view = zoomStep(app.view, direction, page.size(), page.room());
+  app.invalidate();
+}
+
+/** Move the drawing so that an item is in the middle of the free part of the window, and select the item. */
+export function showItem(app: App, page: Page, id: string): void {
+  const at = middleOf(app.doc, id);
+  if (!at) return;
+  app.cancelPending();
+  app.view = centreView(app.view, at, page.size(), page.room());
+  app.select([id]);
 }
 
 export function disarm(app: App): void {

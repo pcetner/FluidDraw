@@ -1,39 +1,15 @@
-/* The symbol sheet. It has the colours of the approved interface design (docs/ui): near-black grey with pale
+/* The symbol sheet. It has the colours of the editor (src/editor/tokens.css): near-black grey with pale
    sand in dark, and warm white in light. Green and red fill the body of a part by its position. A symbol has
    the colour of the paper behind it, as in the drawing. Print uses the light colours. */
 
+/* symbol.css brings tokens.css with it. */
 @import "../editor/symbol.css";
-
-@font-face{font-family:"FluidDraw Sans";font-weight:400;font-style:normal;font-display:swap;
-           src:url("../fonts/thermodraw-sans-400.woff2") format("woff2")}
-@font-face{font-family:"FluidDraw Sans";font-weight:600;font-style:normal;font-display:swap;
-           src:url("../fonts/thermodraw-sans-600.woff2") format("woff2")}
-
-:root{
-  --paper:#131312; --surface:#1c1c1b; --raise:#292927;
-  --rule:rgba(255,252,245,.085); --rule-2:rgba(255,252,245,.16);
-  --ink:#eceae6; --ink-2:#aeaba5; --ink-3:#8d8a84;
-  --sand:#e0d0b0; --dot:rgba(255,252,245,.075);
-  --go:#2f7d52; --stop:#b0483b;
-  /* a symbol is filled with the paper */
-  --panel:var(--paper);
-  --sans:"FluidDraw Sans","IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
-  color-scheme:dark;
-}
-:root[data-theme="light"]{
-  --paper:#fafaf9; --surface:#fff; --raise:#efeeec;
-  --rule:rgba(20,18,12,.11); --rule-2:rgba(20,18,12,.22);
-  --ink:#1b1a18; --ink-2:#57544e; --ink-3:#716d66;
-  --sand:#7c6230; --dot:rgba(20,18,12,.13);
-  --go:#6dbb8d; --stop:#e48a7d;
-  color-scheme:light;
-}
 
 *{box-sizing:border-box}
 html{background:var(--paper)}
 body{margin:0;padding:22px 26px 48px;background:var(--paper);color:var(--ink);font:13px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
 h1,h2,h3,p{margin:0}
-a{color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--rule-2);text-underline-offset:3px}
+a{color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
 a:hover{color:var(--ink);text-decoration-color:currentColor}
 :focus-visible{outline:2px solid var(--sand);outline-offset:1px}
 
@@ -47,8 +23,8 @@ h1{font-size:20px;font-weight:600;margin-bottom:4px}
 #controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end}
 fieldset{border:0;margin:0;padding:0;display:flex;align-items:center;gap:6px;min-width:0}
 legend{padding:0;margin-bottom:3px;font-size:12px;color:var(--ink-3)}
-.seg{display:flex;gap:2px;padding:2px;border:1px solid var(--rule-2);border-radius:8px;background:var(--surface)}
-button,#editor{font:inherit;color:var(--ink-2);background:var(--surface);border:1px solid var(--rule-2);border-radius:8px;height:29px;
+.seg{display:flex;gap:2px;padding:2px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel)}
+button,#editor{font:inherit;color:var(--ink-2);background:var(--panel);border:1px solid var(--line-2);border-radius:8px;height:29px;
        padding:0 11px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 .seg button{border:0;height:23px;border-radius:5px;padding:0 9px;background:none}
 button:hover,#editor:hover{color:var(--ink)}
@@ -61,7 +37,7 @@ section{margin-top:26px}
 h2{font-size:12px;font-weight:400;color:var(--ink-3);margin-bottom:6px}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 col.part{width:150px}
-th,td{text-align:left;vertical-align:top;padding:12px 14px 12px 0;border-top:1px solid var(--rule)}
+th,td{text-align:left;vertical-align:top;padding:12px 14px 12px 0;border-top:1px solid var(--line)}
 thead th{border-top:0;padding-top:0;padding-bottom:7px;font-weight:400;font-size:12px;color:var(--ink-3)}
 thead th b{font-weight:600;color:var(--ink);font-size:13px;margin-right:6px}
 tbody th{font-weight:400}
@@ -76,9 +52,9 @@ figure svg{display:block;overflow:visible;border-radius:8px;
            background:radial-gradient(circle,var(--dot) 1px,transparent 1.4px) 0 0/var(--grid,10px) var(--grid,10px),var(--paper)}
 figcaption{font-size:12px;color:var(--ink-2);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .swatch{width:8px;height:8px;border-radius:50%;flex:none}
-.swatch.go{background:var(--go)}
-.swatch.stop{background:var(--stop)}
-.no-colour .role-go .fill-body,.no-colour .role-stop .fill-body{fill:var(--panel)}
+.swatch.go{background:var(--go-fill)}
+.swatch.stop{background:var(--stop-fill)}
+.no-colour .role-go .fill-body,.no-colour .role-stop .fill-body{fill:var(--paper)}
 .no-colour .swatch{display:none}
 .port{fill:var(--paper);stroke:var(--sand);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .body-box{fill:none;stroke:var(--ink-3);stroke-width:1px;stroke-dasharray:2 3;vector-effect:non-scaling-stroke}
@@ -87,7 +63,7 @@ figcaption{font-size:12px;color:var(--ink-2);display:inline-flex;align-items:cen
 /* what is known about a symbol */
 .about{margin-top:9px;font-size:12px;color:var(--ink-3);max-width:46ch}
 .about .status{color:var(--ink-2)}
-.about .status.unchecked::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--stop);margin-right:6px;vertical-align:1px}
+.about .status.unchecked::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--stop-fill);margin-right:6px;vertical-align:1px}
 .about p{margin-top:3px}
 .about ol{margin:3px 0 0;padding:0;list-style:none}
 .about li{overflow-wrap:anywhere}
@@ -99,9 +75,9 @@ figcaption{font-size:12px;color:var(--ink-2);display:inline-flex;align-items:cen
 
 @media print{
   :root,:root[data-theme]{
-    --paper:#fff; --surface:#fff; --raise:#eee; --rule:#ccc; --rule-2:#bbb;
+    --paper:#fff; --panel:#fff; --raise:#eee; --line:#ccc; --line-2:#bbb;
     --ink:#111; --ink-2:#333; --ink-3:#555; --sand:#7c6230; --dot:transparent;
-    --go:#6dbb8d; --stop:#e48a7d;
+    --go-fill:#6dbb8d; --stop-fill:#e48a7d;
     color-scheme:light;
   }
   body{padding:0;font-size:9.5pt}

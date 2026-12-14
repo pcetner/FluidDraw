@@ -1,0 +1,228 @@
+// What the properties panel shows for the selection, and the commands that
+// act on it. Nothing here knows the markup of the page, so the panel can
+// change its look and tests can run every command.
+
+import type { Document, End, Line, Part, PartTypeId, Vec } from "../core/model";
+import { findJunction, findLine, findPart, isJunctionEnd, isPortEnd } from "../core/model";
+import { linesAt, portIsFree } from "../core/connect";
+import { resetRoute } from "../core/edit";
+import { distance, partBounds } from "../core/geometry";
+import { partLabel, partType } from "../core/parts";
+import { lineRoute } from "../core/route";
+import type { App } from "./app";
+import { newPart } from "./drag-parts";
+import type { Card, StateRow } from "./state-actions";
+import { card, positionsInStates } from "./state-actions";
+
+// ------------------------------------------------------------ connections
+
+/** A part at the other end of the lines from one port. */
+export interface Link {
+  readonly part: Part;
+  /** "Ball valve 2" */
+  readonly label: string;
+  /** The port of the selected part that the lines start from. */
+  readonly port: string;
+}
+
+/**
+ * The parts that lines join to a part, through junctions too. Each part is in
+ * the list one time, at the first port that reaches it. A loose end is no part.
+ */
+export function connectedParts(doc: Document, partId: string): Link[] {
+  const part = findPart(doc, partId);
+  if (!part) return [];
+  const links: Link[] = [];
+  const found = new Set<string>([partId]);
+  for (const port of partType(part.type).ports) {
+    const seenLines = new Set<string>(), seenJunctions = new Set<string>();
+    const queue: End[] = [{ part: partId, port: port.name }];
+    while (queue.length > 0) {
+      const at = queue.shift()!;
+      for (const line of linesAt(doc, at)) {
+        if (seenLines.has(line.id)) continue;
+        seenLines.add(line.id);
+        for (const end of [line.from, line.to]) {
+          if (isPortEnd(end)) {
+            const other = findPart(doc, end.part);
+            if (other && !found.has(other.id)) { found.add(other.id); links.push({ part: other, label: partLabel(other), port: port.name }); }
+          } else if (isJunctionEnd(end) && !seenJunctions.has(end.junction)) {
+            seenJunctions.add(end.junction);
+            queue.push(end);
+          }
+        }
+      }
+    }
+  }
+  return links;
+}
+
+/** "2 of 2 ports connected" */
+function portsText(doc: Document, part: Part): string {
+  const ports = partType(part.type).ports;
+  const used = ports.filter((port) => !portIsFree(doc, part.id, port.name)).length;
+  if (ports.length === 1) return used === 1 ? "Its port is connected" : "Its port is not connected";
+  return `${used} of ${ports.length} ports connected`;
+}
+
+// ------------------------------------------------------------------ lines
+
+/** One end of a line, as the panel shows it. */
+export interface EndInfo {
+  readonly which: "from" | "to";
+  /** "Pump 1", "Junction" or "Loose end". */
+  readonly text: string;
+  /** More about the end: the name of the port, or the number of lines at the junction. */
+  readonly detail: string;
+  /** The part at this end, which a click selects. Null for a junction and for a loose end. */
+  readonly part: string | null;
+  /** True for an end that is connected to nothing. */
+  readonly loose: boolean;
+}
+
+function endInfo(doc: Document, which: "from" | "to", end: End): EndInfo {
+  if (isPortEnd(end)) {
+    const part = findPart(doc, end.part);
+    return { which, text: part ? partLabel(part) : "A part that is gone", detail: `Port ${end.port}`, part: part?.id ?? null, loose: false };
+  }
+  if (isJunctionEnd(end)) {
+    const count = linesAt(doc, end).length;
+    return { which, text: "Junction", detail: `${count} lines meet`, part: null, loose: false };
+  }
+  return { which, text: "Loose end", detail: "Not connected", part: null, loose: true };
+}
+
+export const lineEnds = (doc: Document, line: Line): EndInfo[] => [endInfo(doc, "from", line.from), endInfo(doc, "to", line.to)];
+
+/** Give lines the automatic route, as one undo step. Returns the number of lines that changed. */
+export function autoRoute(app: App, ids: readonly string[]): number {
+  let doc = app.doc, count = 0;
+  for (const id of ids) {
+    const line = findLine(doc, id);
+    if (!line || line.bends.length === 0) continue;
+    doc = resetRoute(doc, id);
+    count++;
+  }
+  if (count > 0) app.commit(doc);
+  return count;
+}
+
+/** True if a line of the list has a route that the user made. */
+export function hasOwnRoute(doc: Document, ids: readonly string[]): boolean {
+  return ids.some((id) => (findLine(doc, id)?.bends.length ?? 0) > 0);
+}
+
+// ------------------------------------------------------------- the panel
+
+export interface PartPanel {
+  readonly kind: "part";
+  readonly part: Part;
+  /** The name and the number: "Ball valve 2". */
+  readonly title: string;
+  readonly sub: string;
+  /** The position in the state on the screen, and the normal position. Null for a part with no positions. */
+  readonly card: Card | null;
+  /** The position in every other state. */
+  readonly others: readonly StateRow[];
+  readonly links: readonly Link[];
+}
+
+export interface LinePanel {
+  readonly kind: "line";
+  readonly line: Line;
+  readonly title: string;
+  /** "Pump 1 to Ball valve 2" */
+  readonly sub: string;
+  readonly ends: readonly EndInfo[];
+  /** True if the line has the automatic route. */
+  readonly automatic: boolean;
+}
+
+export interface JunctionPanel {
+  readonly kind: "junction";
+  readonly id: string;
+  readonly title: string;
+  readonly sub: string;
+}
+
+export interface SeveralPanel {
+  readonly kind: "several";
+  /** "3 selected" */
+  readonly title: string;
+  /** "2 parts, 1 line" */
+  readonly sub: string;
+  /** The position that the selected parts share: they all have one type. Null if they do not. */
+  readonly card: Card | null;
+  /** True if the selection has a part, which can turn. */
+  readonly turn: boolean;
+  /** True if a selected line has a route that the user made. */
+  readonly ownRoute: boolean;
+}
+
+export type Panel = PartPanel | LinePanel | JunctionPanel | SeveralPanel;
+
+const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** What the properties panel shows, or null if nothing is selected. */
+export function panel(app: App): Panel | null {
+  const doc = app.doc, selected = app.selected();
+  const total = selected.parts.length + selected.junctions.length + selected.lines.length;
+  if (total === 0) return null;
+  if (total === 1 && selected.parts.length === 1) {
+    const part = findPart(doc, selected.parts[0]!)!;
+    return {
+      kind: "part", part, title: partLabel(part), sub: portsText(doc, part), card: card(app),
+      others: positionsInStates(app, part).filter((row) => !row.shown), links: connectedParts(doc, part.id),
+    };
+  }
+  if (total === 1 && selected.lines.length === 1) {
+    const line = findLine(doc, selected.lines[0]!)!;
+    const ends = lineEnds(doc, line);
+    const name = (end: EndInfo): string => (end.part ? end.text : end.text.toLowerCase());
+    return { kind: "line", line, title: "Line", sub: `${ends[0]!.text} to ${name(ends[1]!)}`, ends, automatic: line.bends.length === 0 };
+  }
+  if (total === 1) {
+    const id = selected.junctions[0]!;
+    const lines = linesAt(doc, { junction: id }).length;
+    return { kind: "junction", id, title: "Junction", sub: `${count(lines, "line")} ${lines === 1 ? "ends" : "meet"} here` };
+  }
+  const groups = [
+    selected.parts.length > 0 ? count(selected.parts.length, "part") : "",
+    selected.lines.length > 0 ? count(selected.lines.length, "line") : "",
+    selected.junctions.length > 0 ? count(selected.junctions.length, "junction") : "",
+  ].filter(Boolean);
+  return {
+    kind: "several", title: `${total} selected`, sub: groups.join(", "), card: card(app),
+    turn: selected.parts.length > 0, ownRoute: hasOwnRoute(doc, selected.lines),
+  };
+}
+
+// ---------------------------------------------------------------- places
+
+/** The middle of an item on the page: a part or a junction, or the longest segment of a line. */
+export function middleOf(doc: Document, id: string): Vec | null {
+  const part = findPart(doc, id);
+  if (part) { const b = partBounds(part); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }
+  const junction = findJunction(doc, id);
+  if (junction) return junction.at;
+  const line = findLine(doc, id);
+  if (!line) return null;
+  const route = lineRoute(doc, line);
+  let best: Vec | null = null, length = -1;
+  for (let i = 0; i + 1 < route.length; i++) {
+    const a = route[i]!, b = route[i + 1]!;
+    if (distance(a, b) > length) { length = distance(a, b); best = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+  }
+  return best;
+}
+
+/**
+ * Put a new part on the page at a point, as one undo step, and select it. It
+ * snaps and connects as a part that is dropped there: on a line, it goes into the line.
+ */
+export function addPartAt(app: App, type: PartTypeId, at: Vec): string {
+  app.cancelPending();
+  const fresh = newPart(app, type);
+  app.commit(fresh.plan(at, false).commit(), [fresh.id]);
+  return fresh.id;
+}

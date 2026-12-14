@@ -3,9 +3,8 @@
 // the markup of the page, so the page can change its look and tests can run
 // every command.
 
-import type { Part, PartTypeId, Position, Role, Vec } from "../core/model";
+import type { Part, PartTypeId, Position, Role } from "../core/model";
 import { setNormal } from "../core/edit";
-import { partBounds } from "../core/geometry";
 import { findPosition, normalPositionsOf, partLabel, partType, positionsOf } from "../core/parts";
 import type { Drawing, NameProblem, State } from "../core/states";
 import {
@@ -163,12 +162,13 @@ export interface AlsoChanged {
 }
 
 /**
- * Give parts a position in the state on the screen, as one undo step.
- * `choose` gets each part and its position now. Returns what the page tells
- * the user if the change of the Default State also changed other states.
+ * Give parts a position in a state, as one undo step. Without `stateId`, the
+ * state is the state on the screen. `choose` gets each part and its position
+ * now. Returns what the page tells the user if the change of the Default
+ * State also changed other states.
  */
-export function setPositions(app: App, parts: readonly Part[], choose: (part: Part, now: string) => string): AlsoChanged | null {
-  const before = app.states, stateId = app.stateId;
+export function setPositions(app: App, parts: readonly Part[], choose: (part: Part, now: string) => string, stateId: string = app.stateId): AlsoChanged | null {
+  const before = app.states;
   const inDefault = isDefaultState(before, stateId);
   const kept: { part: Part; old: string; states: string[] }[] = [];
   let states = before;
@@ -224,6 +224,60 @@ export function followAgain(app: App, parts: readonly Part[] = selectedParts(app
 /** Set the normal position of parts, or clear it with null. */
 export function setNormalPosition(app: App, parts: readonly Part[], normal: string | null): void {
   app.commit(setNormal(app.doc, parts.map((part) => part.id), normal ?? undefined));
+}
+
+/** The name of a position inside a sentence: "open". */
+const word = (type: PartTypeId, position: string): string => (findPosition(type, position)?.name ?? position).toLowerCase();
+
+// ------------------------------------------ the position in every state
+
+/** The position of one part in one state, as a list of the states shows it. */
+export interface StateRow {
+  readonly id: string;
+  /** The name of the state. */
+  readonly name: string;
+  /** True for the state on the screen. */
+  readonly shown: boolean;
+  readonly position: { readonly id: string; readonly label: string; readonly role: Role };
+  /** True if this state sets the position. False if the state follows the Default State. The Default State always sets it. */
+  readonly set: boolean;
+  /** The position that a click gives the part in this state. */
+  readonly next: { readonly id: string; readonly label: string };
+}
+
+/** The position of a part in every state, in the order of the states. Empty for a part with no positions. */
+export function positionsInStates(app: App, part: Pick<Part, "id" | "type">): StateRow[] {
+  return app.states.flatMap((state) => {
+    const placed = positionOf(app.states, state.id, part);
+    const position = placed && findPosition(part.type, placed.position);
+    if (!placed || !position) return [];
+    const next = findPosition(part.type, nextPosition(part.type, position.id)) ?? position;
+    return [{
+      id: state.id, name: state.name, shown: state.id === app.stateId,
+      position: { id: position.id, label: position.name, role: position.role },
+      set: placed.set, next: { id: next.id, label: next.name },
+    }];
+  });
+}
+
+/** A change of the position of a part in a state that can be another state than the one on the screen. */
+export interface ChangedIn {
+  /** What the page tells the user, for example "Ball valve 2 is now closed in Drain mode." */
+  readonly text: string;
+  readonly also: AlsoChanged | null;
+}
+
+/**
+ * Move a part to its next position in one state. The state on the screen
+ * stays. Returns null if the drawing has no such state or the part has no positions.
+ */
+export function switchPositionIn(app: App, stateId: string, part: Part): ChangedIn | null {
+  const state = findState(app.states, stateId);
+  const now = positionOf(app.states, stateId, part);
+  if (!state || !now) return null;
+  const next = nextPosition(part.type, now.position);
+  const also = setPositions(app, [part], () => next, stateId);
+  return { text: `${partLabel(part)} is now ${word(part.type, next)} in ${state.name}.`, also };
 }
 
 // ------------------------------------------------------ the position card
@@ -296,45 +350,6 @@ export function card(app: App): Card | null {
   };
 }
 
-export interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
-
-const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-/**
- * Where the card goes: next to a part, inside the stage, and never on a part
- * that it is about or on the ports of one. All boxes are in stage pixels.
- * `parts` are the boxes of those parts, ports included. `avoid` are things
- * that the card stays clear of if it can, such as a panel. Null if no place
- * is free of the parts, or if none of the parts is on the screen.
- */
-export function placeCard(size: { readonly w: number; readonly h: number }, stage: { readonly w: number; readonly h: number },
-  parts: readonly Box[], avoid: readonly Box[] = [], gap = 12, margin = 8): Vec | null {
-  const { w, h } = size;
-  const clampX = (x: number): number => Math.max(margin, Math.min(stage.w - w - margin, x));
-  const clampY = (y: number): number => Math.max(margin, Math.min(stage.h - h - margin, y));
-  const fits = (at: Vec): boolean => at[0] >= margin && at[1] >= margin && at[0] + w <= stage.w - margin && at[1] + h <= stage.h - margin;
-  const candidates: Vec[] = [];
-  // A part that is not on the screen has no card next to it.
-  const visible = parts.filter((p) => overlaps(p, { x: 0, y: 0, w: stage.w, h: stage.h }));
-  for (const p of visible) {
-    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
-    candidates.push(
-      [p.x + p.w + gap, clampY(cy - h / 2)],      // right
-      [p.x - gap - w, clampY(cy - h / 2)],        // left
-      [clampX(cx - w / 2), p.y + p.h + gap],      // below
-      [clampX(cx - w / 2), p.y - gap - h],        // above
-    );
-  }
-  const free = candidates.filter((at) => fits(at) && !parts.some((p) => overlaps({ x: at[0], y: at[1], w, h }, p)));
-  return free.find((at) => !avoid.some((a) => overlaps({ x: at[0], y: at[1], w, h }, a))) ?? free[0] ?? null;
-}
-
-/** The box of a part with its ports, in page units. */
-export function partBox(part: Part): Box {
-  const b = partBounds(part);
-  return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 };
-}
-
 // --------------------------------------------------------------- compare
 
 /**
@@ -378,6 +393,11 @@ export interface Difference {
   readonly label: string;
   /** "Ball valve 2: open → closed" */
   readonly text: string;
+  /** The label on the drawing: "Open to closed". */
+  readonly change: string;
+  /** The position in the first state and in the second, as a list shows them. */
+  readonly from: { readonly label: string; readonly role: Role | null };
+  readonly to: { readonly label: string; readonly role: Role | null };
 }
 
 export interface Comparison {
@@ -386,7 +406,6 @@ export interface Comparison {
   readonly differences: readonly Difference[];
 }
 
-const word = (type: PartTypeId, position: string): string => (findPosition(type, position)?.name ?? position).toLowerCase();
 
 /** The comparison on the screen, or null. `parts` are the parts to compare: those of the document on the screen. */
 export function comparison(app: App, parts: readonly Part[] = app.doc.parts): Comparison | null {
@@ -398,13 +417,12 @@ export function comparison(app: App, parts: readonly Part[] = app.doc.parts): Co
     differences: compareStates(app.states, from.id, to.id, parts).map((change) => {
       const part = byId.get(change.part)!;
       const label = `${word(part.type, change.from)} → ${word(part.type, change.to)}`;
-      return { part, label, text: `${partLabel(part)}: ${label}` };
+      const side = (id: string): Difference["from"] => {
+        const position = findPosition(part.type, id);
+        return { label: position?.name ?? id, role: position?.role ?? null };
+      };
+      const from = side(change.from), to = side(change.to);
+      return { part, label, text: `${partLabel(part)}: ${label}`, change: `${from.label} to ${to.label.toLowerCase()}`, from, to };
     }),
   };
-}
-
-/** The view that has this page point in the middle of the stage, at the same zoom. */
-export function centreOn(app: App, at: Vec, stage: { readonly w: number; readonly h: number }): void {
-  app.view = { scale: app.view.scale, x: stage.w / 2 - at[0] * app.view.scale, y: stage.h / 2 - at[1] * app.view.scale };
-  app.invalidate();
 }

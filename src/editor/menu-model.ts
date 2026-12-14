@@ -1,0 +1,244 @@
+// The menus as data: what each menu lists, and what each line does. The page
+// draws a menu from these lists (overlay-ui.ts). Nothing here knows the
+// markup, so tests can read a menu and run its commands.
+
+import type { PartTypeId, Role, Vec } from "../core/model";
+import { groups, typesIn } from "../core/parts";
+import { deleteSelection, selectAll, turnSelection } from "./actions";
+import type { App } from "./app";
+import type { Hit } from "./hit";
+import type { IconName } from "./icons";
+import { addPartAt, autoRoute, hasOwnRoute } from "./selection-actions";
+import type { AlsoChanged, Removed } from "./state-actions";
+import { card, duplicate, move, remove, setPositions, tabCommands } from "./state-actions";
+
+/** One line of a menu that does something. */
+export interface Item {
+  readonly kind: "item";
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: IconName;
+  /** The shortcut, shown at the right edge. */
+  readonly keys?: string;
+  readonly disabled?: boolean;
+  /** Why the line is there or why it is off, as a tooltip. */
+  readonly help?: string;
+  readonly run?: () => void;
+  /** A second list that opens in place of the menu. */
+  readonly items?: readonly Entry[];
+}
+
+/** A row of buttons of which one is pressed, such as Open and Closed. */
+export interface Choices {
+  readonly kind: "choices";
+  readonly label: string;
+  readonly choices: readonly { readonly id: string; readonly label: string; readonly role: Role | null; readonly current: boolean; readonly run: () => void }[];
+}
+
+export type Entry = Item | Choices
+  | { readonly kind: "separator" }
+  | { readonly kind: "heading"; readonly text: string }
+  | { readonly kind: "note"; readonly text: string };
+
+const separator: Entry = { kind: "separator" };
+
+/** The lines of a menu that do something, with the lines of the second lists. */
+export function items(entries: readonly Entry[]): Item[] {
+  return entries.flatMap((entry) => (entry.kind === "item" ? [entry, ...items(entry.items ?? [])] : []));
+}
+
+// --------------------------------------------------------- right-click menu
+
+/** What a right-click is on. */
+export type Target =
+  | { readonly kind: "part" | "line" | "junction"; readonly id: string }
+  | { readonly kind: "empty" };
+
+/** A port belongs to its part, and a loose end to its line. */
+export function targetOf(hit: Hit): Target {
+  switch (hit.kind) {
+    case "port": return { kind: "part", id: hit.part };
+    case "loose": return { kind: "line", id: hit.line };
+    case "part": case "line": case "junction": return { kind: hit.kind, id: hit.id };
+    case "empty": return { kind: "empty" };
+  }
+}
+
+/**
+ * The selection that the menu acts on. A right-click on an item that is not
+ * selected selects only that item. A right-click on a selected item keeps the
+ * selection, and a right-click on the empty drawing clears it.
+ */
+export function selectFor(app: App, target: Target): void {
+  app.cancelPending();
+  if (target.kind === "empty") app.select([]);
+  else if (!app.selection.has(target.id)) app.select([target.id]);
+}
+
+/** What the page does for the right-click menu. */
+export interface ContextHost {
+  /** Show the whole drawing. */
+  fit(): void;
+  /** Tell the user that a change of the Default State also changed other states. */
+  tell(change: AlsoChanged | null): void;
+}
+
+/** One line for each part type, under the names of the groups. A choice puts the part at `at`. */
+function partItems(app: App, at: Vec): Entry[] {
+  return groups.flatMap((group): Entry[] => [
+    { kind: "heading", text: group.name },
+    ...typesIn(group.id).map((type): Entry => ({
+      kind: "item", id: `add-${type.type}`, label: type.name, run: () => { addPartAt(app, type.type as PartTypeId, at); },
+    })),
+  ]);
+}
+
+/**
+ * The right-click menu for the selection that `selectFor` made. The position
+ * comes first, because a change of position is the most common action. `at`
+ * is the place of the click on the page, where a new part goes.
+ */
+export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost): Entry[] {
+  const selected = app.selected();
+  const remove: Entry = { kind: "item", id: "delete", label: "Delete", icon: "trash", keys: "Delete", run: () => deleteSelection(app) };
+  const route = (): Entry => {
+    const own = hasOwnRoute(app.doc, selected.lines);
+    return {
+      kind: "item", id: "auto-route", label: "Automatic route", icon: "line", disabled: !own,
+      help: own ? "Remove the corners that you made. FluidDraw finds the route again." : "This line already has the automatic route.",
+      run: () => { autoRoute(app, selected.lines); },
+    };
+  };
+  switch (target.kind) {
+    case "part": {
+      const entries: Entry[] = [];
+      const model = card(app);
+      if (model) {
+        entries.push({
+          kind: "choices", label: `Position in ${model.stateName}`,
+          choices: model.positions.map((choice) => ({
+            id: choice.id!, label: choice.label, role: choice.role, current: choice.current,
+            run: () => host.tell(setPositions(app, model.parts, () => choice.id!)),
+          })),
+        }, separator);
+      }
+      entries.push(
+        { kind: "item", id: "turn-right", label: "Turn right", icon: "turnr", keys: "]", run: () => turnSelection(app, 90) },
+        { kind: "item", id: "turn-left", label: "Turn left", icon: "turnl", keys: "[", run: () => turnSelection(app, -90) },
+      );
+      if (selected.lines.length > 0) entries.push(route());
+      entries.push(separator, remove);
+      return entries;
+    }
+    case "line":
+      return [
+        route(),
+        { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", help: "Put a part into this line", items: partItems(app, at) },
+        separator, remove,
+      ];
+    case "junction":
+      return [remove];
+    case "empty": {
+      const empty = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length === 0;
+      return [
+        { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", items: partItems(app, at) },
+        separator,
+        { kind: "item", id: "select-all", label: "Select all", icon: "select", keys: "Ctrl+A", disabled: empty, run: () => selectAll(app) },
+        { kind: "item", id: "fit", label: "Fit the drawing", icon: "search", keys: "F", run: () => host.fit() },
+      ];
+    }
+  }
+}
+
+// --------------------------------------------------------------- state menu
+
+/** What the page does for the menu of a state. */
+export interface StateHost {
+  /** Put a text field in place of the tab. */
+  rename(id: string): void;
+  /** Tell the user, with a way back. */
+  deleted(removed: Removed): void;
+  say(text: string): void;
+}
+
+/** The menu of one state. The Default State cannot move and cannot be deleted. */
+export function stateMenu(app: App, id: string, host: StateHost): Entry[] {
+  const commands = tabCommands(app, id);
+  const entries: Entry[] = [
+    { kind: "item", id: "rename", label: "Rename", icon: "pen", keys: "F2", run: () => host.rename(id) },
+    {
+      kind: "item", id: "duplicate", label: "Duplicate", icon: "copy",
+      run: () => { const copy = duplicate(app, id); if (copy) host.say(`Made "${copy.name}", a copy of the state.`); },
+    },
+  ];
+  if (!commands.remove) {
+    const name = app.states[0]!.name;
+    return [...entries, separator, { kind: "note", text: `The other states follow ${name}, so it stays first and cannot be deleted.` }];
+  }
+  return [
+    ...entries,
+    { kind: "item", id: "move-left", label: "Move left", icon: "left", disabled: !commands.left, run: () => move(app, id, -1) },
+    { kind: "item", id: "move-right", label: "Move right", icon: "right", disabled: !commands.right, run: () => move(app, id, 1) },
+    separator,
+    { kind: "item", id: "delete", label: "Delete", icon: "trash", run: () => { const removed = remove(app, id); if (removed) host.deleted(removed); } },
+  ];
+}
+
+// ---------------------------------------------------------------- main menu
+
+export interface MainHost {
+  newDrawing(): void;
+  openFile(): void;
+  settings(): void;
+  shortcuts(): void;
+  /** Change between the dark and the light colours. */
+  theme(): void;
+  /** True while the page has the dark colours. */
+  readonly dark: boolean;
+}
+
+export function mainMenu(host: MainHost): Entry[] {
+  return [
+    { kind: "item", id: "new", label: "New drawing", icon: "file", run: () => host.newDrawing() },
+    { kind: "item", id: "open", label: "Open file", icon: "open", keys: "Ctrl+O", run: () => host.openFile() },
+    separator,
+    { kind: "item", id: "settings", label: "Drawing settings", icon: "gear", run: () => host.settings() },
+    { kind: "item", id: "shortcuts", label: "Shortcuts", icon: "keys", keys: "?", run: () => host.shortcuts() },
+    { kind: "item", id: "theme", label: host.dark ? "Light theme" : "Dark theme", icon: "theme", run: () => host.theme() },
+  ];
+}
+
+// ---------------------------------------------------------------- shortcuts
+
+/** The keys and mouse actions, as the shortcuts window lists them. */
+export const SHORTCUTS: readonly (readonly [string, string])[] = [
+  ["Move a part", "Drag"],
+  ["Draw a line", "Drag from a dot"],
+  ["Connect two dots", "Click, then click"],
+  ["Connect a loose end", "Drag the red dot"],
+  ["Move a line segment", "Drag the line"],
+  ["Automatic route", "Double-click a line"],
+  ["Change the position", "O or double-click"],
+  ["Show state 1 to 9", "1 to 9"],
+  ["Next or previous state", "Alt + arrow"],
+  ["Rename the state", "F2"],
+  ["Add to the selection", "Shift + click"],
+  ["Select with a box", "Shift + drag"],
+  ["Select all", "Ctrl + A"],
+  ["Menu for the selection", "Right-click"],
+  ["Pan", "Drag the page"],
+  ["Pan sideways", "Shift + wheel"],
+  ["Zoom", "Wheel"],
+  ["Fit the drawing", "F"],
+  ["No snapping", "Hold Alt"],
+  ["Turn", "[ and ]"],
+  ["Delete", "Delete"],
+  ["Undo", "Ctrl + Z"],
+  ["Redo", "Ctrl + Shift + Z"],
+  ["Download", "Ctrl + S"],
+  ["Open a file", "Ctrl + O"],
+  ["Parts library", "P"],
+  ["Hide all bars", "Ctrl + \\"],
+  ["Shortcuts", "?"],
+  ["Close or cancel", "Esc"],
+];

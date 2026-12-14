@@ -14,7 +14,7 @@ import type { View } from "./view";
 
 export interface Layers {
   readonly grid: SVGPatternElement;
-  readonly gridPath: SVGPathElement;
+  readonly gridDot: SVGCircleElement;
   readonly world: SVGGElement;
   readonly lines: SVGGElement;
   readonly parts: SVGGElement;
@@ -26,6 +26,8 @@ export interface Scene {
   /** The symbol style of the drawing. */
   readonly style: StyleId;
   readonly selection: ReadonlySet<string>;
+  /** The part, line or junction under the pointer. */
+  readonly hover?: string | null;
   readonly overlay: Overlay;
   readonly view: View;
   /** The position of a part in the state on the screen. Without it, parts have no position colours. */
@@ -36,7 +38,9 @@ export interface Scene {
 
 // Sizes in screen pixels. They stay the same at every zoom.
 const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10, FALSE_R = 9;
-const SET_MARK_R = 3.5, SET_MARK_GAP = 3, DIFFER_GAP = 8, DIFFER_LABEL_GAP = 7, DIFFER_FONT = 12.5;
+const SET_MARK_R = 3, SET_MARK_GAP = 3, DIFFER_LABEL_GAP = 9, DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6;
+/** The dots of the paper are at least this many screen pixels apart. */
+const DOT_SPACE = 14;
 /** Radius of the dot on a junction of three or more lines, in page units. */
 const JUNCTION_R = 3.2;
 
@@ -69,7 +73,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
       node = { g: svg("g", {}, [drawn]), type: part.type, style, symbol: drawn, angle: part.angle, classes: "", transform: "", position: shown?.position };
       nodes.set(part.id, node);
     }
-    const names = classes("part", selection.has(part.id) && "selected", overlay.ghosts.includes(part.id) && "ghost-part",
+    const names = classes("part", selection.has(part.id) && "selected", scene.hover === part.id && "hover", overlay.ghosts.includes(part.id) && "ghost-part",
       shown && `role-${shown.role}`, differs.has(part.id) && "differs");
     if (names !== node.classes) { node.g.setAttribute("class", names); node.classes = names; }
     const transform = `translate(${part.at[0]} ${part.at[1]}) rotate(${part.angle})`;
@@ -93,8 +97,12 @@ export function render(layers: Layers, scene: Scene): void {
   const transform = `translate(${view.x} ${view.y}) scale(${view.scale})`;
   layers.world.setAttribute("transform", transform);
   layers.grid.setAttribute("patternTransform", transform);
-  layers.gridPath.setAttribute("stroke-width", String(0.6 * px));
-  layers.gridPath.setAttribute("visibility", view.scale * GRID < 5 ? "hidden" : "visible");
+  // A faint dot at every grid point. Far out, only every second or fourth point has a dot.
+  let step = GRID;
+  while (step * view.scale < DOT_SPACE) step *= 2;
+  for (const [name, value] of [["width", step], ["height", step], ["x", -step / 2], ["y", -step / 2]] as const) layers.grid.setAttribute(name, String(value));
+  for (const name of ["cx", "cy"]) layers.gridDot.setAttribute(name, String(step / 2));
+  layers.gridDot.setAttribute("r", String(px));
 
   const targetLines = new Set(overlay.targetLines);
   layers.lines.replaceChildren(...doc.lines.flatMap((line) => {
@@ -102,7 +110,7 @@ export function render(layers: Layers, scene: Scene): void {
     if (route.length < 2) return [];
     return [svg("polyline", {
       points: pointList(route),
-      class: classes("line", selection.has(line.id) && "selected", targetLines.has(line.id) && "target"),
+      class: classes("line", selection.has(line.id) && "selected", scene.hover === line.id && "hover", targetLines.has(line.id) && "target"),
     })];
   }));
 
@@ -120,23 +128,28 @@ export function render(layers: Layers, scene: Scene): void {
       marks.push(svg("circle", { cx: b.x1 + SET_MARK_GAP * px, cy: b.y0 - SET_MARK_GAP * px, r: SET_MARK_R * px, class: "set-mark" }));
     }
   }
-  // A ring and a label such as "open → closed" at each part that differs.
+  // A thin outline around each selected part.
+  for (const part of doc.parts) {
+    if (!selection.has(part.id) || overlay.ghosts.includes(part.id)) continue;
+    const b = partBounds(part), gap = HALO_GAP * px;
+    marks.push(svg("rect", {
+      x: b.x0 - gap, y: b.y0 - gap, width: b.x1 - b.x0 + 2 * gap, height: b.y1 - b.y0 + 2 * gap, rx: HALO_ROUND * px, class: "halo",
+    }));
+  }
+  // A label such as "Open to closed" at each part that differs.
   for (const difference of differences ?? []) {
     const b = partBounds(difference.part);
-    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-    const r = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2 + DIFFER_GAP * px;
-    marks.push(svg("circle", { cx, cy, r, class: "differ-ring" }));
     const label = svg("text", {
-      x: cx, y: cy - r - DIFFER_LABEL_GAP * px, "text-anchor": "middle", "font-size": DIFFER_FONT * px, "stroke-width": 4 * px, class: "differ-label",
+      x: (b.x0 + b.x1) / 2, y: b.y0 - DIFFER_LABEL_GAP * px, "text-anchor": "middle", "font-size": DIFFER_FONT * px, "stroke-width": 4 * px, class: "differ-label",
     });
-    label.textContent = difference.label;
+    label.textContent = difference.change;
     marks.push(label);
   }
   for (const junction of doc.junctions) {
     const solid = linesAt(doc, { junction: junction.id }).length >= 3;
     marks.push(svg("circle", {
       cx: junction.at[0], cy: junction.at[1], r: solid ? JUNCTION_R : OPEN_JUNCTION_R * px,
-      class: classes("junction", !solid && "open", selection.has(junction.id) && "selected"),
+      class: classes("junction", !solid && "open", selection.has(junction.id) && "selected", scene.hover === junction.id && "hover"),
     }));
   }
   for (const end of looseEnds(doc)) {

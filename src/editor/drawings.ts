@@ -131,6 +131,22 @@ export function downloadState(row: Row): { readonly text: string; readonly warn:
   return { text: "downloaded", warn: false };
 }
 
+/** The second line of a drawing in the list: its last change and its last download. `warn` is true if a download is due. */
+export interface RowNote { readonly text: string; readonly warn: boolean; readonly help: string }
+
+export function rowNote(row: Row, now: number): RowNote {
+  if (!row.readable) return { text: "Cannot be opened.", warn: true, help: "The stored text of this drawing has problems. You can download the text." };
+  const changed = row.modified !== null ? `Changed ${ago(now, row.modified)}. ` : "";
+  if (row.downloaded === null) {
+    return { text: `${changed}Never downloaded.`, warn: true, help: "This drawing is in this browser only. Download it to keep it as a file." };
+  }
+  const when = ago(now, row.downloaded);
+  if (downloadState(row).warn) {
+    return { text: `${changed}Last download ${when}.`, warn: true, help: "This drawing changed after its last download. Download it to keep the changes as a file." };
+  }
+  return { text: `${changed}Downloaded ${when}.`, warn: false, help: "The downloaded file has the last change." };
+}
+
 const randomId = (): string =>
   globalThis.crypto?.randomUUID?.() ?? `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 

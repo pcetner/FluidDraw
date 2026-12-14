@@ -1,18 +1,23 @@
-/* How a symbol is drawn: outline style, stroke 1.8. The editor and the symbol sheet both use these rules.
-   A page that uses them sets --ink, --panel, --go, --stop and --sans.
-   The body of a part has the colour of its position: --go lets the fluid move (open, running), --stop stops it
-   (closed, stopped). The symbol also changes its shape, so two positions differ without colour. */
-.symbol *{stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
-.fill-panel{fill:var(--panel)}
-/* the body of a part: the colour of its position, or the panel colour for a part with no position */
-.fill-body{fill:var(--panel)}
-.role-go .fill-body{fill:var(--go)}
-.role-stop .fill-body{fill:var(--stop)}
+/* How a symbol is drawn: outline style, stroke 1.8. The editor and the symbol sheet both use these rules,
+   with the colours of tokens.css. A symbol has the colour of the text around it, so the part under the
+   pointer or a selected part can change it in one place. A symbol is filled with the paper behind it.
+   The body of a part has the colour of its position: --go-fill lets the fluid move (open, running),
+   --stop-fill stops it (closed, stopped). The symbol also changes its shape, so two positions differ
+   without colour. */
+
+/* The colours. The editor and the symbol sheet read them from this one file. */
+@import "./tokens.css";
+.symbol *{stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.fill-panel{fill:var(--paper)}
+/* the body of a part: the colour of its position, or the paper for a part with no position */
+.fill-body{fill:var(--paper)}
+.role-go .fill-body{fill:var(--go-fill)}
+.role-stop .fill-body{fill:var(--stop-fill)}
 .symbol *{transition:fill .25s ease}
 @media (prefers-reduced-motion:reduce){.symbol *{transition:none}}
 .fill-none{fill:none}
-.fill-ink{fill:var(--ink)}
+.fill-ink{fill:currentColor}
 /* a dashed line, a shape that the position on the screen does not have, and letters */
 .symbol .dash{stroke-dasharray:3.6 3.6;stroke-linecap:butt}
 .symbol .off{display:none}
-.symbol .letters{fill:var(--ink);stroke:none;font-family:var(--sans);font-weight:600}
+.symbol .letters{fill:currentColor;stroke:none;font-family:var(--sans);font-weight:600}

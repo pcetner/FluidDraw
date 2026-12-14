@@ -44,6 +44,8 @@ const rawOf = (e: MouseEvent): Raw => ({ client: [e.clientX, e.clientY], alt: e.
 export interface CanvasOptions {
   /** A double-click on a part. */
   readonly partDoubleClick?: (id: string) => void;
+  /** A right-click on the drawing: what is under the pointer, and where. */
+  readonly contextMenu?: (hit: Hit, pointer: Pointer) => void;
 }
 
 export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElement, canvas: SVGSVGElement, options: CanvasOptions = {}): void {
@@ -269,16 +271,20 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       : hit.kind === "part" || hit.kind === "junction" ? "move"
       : hit.kind === "line" ? (several && app.selection.has(hit.id) ? "move" : hit.horizontal ? "ns-resize" : "ew-resize")
       : "default";
-    const key = cursor + JSON.stringify(dots);
+    // The item under the pointer has the colour of the selection. A port belongs to its part, and a loose end to its line.
+    const under = hit.kind === "port" ? hit.part : hit.kind === "loose" ? hit.line : hit.kind === "empty" ? null : hit.id;
+    const key = cursor + (under ?? "") + JSON.stringify(dots);
     if (key === hoverKey) return;
     hoverKey = key;
+    app.hover = under;
     canvas.style.cursor = cursor;
     app.show(null, dots.length ? { ...noOverlay, portDots: dots } : noOverlay);
   }
 
   function clearHover(): void {
     hoverKey = "";
-    if (!runner.running) app.show(null);
+    app.hover = null;
+    if (!runner.running) app.show(null); else app.invalidate();
   }
 
   // --------------------------------------------------------------- events
@@ -301,7 +307,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
 
   canvas.addEventListener("pointermove", (e) => {
     const p = runner.pointer(rawOf(e));
-    if (app.armed && !runner.running) { canvas.style.cursor = "crosshair"; hoverKey = ""; showArmed(p); return; }
+    if (app.armed && !runner.running) { canvas.style.cursor = "crosshair"; hoverKey = ""; app.hover = null; showArmed(p); return; }
     if (!press || e.pointerId === press.pointerId) track(rawOf(e));
     if (press && e.pointerId === press.pointerId) {
       if (runner.running) { runner.move(rawOf(e)); return; }
@@ -340,7 +346,13 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   canvas.addEventListener("lostpointercapture", abandon);
   // A pending connection stays as it was when the pointer leaves.
   canvas.addEventListener("pointerleave", () => { hovering = false; if (!press && !app.pending) clearHover(); });
-  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    // No menu during a drag or while a part waits for its place.
+    if (runner.running || press || app.armed) return;
+    const p = runner.pointer(rawOf(e));
+    options.contextMenu?.(hitTest(app.doc, p.page, app.view.scale), p);
+  });
 
   // Alt switches the snapping of a pending connection off and on with no pointer move.
   const altKey = (e: KeyboardEvent): void => {
@@ -350,9 +362,11 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   window.addEventListener("keydown", altKey);
   window.addEventListener("keyup", altKey);
 
-  stage.addEventListener("wheel", (e) => {
-    // Over a list or a card, the wheel scrolls that panel and does not zoom the drawing.
-    if (!e.ctrlKey && e.target instanceof Element && e.target.closest(".panel")) return;
+  // The wheel zooms the drawing. Over a bar, a panel or a menu, the wheel scrolls that thing and does
+  // not zoom the drawing. With Ctrl it always zooms the drawing, and never the page of the browser.
+  window.addEventListener("wheel", (e) => {
+    const onDrawing = e.target instanceof Node && stage.contains(e.target);
+    if (!onDrawing && !e.ctrlKey) return;
     e.preventDefault();
     const r = stage.getBoundingClientRect();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;

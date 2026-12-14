@@ -8,7 +8,7 @@ import { read, write } from "../src/core/file";
 import { App } from "../src/editor/app";
 import { newPart } from "../src/editor/drag-parts";
 import {
-  addNewState, card, cleanName, compareFrom, comparison, duplicate, endCompare, followAgain, move, nextPosition, placeCard,
+  addNewState, card, cleanName, compareFrom, comparison, duplicate, endCompare, followAgain, move, nextPosition,
   remove, rename, selectedParts, setNormalPosition, setPositions, showNumber, shownPosition, startCompare, swapCompare,
   switchPositions, tabCommands, tabs,
 } from "../src/editor/state-actions";
@@ -413,26 +413,6 @@ describe("step 3: the position card", () => {
     expect(card(app)).toBeNull();
     switchPositions(app);
     expect(sets(app)).toEqual([{ p1: "stopped", p2: "closed", p3: "open" }]);
-  });
-
-  it("goes next to the part: never on it, and inside the drawing area", () => {
-    const size = { w: 200, h: 120 }, stage = { w: 640, h: 480 };
-    // Room on the right.
-    expect(placeCard(size, stage, [{ x: 300, y: 200, w: 40, h: 20 }])).toEqual([352, 150]);
-    // At the right edge it goes to the left.
-    expect(placeCard(size, stage, [{ x: 560, y: 200, w: 40, h: 20 }])).toEqual([348, 150]);
-    // In the top right corner it stays inside the stage.
-    expect(placeCard(size, stage, [{ x: 590, y: 4, w: 40, h: 20 }])).toEqual([378, 8]);
-    // A panel on the right: the card goes to the next free side.
-    expect(placeCard(size, stage, [{ x: 300, y: 200, w: 40, h: 20 }], [{ x: 340, y: 0, w: 300, h: 480 }])).toEqual([88, 150]);
-    // It never covers another part that it is about.
-    const two = [{ x: 100, y: 200, w: 40, h: 20 }, { x: 160, y: 200, w: 40, h: 20 }];
-    const at = placeCard(size, stage, two)!;
-    for (const p of two) expect(at[0] >= p.x + p.w || at[0] + size.w <= p.x || at[1] >= p.y + p.h || at[1] + size.h <= p.y).toBe(true);
-    // A part that fills the stage leaves no place.
-    expect(placeCard(size, stage, [{ x: 0, y: 0, w: 640, h: 480 }])).toBeNull();
-    // A part outside the stage: the card does not show far from it.
-    expect(placeCard(size, stage, [{ x: 2000, y: 200, w: 40, h: 20 }])).toBeNull();
   });
 });
 

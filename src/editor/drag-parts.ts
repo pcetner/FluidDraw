@@ -1,6 +1,6 @@
 // Dragging parts, junctions and whole selections: snapping, docking a port on
 // a loose end or on another port, inserting into a line, and the gauge tee.
-// The same plan serves a part that moves and a new part from the palette.
+// The same plan serves a part that moves and a new part from the library.
 
 import type { Document, Part, PartTypeId, Selection, Vec } from "../core/model";
 import { findJunction, findPart } from "../core/model";

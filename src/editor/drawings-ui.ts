@@ -1,29 +1,22 @@
-// The files panel, the title and the save status in the top bar, download,
-// open file, and the list of problems of a file that did not open.
+// The title and the save status in the top bar, the Drawings menu under the
+// title, the Export menu, open file, and the window with the problems of a
+// file that did not open. The logic is in drawings.ts. This file joins it to
+// the markup, and it keeps the drawing safe when the page goes away.
 
+import sample from "../../examples/drain-mode.fluid.json?raw";
 import { MAX_SIZE } from "../core/file";
 import { disarm, fit } from "./actions";
 import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
+import { button, byId, element } from "./dom";
 import type { Row } from "./drawings";
-import { Drawings, ago, cleanTitle, downloadState } from "./drawings";
+import { Drawings, cleanTitle, rowNote } from "./drawings";
 import type { GestureRunner } from "./gesture";
+import { iconButton } from "./icons";
+import type { Menu } from "./overlay-ui";
+import { menuLine, openMenu, openWindow } from "./overlay-ui";
 import type { Store } from "./store";
 
-function byId<T extends HTMLElement>(id: string): T {
-  const node = document.getElementById(id);
-  if (!node) throw new Error(`The page has no element with the id "${id}".`);
-  return node as T;
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text) node.textContent = text;
-  return node;
-}
-
-const PANEL_KEY = "fluiddraw-files";
 const OPEN_KEY = "fluiddraw-open";
 /** The browser can stop the page before a save ends. Each tab keeps its last change under its own key until the next visit. */
 const NOTE_KEY = "fluiddraw-unsaved:";
@@ -41,13 +34,26 @@ const STATUS_HELP = {
 
 const things = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
 
-export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement, chrome: Chrome, store: Store): Drawings {
+/** What the menus and the keyboard do with drawings and files. */
+export interface FilesUi {
+  readonly drawings: Drawings;
+  /** Make a new, empty drawing and open it. */
+  newDrawing(): void;
+  /** Let the user choose a file, and open it as a new drawing. */
+  openFile(): void;
+  /** Open the sample drawing as a new drawing. */
+  openSample(): void;
+}
+
+export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, store: Store): FilesUi {
   const title = byId<HTMLInputElement>("title");
   const status = byId("save-status");
-  const list = byId<HTMLUListElement>("drawings");
   const fileInput = byId<HTMLInputElement>("file-input");
+  const drawingsButton = byId<HTMLButtonElement>("drawings-button"), exportButton = byId<HTMLButtonElement>("export-button");
   let notSaved: Notice | null = null;
-  /** The row that has a text field for its new title. The list is not drawn again while it is there. */
+  /** The open Drawings menu. */
+  let menu: Menu | null = null;
+  /** The row of the menu that has a text field for its new title. The menu is not drawn again while it is there. */
   let renaming: string | null = null;
 
   const drawings = new Drawings(store, {
@@ -59,7 +65,7 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
       let shown: string | null = null;
       try { if (drawings.openId) shown = sessionStorage.getItem(STATE_KEY + drawings.openId); } catch { /* show the Default State */ }
       if (shown !== null) app.showState(shown, false);
-      fit(app, stage);
+      fit(app, chrome.page);
       showTitle();
     },
     retitle(text) {
@@ -99,32 +105,33 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
   title.addEventListener("blur", () => setTitle(title.value));
   title.addEventListener("focus", () => title.select());
 
-  // ------------------------------------------------------------- the list
+  // ---------------------------------------------------- the Drawings menu
 
   function rename(row: Row, open: HTMLElement): void {
-    const field = element("input", "rename");
+    const field = element("input", "field");
     field.type = "text";
     field.maxLength = 200;
     field.spellcheck = false;
     field.value = row.title;
     field.setAttribute("aria-label", `New title for ${row.title}`);
+    field.title = "The title of the drawing. Enter saves it, Esc restores it.";
     renaming = row.id;
     let done = false;
-    const finish = (save: boolean): void => {
+    const finish = (save: boolean, focus: boolean): void => {
       if (done) return;
       done = true;
       renaming = null;
       const text = cleanTitle(field.value);
-      if (save && text !== "" && text !== row.title) {
-        if (row.id === drawings.openId) setTitle(text); else void drawings.rename(row.id, text);
-      }
-      draw();
+      if (save && text !== "" && text !== row.title) void drawings.rename(row.id, text);
+      menu?.refresh();
+      if (focus) menu?.node.querySelector<HTMLElement>(`[data-key="${CSS.escape(`${row.id} open`)}"]`)?.focus();
     };
     field.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); finish(true); }
-      if (e.key === "Escape") { e.preventDefault(); finish(false); }
+      // Esc restores the title. The menu stays open: Esc closes one thing at a time.
+      if (e.key === "Enter") { e.preventDefault(); finish(true, true); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false, true); }
     });
-    field.addEventListener("blur", () => finish(true));
+    field.addEventListener("blur", () => finish(true, false));
     open.replaceWith(field);
     field.focus();
     field.select();
@@ -137,42 +144,68 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
     chrome.notice(`Deleted "${removed.title}".`, { ms: UNDO_DELETE_MS, action: { label: "Undo", run: () => { void removed.undo(); } } });
   }
 
-  function rowNode(row: Row, now: number): HTMLLIElement {
-    const item = element("li", `drawing${row.open ? " current" : ""}${row.readable ? "" : " damaged"}`);
-    const open = element("button", "open");
-    open.type = "button";
+  function rowNode(row: Row, now: number): HTMLElement {
+    const item = element("div", `drawing${row.open ? " on" : ""}`);
+    item.dataset.row = row.id;
+    const open = button("open", "", row.open ? "This drawing is open" : row.readable ? "Open this drawing" : "This drawing cannot be opened. You can download its stored text.");
+    open.setAttribute("role", "menuitem");
     open.dataset.key = `${row.id} open`;
-    open.title = row.open ? "This drawing is open" : row.readable ? "Open this drawing" : "This drawing cannot be opened. You can download its stored text.";
     if (row.open) open.setAttribute("aria-current", "true");
-    const name = element("span", "name", row.title);
-    const state = row.readable ? downloadState(row) : { text: "cannot be opened", warn: true };
-    open.append(name);
-    if (row.modified !== null) open.append(element("span", "when", `changed ${ago(now, row.modified)}`));
-    open.append(element("span", state.warn ? "state warn" : "state", state.text));
-    open.addEventListener("click", () => { if (!row.open) void drawings.open(row.id); });
+    const note = rowNote(row, now);
+    const second = element("small", note.warn ? "warn" : "", note.text);
+    second.title = note.help;
+    if (note.warn) second.prepend(element("i", "warn-dot"));
+    open.append(element("span", "name", row.title), second);
+    open.addEventListener("click", () => {
+      menu?.close(true);
+      if (!row.open) void drawings.open(row.id);
+    });
 
-    const actions = element("div", "row-actions");
-    const action = (label: string, help: string, run: () => void): void => {
-      const button = element("button", "", label);
-      button.type = "button";
-      button.title = help;
-      button.setAttribute("aria-label", `${help}: ${row.title}`);
-      button.dataset.key = `${row.id} ${label}`;
-      button.addEventListener("click", run);
-      actions.append(button);
+    const actions = element("div", "acts");
+    const action = (name: Parameters<typeof iconButton>[0], label: string, help: string, run: () => void): void => {
+      const node = iconButton(name, help);
+      node.setAttribute("aria-label", `${label}: ${row.title}`);
+      node.setAttribute("role", "menuitem");
+      node.dataset.key = `${row.id} ${label}`;
+      node.addEventListener("click", run);
+      actions.append(node);
     };
     if (row.readable) {
-      action("Rename", "Change the title", () => rename(row, open));
-      action("Duplicate", "Make a copy of this drawing", () => { void drawings.duplicate(row.id); });
+      action("pen", "Rename", "Change the title", () => {
+        if (!row.open) { rename(row, open); return; }
+        // The open drawing has its title in the top bar.
+        menu?.close();
+        title.focus();
+      });
+      action("copy", "Duplicate", "Make a copy of this drawing", () => { void drawings.duplicate(row.id); });
     } else {
-      action("Download text", "Download the stored text of this drawing", () => {
+      action("download", "Download text", "Download the stored text of this drawing", () => {
         void drawings.raw(row.id).then((file) => { if (file) saveAs(file.name, file.text, "text/plain"); });
       });
     }
-    action("Delete", "Delete this drawing. You can undo it for a few seconds", () => { void remove(row); });
+    action("trash", "Delete", "Delete this drawing. You can undo it for a few seconds.", () => { void remove(row); });
     item.append(open, actions);
     return item;
   }
+
+  function fillDrawings(node: HTMLElement): void {
+    const now = Date.now();
+    const list = element("div", "drawing-list");
+    list.append(...drawings.rows().map((row) => rowNode(row, now)));
+    const add = menuLine("New drawing", { icon: "plus" });
+    add.addEventListener("click", () => { menu?.close(true); newDrawing(); });
+    const open = menuLine("Open file", { icon: "open", keys: "Ctrl+O" });
+    open.addEventListener("click", () => { menu?.close(true); chooseFile(); });
+    node.append(list, element("hr"), add, open, element("hr"),
+      element("p", "note", "The drawings are in this browser only, and the browser can delete them. Download a drawing to keep it as a file."));
+  }
+
+  drawingsButton.addEventListener("click", () => {
+    if (document.activeElement === title) title.blur();
+    renaming = null;
+    menu = openMenu({ anchor: drawingsButton, under: title, side: "below", width: 310, label: "Your drawings", fill: fillDrawings });
+    menu?.node.classList.add("drawings");
+  });
 
   function draw(): void {
     status.textContent = STATUS_TEXT[drawings.status];
@@ -187,13 +220,8 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
       notSaved = null;
     }
     try { if (drawings.openId) sessionStorage.setItem(OPEN_KEY, drawings.openId); } catch { /* the tab opens the last drawing of the browser */ }
-    if (renaming !== null) return;
-    const focus = document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
-    const now = Date.now();
-    list.replaceChildren(...drawings.rows().map((row) => rowNode(row, now)));
-    if (focus !== undefined) {
-      for (const node of list.querySelectorAll<HTMLElement>("[data-key]")) if (node.dataset.key === focus) node.focus();
-    }
+    if (renaming === null && menu?.node.isConnected) menu.refresh();
+    app.invalidate();
   }
 
   // ---------------------------------------------- download and open a file
@@ -218,28 +246,58 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
     app.message(`Downloaded "${file.name}".`);
   }
 
-  const problems = byId("problems");
+  // Export: the FluidDraw file is the only file type for now.
+  exportButton.addEventListener("click", () => {
+    openMenu({
+      anchor: exportButton, side: "below-end", width: 290, label: "Export",
+      fill(node, popup) {
+        const box = element("div", "export");
+        const kind = element("div", "kind");
+        kind.append(element("span", "", "FluidDraw file"), element("small", "", "Everything in the drawing: the parts, the lines, the states and the symbol style. FluidDraw opens it again."));
+        const go = button("btn main wide", "Download", "Download the open drawing as a file (Ctrl+S)");
+        go.setAttribute("role", "menuitem");
+        go.dataset.key = "download";
+        go.addEventListener("click", () => { popup.close(true); void download(); });
+        box.append(element("p", "lab", "File type"), kind, go);
+        node.append(box);
+      },
+    });
+  });
+
   function showProblems(name: string, all: readonly string[]): void {
-    byId("problems-title").textContent = `"${name}" was not opened`;
-    byId("problems-intro").textContent = `The file has ${things(all.length, "problem")}. Nothing was changed.`;
-    byId("problems-list").replaceChildren(...all.slice(0, SHOWN_PROBLEMS).map((text) => element("li", "", text)));
-    const more = byId("problems-more"), rest = all.length - SHOWN_PROBLEMS;
-    more.hidden = rest <= 0;
-    more.textContent = rest > 0 ? `And ${things(rest, "more problem")}.` : "";
-    const copy = byId<HTMLButtonElement>("problems-copy");
-    copy.textContent = "Copy the list";
-    copy.onclick = () => {
+    const list = element("ol", "problems");
+    list.append(...all.slice(0, SHOWN_PROBLEMS).map((text, index) => {
+      const item = element("li");
+      item.append(element("span", "muted", String(index + 1)), element("span", "", text));
+      return item;
+    }));
+    const body: Node[] = [element("p", "second", `"${name}" has ${things(all.length, "problem")}. Your open drawing did not change.`), list];
+    const rest = all.length - SHOWN_PROBLEMS;
+    if (rest > 0) body.push(element("p", "second", `And ${things(rest, "more problem")}.`));
+    const copy = button("btn", "Copy the list", "Copy all the problems as text, for example to give them to the writer of the file");
+    copy.addEventListener("click", () => {
       const text = [`"${name}" has ${things(all.length, "problem")}:`, ...all.map((line, i) => `${i + 1}. ${line}`)].join("\n");
       navigator.clipboard.writeText(text).then(
         () => { copy.textContent = "Copied"; },
         () => { copy.textContent = "The browser did not allow the copy"; },
       );
-    };
-    problems.hidden = false;
-    byId("problems-close").focus();
+    });
+    const close = button("btn main", "Close");
+    const win = openWindow({ title: "The file did not open", width: 520, body, footer: [copy, close] });
+    win.node.classList.add("file-problems");
+    close.addEventListener("click", () => win.close());
+    problemsOpen = win;
   }
-  const hideProblems = (): void => { problems.hidden = true; };
-  byId("problems-close").addEventListener("click", hideProblems);
+  let problemsOpen: { close(): void } | null = null;
+  const hideProblems = (): void => { problemsOpen?.close(); problemsOpen = null; };
+
+  async function openText(name: string, text: string, said: (title: string) => string): Promise<void> {
+    if (document.activeElement === title) title.blur();
+    const result = await drawings.addFile(text);
+    if (result.problems.length > 0) { showProblems(name, result.problems); return; }
+    hideProblems();
+    if (result.opened) app.message(said(drawings.title));
+  }
 
   async function openFile(file: File): Promise<void> {
     if (file.size > MAX_SIZE) {
@@ -253,11 +311,7 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
       showProblems(file.name, ["The browser could not read this file. Check that it is a file and not a folder."]);
       return;
     }
-    if (document.activeElement === title) title.blur();
-    const result = await drawings.addFile(text);
-    if (result.problems.length > 0) { showProblems(file.name, result.problems); return; }
-    hideProblems();
-    if (result.opened) app.message(`Opened "${file.name}" as the new drawing "${drawings.title}".`);
+    await openText(file.name, text, (name) => `Opened "${file.name}" as the new drawing "${name}".`);
   }
 
   fileInput.addEventListener("change", () => {
@@ -266,10 +320,8 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
     if (file) void openFile(file);
   });
   const chooseFile = (): void => fileInput.click();
-
-  byId("new").addEventListener("click", () => { if (document.activeElement === title) title.blur(); void drawings.add(); });
-  byId("open-file").addEventListener("click", chooseFile);
-  byId("download").addEventListener("click", () => { void download(); });
+  const newDrawing = (): void => { if (document.activeElement === title) title.blur(); void drawings.add(); };
+  const openSample = (): void => { void openText("The sample drawing", sample, (name) => `Opened the sample drawing as "${name}".`); };
 
   // A file that is dropped on the page opens as a new drawing.
   const carriesFile = (e: DragEvent): boolean => e.dataTransfer?.types.includes("Files") ?? false;
@@ -296,7 +348,6 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
 
   // Ctrl+S and Ctrl+O work in a text field too, or the browser would save or open a web page.
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !problems.hidden) { hideProblems(); return; }
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
     const key = e.key.toLowerCase();
     if (key !== "s" && key !== "o") return;
@@ -305,22 +356,7 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
     if (key === "s") void download(); else chooseFile();
   });
 
-  // ------------------------------------------------ the panel and the tab
-
-  const panelButton = byId<HTMLButtonElement>("files-button");
-  const showPanel = (on: boolean): void => {
-    document.body.classList.toggle("no-files", !on);
-    panelButton.setAttribute("aria-expanded", String(on));
-    app.invalidate();
-  };
-  let hidden = false;
-  try { hidden = localStorage.getItem(PANEL_KEY) === "hidden"; } catch { /* storage is off: show the panel */ }
-  showPanel(!hidden);
-  panelButton.addEventListener("click", () => {
-    const on = document.body.classList.contains("no-files");
-    showPanel(on);
-    try { localStorage.setItem(PANEL_KEY, on ? "shown" : "hidden"); } catch { /* the choice lasts until a reload */ }
-  });
+  // ------------------------------------------------------------- the tab
 
   // Save at once when the page goes away. Read the list again when the user comes back from another tab.
   document.addEventListener("visibilitychange", () => {
@@ -340,7 +376,7 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
   });
   window.addEventListener("focus", () => { void drawings.refresh(); });
   window.addEventListener("beforeunload", (e) => { if (!drawings.canLeave()) e.preventDefault(); });
-  window.setInterval(draw, 30_000);   // "changed 5 min ago" stays true
+  window.setInterval(draw, 30_000);   // "Changed 5 min ago" stays true
 
   let preferred: string | null = null;
   try { preferred = sessionStorage.getItem(OPEN_KEY); } catch { /* open the last drawing of the browser */ }
@@ -360,5 +396,5 @@ export function installFiles(app: App, runner: GestureRunner, stage: HTMLElement
     showTitle();
     draw();
   });
-  return drawings;
+  return { drawings, newDrawing, openFile: chooseFile, openSample };
 }

@@ -7,56 +7,12 @@
   <link rel="stylesheet" href="/src/editor/style.css">
 </head>
 <body>
-  <header id="top">
-    <span class="wordmark">FluidDraw</span>
-    <div class="group">
-      <button type="button" id="files-button" title="Show or hide the list of drawings" aria-label="Show or hide the list of drawings" aria-expanded="true" aria-controls="files">Files</button>
-    </div>
-    <div class="group name">
-      <input type="text" id="title" value="Untitled" maxlength="200" spellcheck="false" autocomplete="off" aria-label="The title of the drawing"
-             title="The title of the drawing. Click to change it. Enter saves it, Esc restores it. Undo does not change the title.">
-      <span id="save-status" role="status" data-status="saved">Saved in this browser</span>
-    </div>
-    <div class="group">
-      <button type="button" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>Undo</button>
-      <button type="button" id="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo" disabled>Redo</button>
-    </div>
-    <div class="group">
-      <button type="button" id="turn" title="Turn the selected parts by 90 degrees ( ] )" aria-label="Turn the selected parts" disabled>Turn</button>
-      <button type="button" id="delete" title="Delete the selection (Delete)" aria-label="Delete the selection" disabled>Delete</button>
-    </div>
-    <div class="group">
-      <button type="button" id="fit" title="Show the whole drawing (F)" aria-label="Show the whole drawing">Fit</button>
-    </div>
-    <div class="group">
-      <label for="style">Symbols</label>
-      <select id="style" aria-label="The symbol style of the drawing"></select>
-      <a id="symbol-sheet" href="symbols.html" target="_blank" rel="noopener" title="Open the sheet of all the symbols in the three styles, in a new tab">Symbol sheet</a>
-    </div>
-    <div class="group end">
-      <button type="button" id="shortcuts-button" title="Show or hide the shortcuts" aria-label="Show or hide the shortcuts" aria-expanded="true" aria-controls="shortcuts">Shortcuts</button>
-      <button type="button" id="theme" title="Use dark colours" aria-label="Use dark colours">Dark</button>
-    </div>
-  </header>
-
-  <nav id="states" aria-label="States">
-    <div id="state-tabs" role="tablist" aria-label="The states of the drawing"></div>
-    <button type="button" id="state-add" title="Add a state. Every part follows the first state until you change it there." aria-label="Add a state">+</button>
-    <div id="state-actions" class="row-actions" role="group" aria-label="The state on the screen">
-      <button type="button" id="state-rename" aria-label="Change the name of the state on the screen">Rename</button>
-      <button type="button" id="state-duplicate" aria-label="Make a copy of the state on the screen">Duplicate</button>
-      <button type="button" id="state-left" aria-label="Move the state on the screen one place to the left">&larr;</button>
-      <button type="button" id="state-right" aria-label="Move the state on the screen one place to the right">&rarr;</button>
-      <button type="button" id="state-delete" aria-label="Delete the state on the screen">Delete</button>
-    </div>
-    <button type="button" id="compare-button" aria-pressed="false" aria-controls="compare" aria-label="Compare two states">Compare</button>
-  </nav>
-
+  <!-- The drawing fills the window. The bars and the panels float over it. -->
   <main id="stage">
     <svg id="canvas" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="The drawing">
       <defs>
-        <pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse">
-          <path d="M10 0H0V10" fill="none"/>
+        <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="10" cy="10" r="1"/>
         </pattern>
       </defs>
       <rect id="paper" width="100%" height="100%" fill="url(#grid)"/>
@@ -67,96 +23,58 @@
         <g id="marks"></g>
       </g>
     </svg>
-    <p id="hint">Drag a part from the right onto the page.</p>
-    <section id="shortcuts" class="panel" aria-label="Shortcuts">
-      <header>
-        <h2>Shortcuts</h2>
-        <button type="button" id="shortcuts-close" title="Close the shortcuts" aria-label="Close the shortcuts">Close</button>
-      </header>
-      <dl>
-        <dt>Drag a part</dt><dd>Move it</dd>
-        <dt>Drag from a port</dt><dd>Draw a line</dd>
-        <dt>Click a dot, then another</dt><dd>Connect them</dd>
-        <dt>Drag a red dot</dt><dd>Connect a loose end</dd>
-        <dt>Drag a line</dt><dd>Move that segment</dd>
-        <dt>Double-click a line</dt><dd>Automatic route</dd>
-        <dt>Double-click a part</dt><dd>Change its position</dd>
-        <dt>O</dt><dd>Change the position of the selection</dd>
-        <dt>1 to 9</dt><dd>Show state 1 to 9</dd>
-        <dt>Shift + click</dt><dd>Add to the selection</dd>
-        <dt>Shift + drag the page</dt><dd>Select with a box</dd>
-        <dt>Drag the page</dt><dd>Pan</dd>
-        <dt>Wheel</dt><dd>Zoom</dd>
-        <dt>Shift + wheel</dt><dd>Pan sideways</dd>
-        <dt>Hold Alt</dt><dd>No snapping</dd>
-        <dt>[ &nbsp; ]</dt><dd>Turn</dd>
-        <dt>Delete</dt><dd>Delete</dd>
-        <dt>Ctrl + Z</dt><dd>Undo</dd>
-        <dt>Ctrl + Shift + Z</dt><dd>Redo</dd>
-        <dt>Ctrl + A</dt><dd>Select all</dd>
-        <dt>Ctrl + S</dt><dd>Download the drawing</dd>
-        <dt>Ctrl + O</dt><dd>Open a file</dd>
-        <dt>F</dt><dd>Fit the drawing</dd>
-        <dt>Esc</dt><dd>Cancel</dd>
-      </dl>
-    </section>
-    <section id="position-card" class="panel" aria-labelledby="position-title" hidden>
-      <h2 id="position-title"></h2>
-      <p id="position-state"></p>
-      <div id="position-choices" class="choices" role="group" aria-label="Position in the state on the screen"></div>
-      <p id="position-follow"><span id="position-follow-text"></span>
-        <button type="button" id="position-follow-button" title="Remove the position that this state sets. The part then has the position of the first state.">Follow Default State</button></p>
-      <div id="position-normal">
-        <p title="The position of the hardware with no signal and no power. It is the same in every state.">Normal position</p>
-        <div id="position-normal-choices" class="choices" role="group" aria-label="Normal position"></div>
+    <div id="empty" hidden>
+      <p>Drag a symbol from the left to start.</p>
+      <div class="buttons">
+        <button type="button" class="btn" id="empty-open" title="Open a FluidDraw file from this computer as a new drawing (Ctrl+O)">Open file</button>
+        <button type="button" class="btn" id="empty-sample" title="Open a small cooling loop with two states as a new drawing">Open the sample drawing</button>
       </div>
-    </section>
-    <section id="compare" class="panel" aria-labelledby="compare-title" hidden>
-      <header>
-        <h2 id="compare-title">Compare states</h2>
-        <button type="button" id="compare-done" title="Stop the comparison (Esc)" aria-label="Stop the comparison">Done</button>
-      </header>
-      <div class="compare-pick">
-        <label>From <select id="compare-from" title="The first state of the comparison"></select></label>
-        <button type="button" id="compare-swap" title="Swap the two states" aria-label="Swap the two states">Swap</button>
-        <label>To <select id="compare-to" title="The second state. The drawing shows this state."></select></label>
-      </div>
-      <p id="compare-summary" role="status"></p>
-      <ol id="compare-list" aria-label="The parts that change"></ol>
-    </section>
-    <section id="problems" class="panel" aria-labelledby="problems-title" hidden>
-      <header>
-        <h2 id="problems-title">The file was not opened</h2>
-        <button type="button" id="problems-close" title="Close this list" aria-label="Close this list">Close</button>
-      </header>
-      <p id="problems-intro"></p>
-      <ol id="problems-list"></ol>
-      <p id="problems-more" hidden></p>
-      <button type="button" id="problems-copy" title="Copy all the problems as text, for example to give them to the writer of the file">Copy the list</button>
-    </section>
-    <div id="toasts">
-      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     </div>
     <p id="drop-hint" aria-hidden="true">Drop the file to open it as a new drawing</p>
   </main>
 
-  <aside id="files" aria-label="Files">
-    <h2>Files</h2>
-    <div class="file-actions">
-      <button type="button" id="new" title="Make a new, empty drawing">New</button>
-      <button type="button" id="open-file" title="Open a FluidDraw file from this computer as a new drawing (Ctrl+O)">Open file...</button>
-      <button type="button" id="download" title="Download the open drawing as a file (Ctrl+S)">Download</button>
-    </div>
-    <ul id="drawings" aria-label="Drawings in this browser"></ul>
-    <p class="help">The drawings are in this browser only, and the browser can delete them. Download a drawing to keep it as a file.</p>
-    <input type="file" id="file-input" accept=".json,application/json" hidden>
-  </aside>
+  <header id="top">
+    <button type="button" class="text" id="brand" title="Main menu" aria-haspopup="menu" aria-expanded="false">FluidDraw<span data-icon="down" data-small></span></button>
+    <i class="bar"></i>
+    <input type="text" id="title" value="Untitled" maxlength="200" spellcheck="false" autocomplete="off" aria-label="The title of the drawing"
+           title="The title of the drawing. Click to change it. Enter saves it, Esc restores it. Undo does not change the title.">
+    <button type="button" class="icon" id="drawings-button" data-icon="down" title="Your drawings" aria-label="Your drawings" aria-haspopup="menu" aria-expanded="false"></button>
+    <span id="save-status" role="status" data-status="saved">Saved in this browser</span>
+    <span class="grow"></span>
+    <button type="button" class="icon" id="undo" data-icon="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled></button>
+    <button type="button" class="icon" id="redo" data-icon="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo" disabled></button>
+    <i class="bar"></i>
+    <button type="button" class="text" id="export-button" title="Download the drawing as a file (Ctrl+S)" aria-haspopup="menu" aria-expanded="false">Export</button>
+  </header>
 
-  <aside id="palette" aria-label="Parts">
-    <h2>Parts</h2>
-    <div id="cards"></div>
-    <p class="help">Drag a part onto the page. Or click a part, then click the page.</p>
+  <aside id="library" class="float" aria-label="Parts library">
+    <header>
+      <input type="text" class="field" id="library-search" placeholder="Find a symbol" aria-label="Find a symbol" spellcheck="false" autocomplete="off">
+      <button type="button" class="icon" id="library-hide" data-icon="hide" title="Hide the parts library (P)" aria-label="Hide the parts library"></button>
+    </header>
+    <div class="scroll" id="tiles"></div>
   </aside>
+  <button type="button" class="btn float" id="library-show" title="Show the parts library (P)" hidden><span data-icon="parts"></span>Parts</button>
+
+  <aside id="side" class="float" aria-label="Details" hidden></aside>
+
+  <nav id="states" class="float" aria-label="States"></nav>
+
+  <div id="view" class="float" role="group" aria-label="Zoom">
+    <button type="button" class="icon" id="zoom-out" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
+    <button type="button" class="text" id="zoom-fit" title="Fit the drawing (F)">100%</button>
+    <button type="button" class="icon" id="zoom-in" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
+  </div>
+
+  <!-- Messages: under the top bar, in the middle. -->
+  <div id="toasts">
+    <div id="status" class="float toast" role="status" hidden></div>
+    <div id="toast" class="float toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <!-- Menus and windows open here. -->
+  <div id="layer"></div>
+  <input type="file" id="file-input" accept=".json,application/json" hidden>
 
   <script type="module" src="/src/editor/main.ts"></script>
 </body>

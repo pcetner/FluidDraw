@@ -1,0 +1,37 @@
+/* The colours and the type of FluidDraw. The editor and the symbol sheet both read this file, and
+   the values are those of the accepted interface design (docs/ui/mock.css).
+   Sand marks what is selected, under the pointer, or ready to connect. Nothing else is sand.
+   Green and red show the position of a part: --go-fill and --stop-fill fill its body, and --go
+   and --stop are the small dots beside the name of a position. Red also marks a loose line end
+   and work that is not safe yet. */
+
+@font-face{font-family:"FluidDraw Sans";font-weight:400;font-style:normal;font-display:swap;
+           src:url("../fonts/thermodraw-sans-400.woff2") format("woff2")}
+@font-face{font-family:"FluidDraw Sans";font-weight:600;font-style:normal;font-display:swap;
+           src:url("../fonts/thermodraw-sans-600.woff2") format("woff2")}
+
+:root{
+  --paper:#131312; --panel:#1c1c1b; --raise:#292927; --well:#141413;
+  --line:rgba(255,252,245,.085); --line-2:rgba(255,252,245,.16);
+  --ink:#eceae6; --ink-2:#aeaba5; --ink-3:#8d8a84;
+  --sand:#e0d0b0; --sand-soft:rgba(224,208,176,.13);
+  --go:#57a878; --go-fill:#2f7d52; --stop:#e07a6b; --stop-fill:#b0483b; --change:#d9a64a;
+  --dot:rgba(255,252,245,.075);
+  --shadow:0 10px 30px rgba(0,0,0,.38),0 1px 3px rgba(0,0,0,.3);
+  --shade:rgba(8,8,7,.56);
+  /* A line has no fluid yet, so it has the colour of the symbols. Step 6 gives each fluid a colour. */
+  --wire:var(--ink);
+  --sans:"FluidDraw Sans","IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --paper:#fafaf9; --panel:#fff; --raise:#efeeec; --well:#f6f5f3;
+  --line:rgba(20,18,12,.11); --line-2:rgba(20,18,12,.22);
+  --ink:#1b1a18; --ink-2:#57544e; --ink-3:#716d66;
+  --sand:#7c6230; --sand-soft:rgba(150,120,60,.14);
+  --go:#2b7a4e; --go-fill:#6dbb8d; --stop:#b23e30; --stop-fill:#e48a7d; --change:#9a6a10;
+  --dot:rgba(20,18,12,.13);
+  --shadow:0 10px 30px rgba(30,25,15,.12),0 1px 3px rgba(30,25,15,.1);
+  --shade:rgba(60,56,48,.32);
+  color-scheme:light;
+}

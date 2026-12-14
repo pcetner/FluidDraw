@@ -1,5 +1,5 @@
 // SVG helpers and the one function that draws a part symbol. The page, the
-// palette cards and the drag ghost all use `symbol`.
+// library and the drag ghost all use `symbol`.
 
 import type { Angle, PartType, Shape, Step, StyleId, Vec } from "../core/model";
 import { symbolOf } from "../core/parts";

@@ -54,6 +54,8 @@ export class App {
   preview: Document | null = null;
   overlay: Overlay = noOverlay;
   selection: ReadonlySet<string> = new Set();
+  /** The part, line or junction under the pointer. It is drawn in the colour of the selection. */
+  hover: string | null = null;
   view: View = { scale: 1, x: 0, y: 0 };
   /** The part type that the next click on the page places. */
   armed: PartTypeId | null = null;
@@ -99,6 +101,7 @@ export class App {
     this.history = new History<Drawing>({ doc: file.doc, states: file.states, style: file.style });
     this.ids = idSource(file.lastId);
     this.selection = new Set();
+    this.hover = null;
     this.show(null);
   }
 
