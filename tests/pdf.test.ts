@@ -153,3 +153,14 @@ it("fits 300 parts, reports small print and paginates revision changes",()=>{
     expect(pages[0]).toContain("Sheet 1 of "+count);
   }
 },20000);
+
+it("prints the last level of each tank and names the change",()=>{
+  const parts=(Object.keys(tankLooks) as TankGeometry["shape"][]).map((shape,i):Part=>
+    ({id:"t"+i,type:"tank",name:"Tank "+i,tank:{...defaultTank,shape,doubleWall:i%2===0},angle:i%2 ? 90 : 0,at:[i*200,0]}));
+  const base={...newSchematic("Levels"),doc:{parts,lines:[],junctions:[]}};
+  const levels={t0:{from:90,to:10,seconds:10},t1:0,...Object.fromEntries(parts.slice(2).map(p=>[p.id,35]))};
+  const file={...base,states:[...base.states,{id:"drain",name:"Drain",set:{},levels}]};
+  const bytes=exportPdf(file,{date});
+  expect(ascii(bytes)).toContain("/ca 0.32");
+  if (reader) expect(extract(bytes).pages.at(-1)).toContain("Tank 0 90% to 10% in 10 seconds");
+});

@@ -2,9 +2,13 @@
 // the committed drawing use this one function.
 
 import { isUse } from "../core/child";
-import { childDetails, joinedEndMarks } from "../core/svg";
+import { tankInterior, liquidColor } from "../core/tank-level-geometry";
+import type { State } from "../core/states";
+import { TankMotion } from "./tank-motion";
+import { childDetails, joinedEndMarks, tankLevelSvg } from "../core/svg";
 import { drawNote, noteHandles } from "../core/notes";
 import { builtInType } from "../core/model";
+import { hasChildren } from "../core/child-geometry";
 import { partPorts } from "../core/geometry";
 import type { Angle, Document, Part, PartType, Rect, StyleId, Vec } from "../core/model";
 import { falseConnections } from "../core/check";
@@ -19,7 +23,7 @@ import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
 import type { RevisionComparison } from "./revision-actions";
 import { partNames } from "../core/names";
-import { positionOf } from "../core/states";
+import { levelEntry, positionOf } from "../core/states";
 import type { Overlay } from "./app";
 import type { Label, LabelMemory, Wanted } from "../core/labels";
 import { LINE_HEIGHT, nameSize, portLabels, wantedNames } from "../core/labels";
@@ -46,6 +50,9 @@ export interface Found { readonly marks: ReadonlyMap<string, FoundMark>; readonl
 export interface Scene {
   readonly found?: Found | null;
   state?: string;
+  levels?: State["levels"];
+  setLevels?: State["levels"];
+  replay?: number;
   childFocus?: string;
   revision?: RevisionComparison | null;
   readonly doc: Document;
@@ -98,6 +105,7 @@ interface PartNode {
   readonly style: StyleId;
   readonly symbol: SVGGElement;
   childKey?: string;
+  tankKey?: string | undefined;
   content?: SVGGElement;
   angle: Angle;
   classes: string;
@@ -114,6 +122,7 @@ function flowNumber(flow: FlowResult | null | undefined): number {
   if (n === undefined) flowNumbers.set(flow, n = ++lastFlow);
   return n;
 }
+const tankMotion = new WeakMap<SVGGElement,TankMotion>();
 const partNodes = new WeakMap<SVGGElement, Map<string, PartNode>>();
 
 function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<string>): void {
@@ -124,10 +133,23 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     const type = partType(part, doc);
     const shown = scene.position?.(part);
     let node = nodes.get(part.id);
+    const level = levelEntry(scene.levels,part.id);
+    const color = level === undefined ? "" : liquidColor(doc,part,type,scene.revision?.after.fluids ?? scene.fluids ?? []);
+    const tankKey = level === undefined ? undefined : JSON.stringify([level,part.angle,color]);
     // Another style gives the part a new symbol. The body and the ports are the same, so nothing else moves.
-    if (!node || node.type !== type || node.style !== style) {
+    if (!node || node.type !== type || node.style !== style || node.tankKey !== tankKey) {
       const drawn = symbol(type, style, shown?.position, part.angle);
       node = { g: svg("g", {}, [drawn]), type, style, symbol: drawn, angle: part.angle, classes: "", transform: "", position: shown?.position };
+      if (level !== undefined) {
+        const interior = tankInterior(part,type,style,doc,part.angle);
+        if (interior) {
+          const shell = drawn.children[interior.shellIndex] as SVGElement;
+          shell.style.stroke = "none";
+          if (interior.decoration >= 0) drawn.children[interior.decoration]?.remove();
+          shell.insertAdjacentHTML("afterend",tankLevelSvg(interior,part.id,part.angle,level,color,""));
+        }
+      }
+      node.tankKey = tankKey;
       nodes.set(part.id, node);
     }
     const names = classes("part", selection.has(part.id) && "selected", scene.hover === part.id && "hover", overlay.ghosts.includes(part.id) && "ghost-part",
@@ -226,6 +248,11 @@ export function render(layers: Layers, scene: Scene): Label[] {
   const differences = scene.differences ?? null;
   layers.world.classList.toggle("comparing", differences !== null);
   renderParts(layers.parts, scene, new Set(differences?.map((d) => d.part.id)));
+  let motion = tankMotion.get(layers.parts);
+  if (scene.levels || hasChildren(doc) || motion) {
+    if (!motion) {motion = new TankMotion(); tankMotion.set(layers.parts,motion);}
+    motion.sync(layers.parts,scene.state ?? "",scene.drawing ?? 0,scene.replay ?? 0);
+  }
 
   layers.world.classList.toggle("finding", !!scene.found);
   const marks: SVGElement[] = scene.revision ? removedItems(scene.revision, selection, px, !!scene.names) : [];
@@ -233,7 +260,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   // A dot at the corner of a part whose position is set in the state on the screen, and not in the Default State.
   if (scene.position && !scene.revision) {
     for (const part of doc.parts) {
-      if (!scene.position(part)?.set) continue;
+      if (!scene.position(part)?.set && levelEntry(scene.setLevels,part.id) === undefined) continue;
       const b = partBounds(part, doc);
       marks.push(svg("circle", { cx: b.x1 + SET_MARK_GAP * px, cy: b.y0 - SET_MARK_GAP * px, r: SET_MARK_R * px, class: "set-mark" }));
     }

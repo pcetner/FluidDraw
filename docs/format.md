@@ -12,7 +12,7 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Junction | id, at |
 | Line | id, from, to, bends, fluid, size, material, pressure, pressureRating, length |
 | End alternatives | part, port, junction, point, parentPort, use |
-| State | id, name, set |
+| State | id, name, set, levels |
 | Library | types, symbols, naming |
 | Naming | style, letters, area |
 | Value entry | value, marks |
@@ -131,6 +131,10 @@ This edit adds a pump and connects its outlet to a tank.
 ```
 
 ### States and values
+
+A state can store `levels` by tank identifier. A number from 0 to 100 measures the percentage of the inside height. For example, `"levels":{"reject":{"from":90,"to":10,"seconds":10}}` drains the Reject tank for ten seconds and holds it at 10%. Seconds must be greater than zero. A missing entry follows the default state. When neither state sets a level, the tank keeps its usual symbol. Washed tanks also accept a level. The tint uses the most frequent connected liquid, or the water color if no liquid is set. Air and nitrogen do not count as liquids. Tank levels do not affect flow.
+
+Programs can use `{"op":"set_level","state":"Nominal","part":"Product","level":100}`. Supply a timed object to animate the level or `null` to clear the entry. SVG export shows the final level. Open the [product and reject tank example](../examples/tank-levels.fluid.json) to see the three states.
 
 `fluiddraw describe` lists flow for each state. `fluiddraw flow drawing.fluid.json --state Run` returns JSON for one state. Omit the state to use the default. In the Model Context Protocol (MCP) server, call `describe_schematic` with `flow` set to a state name or identifier, or to `true` for the default.
 

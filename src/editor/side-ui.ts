@@ -7,7 +7,7 @@
 import { noteBounds } from "../core/notes";
 import { replaceLine } from "../core/edit";
 import { withEndUse } from "../core/values";
-import { keepPropertyControl, noteProperties, partProperties } from "./drawing-properties-ui";
+import { keepPropertyControl, levelFields, noteProperties, partProperties } from "./drawing-properties-ui";
 import { selectedUse } from "./child-actions";
 import { parentPortField } from "./child-ui";
 import { configurePart, connectorPartners } from "../core/part-settings";
@@ -359,6 +359,8 @@ export function installSide(app: App, host: SideHost): void {
         side.append(foot(false));
         break;
       case "several": {
+        const tanks = app.doc.parts.filter(p => app.selection.has(p.id) && builtInType(p.type,app.doc) === "tank");
+        if (tanks.length === app.selection.size) scroll.append(levelFields(app,tanks));
         if (model.card) scroll.append(...positionSections(model.card, false));
         if (!values.node.hidden) scroll.append(values.node);
         if (model.ownRoute) {
@@ -423,9 +425,11 @@ export function installSide(app: App, host: SideHost): void {
     // The value list updates its own rows. Only rebuild the surrounding panel when its content changes.
     const tankView = model?.kind === "part" && model.part.type === "tank"
       ? [app.style,app.doc.library?.symbols.some(s => s.type === "tank" && s.style === "custom")] : null;
+    const levels = app.state.levels || app.states[0]?.levels
+      ? [...app.selection].map(id => [app.state.levels?.[id],app.states[0]?.levels?.[id]]) : null;
     const next = JSON.stringify(compared
       ? ["compare", compared.from.name, compared.to.name, compared.differences.map((d) => [d.part.id, d.text])]
-      : [model, tankView, model?.kind==="line" ? [model.line.from,model.line.to] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
+      : [model, tankView, levels, model?.kind==="line" ? [model.line.from,model.line.to] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
         field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
         : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
     if (next !== key) {

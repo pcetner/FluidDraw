@@ -10,7 +10,7 @@ import { addPart, deleteItems, idSource, insertPart, placePart, turnParts } from
 import type { IdSource, LineJoin } from "./edit";
 import { addFluid, COLOR, setFluidColor, MAX_NAME, partNameProblem, setPartName, settle } from "./names";
 import { followChildStates } from "./child";
-import { addState, deleteState, followDefault, followParts, isDefaultState, MAX_STATE_NAME, nameProblem, renameState, setPosition } from "./states";
+import { addState, deleteState, followDefault, followParts, isDefaultState, MAX_STATE_NAME, nameProblem, renameState, setLevel, setPosition } from "./states";
 import { addType, changeType, deleteType, setSymbol, restoreSymbol } from "./library";
 import { partType, positionsOf } from "./parts";
 import { operationSchema } from "./operation-schema";
@@ -125,6 +125,11 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
       const state = stateRef(file, op.state);
       if (isDefaultState(states, state.id)) throw new Error("The default state must stay first. Choose another state to delete.");
       return {...file, states: deleteState(states, state.id)};
+    }
+    case "set_level": {
+      const state = stateRef(file,op.state), part = partRef(file,op.part);
+      if (builtInType(part.type,doc) !== "tank") throw new Error("Choose a tank to set its level.");
+      return {...file,states:setLevel(states,state.id,part,op.level ?? undefined,doc)};
     }
     case "set_position": {
       const state = stateRef(file, op.state), part = partRef(file, op.part), positions = positionsOf(part.type, doc);

@@ -9,7 +9,8 @@ import { linesAt, sameEnd } from "./connect";
 import { findFluid, partLabel, partNames } from "./names";
 import { endName } from "./references";
 import { allTypes, partType } from "./parts";
-import { compareStates, defaultState, positionOf } from "./states";
+import { compareStates, defaultState, levelsIn, positionOf } from "./states";
+import { duration } from "./levels";
 import { LABELS, LINE_FIELDS, partFields } from "./values";
 import type { Field, Values } from "./values";
 import { DEFAULT_ATMOSPHERE_PSIA } from "./units";
@@ -54,7 +55,7 @@ export function describe(file: Schematic, scope=""): string {
     if (part.tank && builtInType(part.type,doc) === "tank") {
       const t = part.tank;
       out.push(`  It uses the ${tankLooks[t.shape].toLowerCase()} look and measures ${t.width} by ${t.height} grid steps.`,
-        t.use === "washed" ? "  It has no standing water." : "  It holds water.");
+        t.use === "washed" ? "  It is a washed tank." : "  It holds water.");
       if (t.useLook) out.push("  This tank uses its own look in the FluidDraw style.");
       if (t.doubleWall) out.push("  It has a double wall.");
       if (t.capacity) out.push(`  Its capacity is ${t.capacity}. The capacity is ${t.showCapacity ? "shown" : "hidden"} on the drawing.`);
@@ -96,9 +97,14 @@ export function describe(file: Schematic, scope=""): string {
         if (pos && (partType(part, doc).group !== "valves" || !["open", "closed"].includes(pos.position))) out.push(`  ${name(part.id)} is ${positionLabel(part.id,pos.position)}.`);
       }
     } else {
-      const changes = compareStates(states, base.id, state.id, doc.parts, doc);
+      const changes = compareStates(states, base.id, state.id, doc.parts, doc).filter(c => !c.level);
       out.push(...(changes.length ? changes.map((c) => `  ${name(c.part)} changes from ${positionLabel(c.part,c.from)} to ${positionLabel(c.part,c.to)}.`)
         : ["  All positions match the default."]));
+    }
+    for (const [id,value] of Object.entries(levelsIn(states,state.id) ?? {})) {
+      const action = typeof value === "number" ? `is ${value}% full`
+        : `goes from ${value.from}% to ${value.to}% full in ${duration(value.seconds)}`;
+      out.push(`  In "${state.name}", ${name(id)} ${action}.`);
     }
     for (const pos of ["open", "closed"]) {
       const valves = doc.parts.filter((p) => partType(p.type, doc).group === "valves" && positionOf(states, state.id, p, doc)?.position === pos);

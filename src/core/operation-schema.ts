@@ -1,4 +1,5 @@
 import { tankSchema } from "./part-geometry";
+import { readLevel } from "./levels";
 import { textPositions } from "./notes";
 import { partTypes } from "./parts";
 import { ANGLES } from "./geometry";
@@ -14,6 +15,9 @@ import { array, boolean, choice, fail, nil, number, object, oneOf, optional, rec
 import type { Input, Schema } from "./schema";
 
 const ref = string, angle = choice(ANGLES);
+const percent = {type:"number",minimum:0,maximum:100};
+const level = {json:{oneOf:[percent,{type:"object",properties:{from:percent,to:percent,seconds:{type:"number",exclusiveMinimum:0}},
+  required:["from","to","seconds"],additionalProperties:false},{type:"null"}]},read:(v:unknown) => v === null ? null : readLevel(v)};
 // References resolve against the root of edit_schematic's inputSchema.
 export const editDefinitions: Record<string, unknown> = {};
 function defined<T>(name: string, schema: Schema<T>): Schema<T> {
@@ -182,6 +186,7 @@ const specs = {
   rename_state: op("rename_state", {state: ref, name: stateName}),
   delete_state: op("delete_state", {state: ref}),
   set_position: op("set_position", {state: ref, part: ref, position: nullableText(string)}),
+  set_level: op("set_level", {state:ref,part:ref,level}),
   set_title: op("set_title", {title: titleField}),
 };
 

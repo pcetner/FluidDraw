@@ -98,6 +98,7 @@ export class App {
   compare: Compare | null = null;
   /** Goes up by 1 each time a drawing opens. */
   loads = 0;
+  levelReplay = 0;
   /** The document of the gesture in progress. It is drawn in place of `doc`. */
   preview: Document | null = null;
   overlay: Overlay = noOverlay;

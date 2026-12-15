@@ -13,7 +13,8 @@ import type { End, Line } from "./model";
 import { findJunction, findLine, findPart, isPortEnd } from "./model";
 import { lineName, partLabel, partNames } from "./names";
 import { allTypes, findPosition, partType, styles } from "./parts";
-import { positionOf } from "./states";
+import { levelEntry, levelOf, positionOf } from "./states";
+import { levelText } from "./levels";
 
 export interface ChangeRow {
   difference: Difference;
@@ -132,6 +133,18 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
     return row(`Moved the text in ${subject} from ${words(String(d.before ?? "top-left"))} to ${words(String(d.after ?? "top-left"))}.`);
   if (d.entity === "note" && field === "noOutline")
     return row(d.after ? `Removed the outline from ${subject}.` : `Restored the outline of ${subject}.`);
+  if (d.entity === "state" && field.startsWith("level of ")) {
+    const id = field.slice("level of ".length), name = partNames(after.doc,after).get(id) ?? id;
+    const subject = `the level of ${name} in ${d.name}`;
+    const old = levelOf(before.states,d.id,id), next = levelOf(after.states,d.id,id);
+    let text: string;
+    if (d.after === undefined && d.id !== after.states[0]!.id && levelEntry(before.states.find(s => s.id === d.id)?.levels,id) !== undefined)
+      text = `Set ${name} in ${d.name} to follow the level in ${after.states[0]!.name}.`;
+    else if (next === undefined) text = `Cleared ${subject}.`;
+    else if (old === undefined || equalData(old,next)) text = `Set ${subject} to ${levelText(next)}.`;
+    else text = `Changed ${subject} from ${levelText(old)} to ${levelText(next)}.`;
+    return {difference:d,item:id,text};
+  }
   if (d.entity === "state" && field.startsWith("position of ")) {
     const id = field.slice("position of ".length);
     const name = partLabel(after.doc, after, findPart(after.doc, id)!);
@@ -264,6 +277,10 @@ export function changeRows(before: Schematic, after: Schematic, options: { moved
     if (d.entity === "line" && lineOwners.has(d.id) && (d.kind === "removed" || routeField(d.field))) continue;
     if (d.entity === "line" && d.field === "bends" && !options.moved && followsMovedPart(before, after, d.id)) continue;
     if (options.moved === false && d.entity === "part" && d.field === "at") continue;
+    if (d.entity === "state" && d.field?.startsWith("level of ")) {
+      const id = d.field.slice("level of ".length);
+      if (options.state || !findPart(before.doc,id) || !findPart(after.doc,id)) continue;
+    }
     if (d.entity === "state" && d.field?.startsWith("position of ")) {
       const id = d.field.slice(12);
       // Adding or removing the whole part already explains its state entries.
@@ -286,6 +303,8 @@ export function changeRows(before: Schematic, after: Schematic, options: { moved
     if (state && before.states.some(s => s.id === state.id)) for (const part of after.doc.parts) {
       const old = findPart(before.doc, part.id);
       if (!old) continue;
+      const a = levelOf(before.states,state.id,part.id), b = levelOf(after.states,state.id,part.id);
+      if (!equalData(a,b)) add({entity:"state",kind:"changed",id:state.id,name:state.name,field:"level of "+part.id,before:a,after:b});
       const was = positionOf(before.states, state.id, old, before.doc)?.position;
       const now = positionOf(after.states, state.id, part, after.doc)?.position;
       if (was !== now) add({entity:"state", kind:"changed", id:state.id, name:state.name, field:"position of " + part.id, before:was, after:now});

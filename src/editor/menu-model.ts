@@ -10,6 +10,10 @@ import type { Hit } from "./hit";
 import type { IconName } from "./icons";
 import { addPartAt, autoRoute, hasOwnRoute } from "./selection-actions";
 import type { AlsoChanged, Removed } from "./state-actions";
+import { levelsIn } from "../core/states";
+import { isUse, childState } from "../core/child";
+import { childLink } from "../core/model";
+import type { Drawing } from "../core/states";
 import { card, duplicate, move, remove, setPositions, tabCommands } from "./state-actions";
 import { startCopy } from "./value-actions";
 
@@ -169,6 +173,11 @@ export interface StateHost {
   say(text: string): void;
 }
 
+function hasTimedLevel(drawing: Pick<Drawing,"states"|"doc">, state: string): boolean {
+  return Object.values(levelsIn(drawing.states,state) ?? {}).some(v => typeof v === "object") ||
+    drawing.doc.parts.some(p => isUse(p) && p[childLink].display === "in-place" && hasTimedLevel(p[childLink].copy,childState(p,state)));
+}
+
 /** The menu of one state. The Default State cannot move and cannot be deleted. */
 export function stateMenu(app: App, id: string, host: StateHost): Entry[] {
   const commands = tabCommands(app, id);
@@ -179,6 +188,8 @@ export function stateMenu(app: App, id: string, host: StateHost): Entry[] {
       run: () => { const copy = duplicate(app, id); if (copy) host.say(`Made "${copy.name}", a copy of the state.`); },
     },
   ];
+  if (id === app.stateId && hasTimedLevel(app,id))
+    entries.push({kind:"item",id:"replay-levels",label:"Play the tank levels again",run:() => {app.levelReplay++; app.invalidate();}});
   if (!commands.remove) {
     const name = app.states[0]!.name;
     return [...entries, separator, { kind: "note", text: `The other states follow ${name}, so it stays first and cannot be deleted.` }];
@@ -255,6 +266,7 @@ export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["Add to the selection", "Shift + click"],
   ["Select with a box", "Shift + drag"],
   ["Select all", "Ctrl + A"],
+  ["Copy and paste selected parts", "Ctrl + C / V"],
   ["Menu for the selection", "Right-click"],
   ["Pan", "Drag the page"],
   ["Pan sideways", "Shift + wheel"],

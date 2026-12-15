@@ -8,6 +8,7 @@ import { showItem } from "./actions";
 import { write } from "../core/file";
 import type { Document, Vec } from "../core/model";
 import { pageFlow } from "./flow-actions";
+import { findState, levelsIn } from "../core/states";
 import { partNames } from "../core/names";
 import { App } from "./app";
 import { installCanvas } from "./canvas";
@@ -49,12 +50,15 @@ const runner = new GestureRunner(app, stage);
 
 app.draw(() => {
   const review = app.revisionCompare, shown = review?.after;
+  const state = review ? review.state || shown!.states[0]!.id : app.stateId;
+  const states = shown?.states ?? app.states;
   app.labels = render(layers, {
-    state:review?.state || app.stateId,childFocus:app.childFocus,
+    state,childFocus:app.childFocus,replay:app.levelReplay,
+    levels:levelsIn(states,state),setLevels:state === states[0]!.id ? undefined : findState(states,state)?.levels,
     revision: review,
     doc: shown?.doc ?? app.shown, style: shown?.style ?? app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
     hover: review ? null : app.hover, found: app.found, overlay: app.overlay, view: app.view,
-    position: (part) => shownPosition(shown?.states ?? app.states, review ? review.state || shown!.states[0]!.id : app.stateId, part, shown?.doc ?? app.shown),
+    position: (part) => shownPosition(states, state, part, shown?.doc ?? app.shown),
     differences: comparison(app, app.shown.parts, app.shown)?.differences ?? null,
     // The names are those of the committed drawing, so no name changes in the middle of a drag.
     names: app.showNames ? partNames(shown?.doc ?? app.doc, shown ?? app.names) : null,

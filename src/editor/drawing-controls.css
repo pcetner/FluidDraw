@@ -5,6 +5,11 @@
 .tank-looks [aria-checked=true],.text-positions [aria-pressed=true]{border-color:var(--sand);color:var(--ink);background:var(--sand-soft)}
 .tank-looks:focus-visible [aria-checked=true]{outline:2px solid var(--sand)}
 .text-positions button{height:27px}
+.tank-level-fields{margin:0 0 12px;padding:8px;border:1px solid var(--line);border-radius:4px;display:grid;gap:8px}
+.level-field{display:grid;grid-template-columns:1fr 5em 1em;gap:4px;align-items:center}
+.level-field input{min-width:0;width:100%}
+.level-error{grid-column:1/-1;color:var(--stop)}
+.level-error:empty{display:none}
 .property-check{display:flex;align-items:center;gap:6px}
 .drawing-color{display:flex;align-items:center;gap:5px;min-width:0}
 .drawing-color .color-trigger{flex:1;min-width:0;height:auto;min-height:28px;white-space:normal;line-height:1.15;padding:4px 7px}

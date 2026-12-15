@@ -1,13 +1,15 @@
-// Named states. A state gives parts a position, for example "open" or
-// "running". The first state is the Default State. Every other state stores
-// only the positions that the user set there, and a part with no entry in a
-// state follows the Default State.
+// Named states store positions and tank levels. The first is the Default State.
+// In other states, a missing position or level follows the Default State.
 //
 // Every function takes the states and returns new states. No function changes
 // its input, and each returns its input when there is nothing to change.
 // Fields of a state that this version does not know stay on the state.
 
 import type { TypeContext, Document, Part, StyleId } from "./model";
+import { builtInType } from "./model";
+import { equalData } from "./json";
+import { levelText, readLevel } from "./levels";
+import type { Level } from "./levels";
 import type { Fluid, Naming } from "./names";
 import { findPosition, positionsOf } from "./parts";
 
@@ -17,6 +19,7 @@ export interface State {
   readonly name: string;
   /** The position of each part that has one in this state, by part ID. */
   readonly set: Readonly<Record<string, string>>;
+  readonly levels?: Readonly<Record<string, Level>>;
 }
 
 /** What undo and redo keep: the drawing, its states, its symbol style, its fluids and the way its parts get their names. */
@@ -43,6 +46,37 @@ const entry = (state: State | undefined, partId: string): string | undefined =>
 
 const replaceState = (states: readonly State[], next: State): readonly State[] =>
   states.map((s) => (s.id === next.id ? next : s));
+
+/** All levels visible in this state, including levels set in the Default State. */
+export function levelsIn(states: readonly State[], stateId: string): State["levels"] {
+  const base = states[0]?.levels, own = findState(states,stateId)?.levels;
+  if (!own || own === base) return base;
+  return base ? {...base,...own} : own;
+}
+
+export function levelEntry(levels: State["levels"], partId: string): Level | undefined {
+  return levels && Object.hasOwn(levels,partId) ? levels[partId] : undefined;
+}
+
+export function levelOf(states: readonly State[], stateId: string, partId: string): Level | undefined {
+  const own = findState(states,stateId)?.levels, base = states[0]?.levels;
+  return levelEntry(own,partId) ?? levelEntry(base,partId);
+}
+
+function pruneLevels(state: State, gone: (id: string) => boolean): State {
+  if (!state.levels || !Object.keys(state.levels).some(gone)) return state;
+  const {levels,...rest} = state, kept = Object.entries(levels).filter(([id]) => !gone(id));
+  return kept.length ? {...rest,levels:Object.fromEntries(kept)} : rest;
+}
+
+export function setLevel(states: readonly State[], stateId: string, part: Pick<Part,"type"|"id">, value: Level | undefined, doc?: TypeContext) {
+  const state = findState(states,stateId);
+  if (!state || builtInType(part.type,doc) !== "tank") return states;
+  if (value !== undefined) readLevel(value);
+  if (equalData(levelEntry(state.levels,part.id),value)) return states;
+  return replaceState(states,value === undefined ? pruneLevels(state,id => id === part.id)
+    : {...state,levels:{...state.levels,[part.id]:value}});
+}
 
 function withEntry(state: State, partId: string, position: string): State {
   return entry(state, partId) === position ? state : { ...state, set: { ...state.set, [partId]: position } };
@@ -188,12 +222,14 @@ export function restoreState(states: readonly State[], state: State, index: numb
   });
   const name = nameProblem(states, state.name) ? copyName(states, state.name) : state.name;
   const at = Math.max(1, Math.min(states.length, index));
-  return [...states.slice(0, at), { ...state, name, set: Object.fromEntries(kept) }, ...states.slice(at)];
+  const restored = pruneLevels(state,id => builtInType(byId.get(id)?.type ?? "",doc) !== "tank");
+  return [...states.slice(0, at), { ...restored, name, set: Object.fromEntries(kept) }, ...states.slice(at)];
 }
 
 // --------------------------------------------------------------- compare
 
 export interface Change {
+  readonly level?: true;
   /** The ID of the part. */
   readonly part: string;
   /** The position in the first state. */
@@ -205,9 +241,14 @@ export interface Change {
 /** The parts that have another position in state `toId` than in state `fromId`, in the order of the parts. */
 export function compareStates(states: readonly State[], fromId: string, toId: string, parts: readonly Part[], doc?: TypeContext): Change[] {
   const changes: Change[] = [];
+  const before = levelsIn(states,fromId), after = levelsIn(states,toId);
   for (const part of parts) {
     const from = positionOf(states, fromId, part, doc), to = positionOf(states, toId, part, doc);
     if (from && to && from.position !== to.position) changes.push({ part: part.id, from: from.position, to: to.position });
+    if (before !== after && builtInType(part.type,doc) === "tank") {
+      const a = levelEntry(before,part.id), b = levelEntry(after,part.id);
+      if (!equalData(a,b)) changes.push({part:part.id,from:levelText(a),to:levelText(b),level:true});
+    }
   }
   return changes;
 }
@@ -220,7 +261,7 @@ export function withoutParts(states: readonly State[], partIds: Iterable<string>
   if (gone.size === 0) return states;
   let changed = false;
   const next = states.map((state) => {
-    const s = withoutEntries(state, (id) => gone.has(id));
+    const s = pruneLevels(withoutEntries(state, (id) => gone.has(id)),id => gone.has(id));
     if (s !== state) changed = true;
     return s;
   });
@@ -260,6 +301,12 @@ export function statesProblem(states: readonly State[], parts: readonly Part[], 
     if (state.name.trim() === "") return `state "${state.id}" has an empty name`;
     ids.add(state.id);
     names.add(state.name);
+    if (state.levels !== undefined && (!state.levels || typeof state.levels !== "object" || Array.isArray(state.levels)))
+      return `give the levels in "${state.name}" as an object with one entry per tank ID`;
+    for (const [id,value] of Object.entries(state.levels ?? {})) {
+      if (builtInType(byId.get(id)?.type ?? "",doc) !== "tank") return `the level for "${id}" in "${state.name}" needs a tank in the drawing`;
+      try {readLevel(value);} catch (error) {return (error as Error).message;}
+    }
     for (const [partId, position] of Object.entries(state.set)) {
       const part = byId.get(partId);
       if (!part) return `state "${state.id}" has an entry for part "${partId}", which is not in the drawing`;

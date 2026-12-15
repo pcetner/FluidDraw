@@ -6,6 +6,8 @@ import { builtInType } from "./model";
 import { legacyTank } from "./part-geometry";
 import { partNames } from "./names";
 import { equalData } from "./json";
+import { levelText } from "./levels";
+import type { Level } from "./levels";
 import { revisions } from "./revision";
 
 export interface Difference {
@@ -58,6 +60,10 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
         fields(item, old, next, "position of ");
         continue;
       }
+      if (!prefix && key === "levels" && item.entity === "state") {
+        fields(item,old ?? {},next ?? {},"level of ");
+        continue;
+      }
       if (item.entity === "part" && key === "tank" && builtInType(String(first.type),before.doc) === "tank" && builtInType(String(last.type),after.doc) === "tank") {
         fields(item,old ?? legacyTank,next ?? legacyTank,"tank.");
         continue;
@@ -70,7 +76,7 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
           if (free(old) && free(next) && equalData({...old,use:after},{...next,use:after})) continue;
         }
       }
-      const moved = key === "at" || key === "bends" || ((key === "from" || key === "to") && free(old) && free(next));
+      const moved = !prefix && (key === "at" || key === "bends" || ((key === "from" || key === "to") && free(old) && free(next)));
       list.push({...item, field, kind: moved ? "moved" : "changed", before: old, after: next});
     }
   }
@@ -144,6 +150,11 @@ export function diffText(list: readonly Difference[]): string {
     if (d.entity==="part" && d.field==="revision") return `Changed ${d.name} from revision ${d.before} to revision ${d.after}.`;
     const subject = d.name + (d.id ? ` (${d.id})` : "");
     if (!d.field) return `${subject} was ${d.kind}.`;
+    if (d.entity === "state" && d.field.startsWith("level of ")) {
+      if (d.after === undefined) return `Cleared the ${d.field} in ${d.name}.`;
+      if (d.before === undefined) return `Set the ${d.field} in ${d.name} to ${levelText(d.after as Level)}.`;
+      return `Changed the ${d.field} in ${d.name} from ${levelText(d.before as Level)} to ${levelText(d.after as Level)}.`;
+    }
     if (d.kind === "moved" && d.field === "at") return `${subject} moved from ${show(d.before)} to ${show(d.after)}.`;
     return `${subject} ${d.kind} ${d.field} from ${show(d.before)} to ${show(d.after)}.`;
   }).join("\n") || "No changes.";

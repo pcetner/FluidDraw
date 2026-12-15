@@ -1,0 +1,14 @@
+{
+  "format": "fluiddraw",
+  "version": 1,
+  "title": "Product and reject tank levels",
+  "parts": [
+    {"id": "product", "type": "tank", "name": "Product", "at": [-80, 0]},
+    {"id": "reject", "type": "tank", "name": "Reject", "at": [80, 0]}
+  ],
+  "states": [
+    {"id": "nominal", "name": "Nominal", "set": {}, "levels": {"product": 100, "reject": 0}},
+    {"id": "drain", "name": "Drain Reject", "set": {}, "levels": {"reject": {"from": 90, "to": 10, "seconds": 10}}},
+    {"id": "fill", "name": "Fill Product", "set": {}, "levels": {"product": {"from": 0, "to": 100, "seconds": 10}}}
+  ]
+}

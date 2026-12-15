@@ -430,7 +430,7 @@ export function comparison(app: App, parts: readonly Part[] = app.doc.parts, doc
         return { label: position?.name ?? id, role: position?.role ?? null };
       };
       const from = side(change.from), to = side(change.to);
-      return { part, label, text: `${partLabel(app.doc, app.names, part)}: ${label}`, change: `${from.label} to ${to.label.toLowerCase()}`, from, to };
+      return { part, label, text: `${partLabel(app.doc, app.names, part)}: ${label}`, change: change.level && label.includes(" to ") ? label : `${from.label} to ${to.label.toLowerCase()}`, from, to };
     }),
   };
 }

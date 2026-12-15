@@ -278,7 +278,7 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect(listing.map((t:{name:string}) => t.name)).toEqual(expect.arrayContaining([
       "list_children","add_child","set_child_state","set_child_display"]));
     const edit = listing.find((t: {name: string}) => t.name === "edit_schematic");
-    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(23);
+    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(24);
     const schemaText = JSON.stringify(edit.inputSchema);
     expect(schemaText.match(/"right_of":/g)).toHaveLength(1);
     const references = [...schemaText.matchAll(/"\$ref":"([^"]+)"/g)].map(match => match[1]!);

@@ -1,3 +1,7 @@
+import type { Drawing } from "../core/states";
+import { levelOf, setLevel } from "../core/states";
+import { endLevel } from "../core/levels";
+import type { Level } from "../core/levels";
 import { builtInType, findPart } from "../core/model";
 import type { DrawingNote, Part, TankGeometry, TankPort } from "../core/model";
 import { defaultTank, legacyTank, nextTankPort, sides } from "../core/part-geometry";
@@ -35,10 +39,12 @@ export function keepPropertyControl(previous: HTMLElement, updated: HTMLElement)
   if (active?.closest(".drawing-color")) return;
   if (!previous.contains(active) || !(active instanceof HTMLInputElement ||
       active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement)) return;
+  const levels = active.closest<HTMLElement>(".tank-level-fields");
   const fields = (box: HTMLElement) => [...box.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input,textarea,select")]
     .filter(field => field.tagName === active.tagName && field.getAttribute("aria-label") === active.getAttribute("aria-label"));
   const next = fields(updated)[fields(previous).indexOf(active)];
   if (!next || !next.parentElement?.moveBefore) return;
+  if (levels && (active.type !== "number" || next.closest<HTMLElement>(".tank-level-fields")?.dataset.owner !== levels.dataset.owner)) return;
   if (active instanceof HTMLSelectElement || next instanceof HTMLSelectElement) {
     if (active.value !== next.value) return;
   } else {
@@ -120,6 +126,73 @@ function tankChoices(current: () => TankGeometry, inherited: boolean, pick: (sha
   return wrap;
 }
 
+export function levelFields(app: App, parts: readonly Part[]) {
+  const box = element("fieldset","tank-level-fields");
+  const state = app.state, title = "Level in "+state.name;
+  box.dataset.owner = JSON.stringify([app.loads,state.id,...parts.map(p => p.id)]);
+  if (parts.length > 1) box.classList.add("drawing-properties");
+  let amend: Drawing | undefined;
+  box.append(element("legend","lab",title));
+  const values = parts.map(p => levelOf(app.states,state.id,p.id));
+  const timed = values.every(v => typeof v === "object");
+  function save(change: (v: Level | undefined) => Level | undefined) {
+    let states = app.states;
+    for (const part of parts) states = setLevel(states,state.id,part,change(levelOf(states,state.id,part.id)),app.doc);
+    app.commitDrawing({doc:app.doc,states},undefined,amend);
+  }
+  function numberField(label: string, fieldValues: readonly (number | undefined)[], seconds: boolean, apply: (n: number | undefined) => void) {
+    const node = element("input","field"), error = element("small","level-error");
+    node.type = "number";
+    node.step = "any";
+    node.min = "0";
+    if (!seconds) node.max = "100";
+    node.setAttribute("aria-label",label);
+    const n = fieldValues[0], mixed = fieldValues.some(v => v !== n);
+    node.defaultValue = n === undefined || mixed ? "" : String(n);
+    if (mixed) node.placeholder = "Mixed";
+    const empty = () => node.value === "" && !node.validity.badInput;
+    function validate() {
+      const v = node.valueAsNumber;
+      const ok = empty() && !timed || Number.isFinite(v) && (seconds ? v > 0 : v >= 0 && v <= 100);
+      const message = node.parentElement!.querySelector(".level-error")!;
+      message.textContent = ok ? "" : seconds ? "Use a time greater than zero seconds." : "Use a percentage from 0 to 100.";
+      node.setAttribute("aria-invalid",String(!ok));
+      return ok;
+    }
+    node.addEventListener("input",() => {
+      if (!validate() || (empty() && state.id !== app.states[0]!.id)) return;
+      const before = app.drawing;
+      apply(empty() ? undefined : node.valueAsNumber);
+      if (app.drawing !== before) amend = app.drawing;
+    });
+    node.addEventListener("change",() => {
+      if (empty() && !timed && state.id !== app.states[0]!.id) apply(undefined);
+      amend = undefined;
+    });
+    node.addEventListener("blur",() => {amend = undefined;});
+    const row = element("label","level-field");
+    row.append(element("span","",label === title ? "Level" : label),node,...(seconds ? [] : ["%"]),error);
+    error.setAttribute("aria-live","polite");
+    box.append(row);
+  }
+  if (!timed) numberField(title,values.map(v => typeof v === "number" ? v : undefined),false,n => save(() => n));
+  const toggle = check("Change over time",timed,on => save(v => {
+    if (!on) return v === undefined ? undefined : endLevel(v);
+    return typeof v === "object" ? v : {from:v ?? 0,to:100,seconds:10};
+  }));
+  toggle.querySelector("input")!.indeterminate = !timed && values.some(v => typeof v === "object");
+  box.append(toggle);
+  if (timed) for (const [key,label] of [["from","From"],["to","To"],["seconds","Seconds"]] as const) {
+    numberField(label,values.map(v => v[key]),key === "seconds",n => save(v => typeof v === "object" ? {...v,[key]:n!} : v));
+  }
+  if (state !== app.states[0]) {
+    const follow = action("Same as "+app.states[0]!.name,() => save(() => undefined));
+    follow.disabled = !parts.some(p => state.levels && Object.hasOwn(state.levels,p.id));
+    box.append(follow);
+  }
+  return box;
+}
+
 export function partProperties(app: App, page: Page, part: Part): HTMLElement[] {
   const box = element("section","drawing-properties");
   const current = () => findPart(app.doc,part.id);
@@ -177,15 +250,16 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
     const capacity = element("div", "property-field"), label = element("label", "lab", "Capacity");
     label.htmlFor = volume.field.id;
     capacity.append(label, volume.node);
-    box.append(input("Width in grid steps",t.width,v => edit({width:Number(v)})),
+    box.append(levelFields(app,[part]),input("Width in grid steps",t.width,v => edit({width:Number(v)})),
       input("Height in grid steps",t.height,v => edit({height:Number(v)})),
       tankChoices(tank,inherited,shape => chooseLook({shape})),check("Double wall",!!t.doubleWall,doubleWall => chooseLook({doubleWall})),
       ...(app.style !== "custom" ? [element("p","note","These looks apply in the FluidDraw symbol style.")]
         : inherited ? [element("p","note","This tank uses the library symbol. Choose a look to change this tank.")] : []),
       capacity,
       check("Show the capacity on the drawing",!!t.showCapacity,showCapacity => edit({showCapacity})),
-      select("Use",[["holds-water","Holds water"],["washed","Washed, no standing water"]],t.use,use => edit({use})));
-    if (t.use === "washed") box.append(element("p","note","This tank ends a fluid path. It has no standing water."));
+      select("Use",[["holds-water","Holds water"],["washed","Washed"]],t.use,use => edit({use})));
+    if (t.use === "washed") box.append(element("p","note",levelOf(app.states,app.stateId,part.id) === undefined
+      ? "This tank ends a fluid path. It has no standing water." : "This tank ends a fluid path."));
     const details = element("details");
     details.open = true;
     details.append(element("summary","","Tank ports"));

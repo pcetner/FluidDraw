@@ -1,5 +1,6 @@
 // Keyboard shortcuts. They do nothing while the focus is in a text field.
 
+import { copyParts, pasteParts } from "./part-clipboard";
 import { deleteSelection, disarm, fit, selectAll, turnSelection } from "./actions";
 import type { App } from "./app";
 import type { Chrome } from "./chrome";
@@ -21,6 +22,7 @@ export interface KeyHost {
 
 export function installKeys(app: App, runner: GestureRunner, host: KeyHost): void {
   const { chrome, states, library, menus } = host;
+  let parts: ReturnType<typeof copyParts>, pasteOffset = 30;
   const modifier = (e: KeyboardEvent): void => {
     if (e.key !== "Alt" && e.key !== "Shift") return;
     // A pending connection reads the Alt key in canvas.ts.
@@ -73,6 +75,13 @@ export function installKeys(app: App, runner: GestureRunner, host: KeyHost): voi
       app.redo();
     } else if (app.copy) {
       handled = false;
+    } else if (command && !e.shiftKey && key === "c") {
+      parts = copyParts(app);
+      pasteOffset = 30;
+      if (parts) app.message(parts.parts.length === 1 ? "Copied one part." : "Copied "+parts.parts.length+" parts.");
+      handled = !!parts;
+    } else if (command && !e.shiftKey && key === "v" && parts) {
+      if (pasteParts(app,parts,pasteOffset)) pasteOffset += 30;
     } else if (command && key === "a") {
       selectAll(app);
     } else if (command && key === "\\") {

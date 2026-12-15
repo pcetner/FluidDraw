@@ -38,6 +38,8 @@ import {
 import { DEFAULT_STYLE, allTypes, findStyle, normalPositionsOf, partTypes, positionsOf, styles } from "./parts";
 import { readTypeLibrary, reservedType } from "./read-library";
 import type { State } from "./states";
+import { readLevel } from "./levels";
+import type { Level } from "./levels";
 import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
 import type { Field, ValueEntry, Values } from "./values";
 import { addMark, atmospherePsia, EXAMPLES, LINE_FIELDS, marksOf, partFields, HOSE_FIELDS, setAtmosphere, unitField, valueEntry } from "./values";
@@ -106,7 +108,7 @@ const LAST_ID = ["part", "junction", "line", "state"] as const;
 const PART = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "parentPort", ...HOSE_FIELDS];
 const FLUID = ["id", "name", "letter", "color"];
 const NAMING = ["style", "letters", "area"];
-const STATE = ["id", "name", "set"];
+const STATE = ["id", "name", "set", "levels"];
 const JUNCTION = ["id", "at"];
 const LINE = ["id", "from", "to", "bends", "fluid", ...LINE_FIELDS];
 const END = ["part", "port", "junction", "point", "parentPort", "use"];
@@ -228,6 +230,7 @@ const lineText = (line: Line): string => object([
 const stateText = (state: State): string => object([
   ["id", quote(state.id)], ["name", quote(state.name)],
   ["set", object(Object.entries(state.set).map(([part, position]) => [part, quote(position)] as const))],
+  ...(state.levels ? [["levels",compact(state.levels)] as const] : []),
   ...unknown(state, STATE),
 ]);
 
@@ -829,7 +832,18 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
     }
     if (id !== undefined) note(stateIds, id, name ?? "with no name");
     if (name !== undefined) note(stateNames, name, id ?? "with no ID");
-    if (id !== undefined && name !== undefined && setOk) states.push({ ...raw, id, name, set });
+    const rawLevels = raw["levels"];
+    let levels: Record<string,Level> | undefined;
+    if (rawLevels !== undefined) {
+      levels = {};
+      if (!isObject(rawLevels)) problems.push(`${place}: Give "levels" as an object with one entry per tank ID.`);
+      else for (const [part,value] of Object.entries(rawLevels)) {
+        if (builtInType(partType.get(part)?.type ?? "",settings) !== "tank")
+          problems.push(`${place}: The level for "${part}" needs a tank in the drawing.`);
+        else try {levels[part] = readLevel(value);} catch (error) {problems.push(`${place}, tank "${part}": ${(error as Error).message}`);}
+      }
+    }
+    if (id !== undefined && name !== undefined && setOk) states.push({ ...raw, id, name, set, ...(levels && {levels}) });
   }
   for (const [id, names] of stateIds) {
     if (names.length < 2) continue;
