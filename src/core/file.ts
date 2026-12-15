@@ -33,7 +33,7 @@ import { equalData, FORBIDDEN_NAMES, parseJson } from "./json";
 import type { Fluid, Naming } from "./names";
 import {
   BUILT_IN_FLUIDS, COLOR, DEFAULT_NAMING, MAX_AREA, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS, MAX_NAME, MAX_NUMBER,
-  NEW_DRAWING_FLUIDS, duplicatePartNames, findFluid, findNameStyle, lettersProblem, nameStyles, settle,
+  NEW_DRAWING_FLUIDS, NEW_DRAWING_NAMING, duplicatePartNames, findFluid, findNameStyle, lettersProblem, nameStyles, settle,
 } from "./names";
 import { DEFAULT_STYLE, allTypes, findStyle, normalPositionsOf, partTypes, positionsOf, styles } from "./parts";
 import { readTypeLibrary, reservedType } from "./read-library";
@@ -96,7 +96,8 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
     lastId: { part: 0, junction: 0, line: 0, state: 1 },
     doc: { parts: [], junctions: [], lines: [] },
     states: [newState("s1", DEFAULT_STATE_NAME)],
-    fluids: NEW_DRAWING_FLUIDS, naming: DEFAULT_NAMING, revisions: [], children: [], library: defaultLibrary(),
+    fluids: NEW_DRAWING_FLUIDS, naming: NEW_DRAWING_NAMING, revisions: [], children: [],
+    library: { ...defaultLibrary(), naming: { style: NEW_DRAWING_NAMING.style } },
     more: {},
   };
 }

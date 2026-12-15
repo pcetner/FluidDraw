@@ -101,7 +101,7 @@ export function lineName(fluids: readonly Fluid[], line: Line): string {
 
 // ------------------------------------------------------------ name styles
 
-export type NameStyleId = "fluiddraw" | "isa" | "iso";
+export type NameStyleId = "fluiddraw" | "fluiddraw-2" | "isa" | "iso";
 
 /** One way to name parts, with its default letters. */
 export interface NameStyle {
@@ -112,6 +112,8 @@ export interface NameStyle {
   readonly about: string;
   /** True if a name starts with the letter of the fluid. */
   readonly fluid: boolean;
+  /** The built-in types whose names never start with the letter of the fluid. */
+  readonly noFluid?: readonly string[];
   /** The default letters of each part type. */
   readonly letters: Readonly<Record<PartTypeId, string>>;
   /** What the settings say about the default letters of a part type, where they do not come from the standard. */
@@ -128,19 +130,33 @@ const ISO_OTHER = "The letter for all other equipment";
 
 const waterParts = [...instruments,reverseOsmosisUnit,...fittings];
 const waterLetters = Object.fromEntries(waterParts.map(t => [t.type,t.letters!]));
+const earlierLetters = {
+  ...waterLetters,
+  "aodd-pump": "DP", "three-way-ball-valve": "TV", orifice: "OR", muffler: "MUF",
+  "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
+  "pressure-reducing-valve": "PRV", "automated-ball-valve": "ABV", "last-chance-filter": "LCF", "water-softener": "SF",
+  "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
+};
 export const nameStyles: readonly NameStyle[] = [
   {
+    // The style of a file that names no style. New drawings use the next one.
     id: "fluiddraw",
-    name: "FluidDraw",
+    name: "FluidDraw, earlier letters",
     about: "The first letter comes from the fluid of the line. Water gives W, so a water flow meter is WFM. A part on a line with no fluid has no first letter. A muffler always uses its own letters.",
     fluid: true,
-    letters: {
-      ...waterLetters,
-      "aodd-pump": "DP", "three-way-ball-valve": "TV", orifice: "OR", muffler: "MUF",
-      "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
-      "pressure-reducing-valve": "PRV", "automated-ball-valve": "ABV", "last-chance-filter": "LCF", "water-softener": "SF",
-      "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
-    },
+    noFluid: ["muffler"],
+    letters: earlierLetters,
+    notes: {},
+    form: hyphenForm,
+  },
+  {
+    id: "fluiddraw-2",
+    name: "FluidDraw",
+    about: "The first letter comes from the fluid of the line. A water pump is WP, a water valve is WV, an air valve is AV, and an air solenoid valve is ASV. "
+      + "A part on a line with no fluid has no first letter. A muffler and an orifice always use only their own letters.",
+    fluid: true,
+    noFluid: ["muffler", "orifice"],
+    letters: { ...earlierLetters, "pump": "P", "aodd-pump": "P", "ball-valve": "V", "automated-ball-valve": "V", "three-way-ball-valve": "V" },
     notes: {},
     form: hyphenForm,
   },
@@ -217,7 +233,9 @@ export interface Naming {
   readonly area: number;
 }
 
+/** The naming of a file that names no style. */
 export const DEFAULT_NAMING: Naming = { style: DEFAULT_NAME_STYLE, letters: {}, area: 0 };
+export const NEW_DRAWING_NAMING: Naming = { ...DEFAULT_NAMING, style: "fluiddraw-2" };
 export const MAX_AREA = 9;
 /** The letters of a part type have at most this many characters. */
 export const MAX_LETTERS = 6;
@@ -406,10 +424,15 @@ function takeFluids(doc: Document, before: Document, names: Names, positions?: R
 /** Two names are the same name if they differ only in capital letters. */
 export const nameKey = (name: string): string => name.toUpperCase();
 
+const startsWithFluid = (naming: Naming, type: PartTypeId, doc?: TypeContext): boolean => {
+  const style = styleOf(naming);
+  return style.fluid && !style.noFluid?.includes(builtInType(type, doc) ?? "");
+};
+
 /** The prefix of a part: the letter of its fluid, if the style has one, and the letters of its type. */
 export function prefixOf(doc: Document, part: Pick<Part, "id" | "type">, names: Names): string {
   const letters = lettersOf(names.naming, part.type, doc);
-  if (!styleOf(names.naming).fluid || builtInType(part.type,doc) === "muffler") return letters;
+  if (!startsWithFluid(names.naming, part.type, doc)) return letters;
   return `${findFluid(names.fluids, partFluid(doc, part))?.letter ?? ""}${letters}`;
 }
 
@@ -424,7 +447,7 @@ export function suggestionFor(doc: Document, part: Part, names: Names): string {
 /** What the settings show as an example for a part type: the name of its first part on a line of the first fluid. */
 export function exampleName(names: Names, type: PartTypeId, doc?: TypeContext): string {
   const style = styleOf(names.naming);
-  return style.form(`${style.fluid && builtInType(type,doc) !== "muffler" ? names.fluids[0]?.letter ?? "" : ""}${lettersOf(names.naming, type, doc)}`, names.naming.area, 1);
+  return style.form(`${startsWithFluid(names.naming, type, doc) ? names.fluids[0]?.letter ?? "" : ""}${lettersOf(names.naming, type, doc)}`, names.naming.area, 1);
 }
 
 const nameCache = new WeakMap<Document, { readonly fluids: readonly Fluid[]; readonly naming: Naming; readonly map: ReadonlyMap<string, string> }>();
@@ -502,6 +525,24 @@ export function settle(doc: Document, names: Names, before?: { readonly doc: Doc
   if (before && before.doc === doc && before.names.fluids === names.fluids && before.names.naming === names.naming) return doc;
   const flowing = before ? takeFluids(doc, before.doc, names, positions,state) : doc;
   return numberParts(flowing, names, before && partNames(before.doc, before.names));
+}
+
+/**
+ * A drawing with the earlier letters changes to the present letters when it
+ * gets a new part. Every part that it has keeps its name: a suggested name
+ * that the present letters would change becomes a typed name.
+ */
+export function usePresentLetters(doc: Document, naming: Naming, before: { readonly doc: Document; readonly names: Names }): { readonly doc: Document; readonly naming: Naming } {
+  if (naming !== before.names.naming || naming.style !== DEFAULT_NAME_STYLE) return { doc, naming };
+  const old = new Map(before.doc.parts.map((part) => [part.id, part]));
+  if (doc.parts.every((part) => old.has(part.id))) return { doc, naming };
+  const next: Naming = { ...naming, style: NEW_DRAWING_NAMING.style };
+  const had = partNames(before.doc, before.names), has = partNames(before.doc, { ...before.names, naming: next });
+  const parts = doc.parts.map((part) => {
+    const name = had.get(part.id);
+    return part.name === undefined && old.get(part.id)?.name === undefined && name && name !== has.get(part.id) ? { ...part, name } : part;
+  });
+  return { doc: { ...doc, parts }, naming: next };
 }
 
 /**

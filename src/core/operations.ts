@@ -10,7 +10,7 @@ import type { Part } from "./model";
 import { builtInType, findJunction, findLine } from "./model";
 import { addPart, deleteItems, idSource, insertPart, placePart, turnParts } from "./edit";
 import type { IdSource, LineJoin } from "./edit";
-import { addFluid, COLOR, setFluidColor, MAX_NAME, partNameProblem, setPartName, settle } from "./names";
+import { addFluid, COLOR, setFluidColor, MAX_NAME, partNameProblem, setPartName, settle, usePresentLetters } from "./names";
 import { followChildStates } from "./child";
 import { addState, deleteState, followDefault, followParts, isDefaultState, MAX_STATE_NAME, nameProblem, renameState, setLevel, setPosition } from "./states";
 import { addType, changeType, deleteType, setSymbol, restoreSymbol } from "./library";
@@ -195,13 +195,15 @@ export function operations(original: Schematic, input: unknown) {
       const joins: LineJoin[] = [];
       const next = apply(file, op, ids, joins, notes);
       const structured = next.states===file.states ? next.doc : followChildStates(next.doc,next.states);
-      const doc = settle(cleanSections(structured,file.doc), next, {doc: file.doc, names: file}, next.states[0]!.set,next.states[0]!.id);
+      const was = {doc: file.doc, names: file};
+      const present = usePresentLetters(cleanSections(structured,file.doc), next.naming, was), naming = present.naming;
+      const doc = settle(present.doc, {fluids: next.fluids, naming}, was, next.states[0]!.set,next.states[0]!.id);
       const note = [joinMessage(joins), splitMessage(file.doc, doc)].filter(Boolean).join(" ");
       if (note) notes.push(`Operation ${index + 1}: ${note}`);
       const lastId = {...file.lastId, ...ids.last()};
       if (op.op === "make_section" && op.id) reserveItemId(lastId,op.id);
       if (op.op === "put_note") reserveItemId(lastId,op.note.id);
-      file = {...next, doc, states: followParts(next.states, file.doc.parts, doc.parts, doc), lastId};
+      file = {...next, naming, doc, states: followParts(next.states, file.doc.parts, doc.parts, doc), lastId};
       const checked = checkedWrite(file);
       if (!checked.ok) throw new Error(checked.problems.join(" "));
     } catch (error) {

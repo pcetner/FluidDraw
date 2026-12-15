@@ -2,7 +2,7 @@
 // in which a symbol is drawn. Nothing here knows the markup of the page.
 
 import type { TypeContext, PartType } from "../core/model";
-import { DEFAULT_NAMING, lettersOf } from "../core/names";
+import { DEFAULT_NAMING, NEW_DRAWING_NAMING, lettersOf } from "../core/names";
 import { builtInType } from "../core/model";
 import type { Group } from "../core/parts";
 import { groupsOf, libraryWords, typesIn } from "../core/parts";
@@ -33,7 +33,7 @@ export function matchesWords(query: string, ...terms: (string | undefined)[]): b
 export function findTypes(query: string, doc?: TypeContext): LibraryGroup[] {
   return groupsOf(doc)
     .map((group) => ({ group, types: typesIn(group.id, doc).filter(type => {
-      return matchesWords(query,type.name,type.type,lettersOf(DEFAULT_NAMING,type.type,doc),builtInType(type.type,doc) && libraryWords(type.type));
+      return matchesWords(query,type.name,type.type,lettersOf(NEW_DRAWING_NAMING,type.type,doc),lettersOf(DEFAULT_NAMING,type.type,doc),builtInType(type.type,doc) && libraryWords(type.type));
     }) }))
     .filter((entry) => entry.types.length > 0);
 }

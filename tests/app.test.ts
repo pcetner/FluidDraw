@@ -131,13 +131,13 @@ describe("step 2: the page keeps what it does not know", () => {
     app.commit(moveItems(app.doc, { parts: ["p1"], junctions: [], lines: [] }, [0, 40]));
     place(app, "pump", 600);
     const edited = write(app.file());
-    expect(edited).toContain('{"id": "p1", "type": "pump", "number": 1, "at": [200, 240]}');
+    expect(edited).toContain('{"id": "p1", "type": "pump", "number": 1, "name": "WPU-001", "at": [200, 240]}');
     // The new pump is on no line, so its name has no letter of a fluid: it gets the first number of those letters.
     expect(edited).toContain('{"id": "p3", "type": "pump", "number": 1, "at": [600, 0]}');
-    expect(edited).toContain('{"id": "p2", "type": "ball-valve", "number": 4, "at": [400, 200], "normal": "open"}');
+    expect(edited).toContain('{"id": "p2", "type": "ball-valve", "number": 4, "name": "WBV-004", "at": [400, 200], "normal": "open"}');
     expect(edited).toContain('"fluid": "water"}');
     expect(edited).toContain('"lastId": {"part": 3, "junction": 0, "line": 1, "state": 2}');
-    for (const kept of ['"Drain mode", "set": {"p2": "closed"}', '"atmosphere": {"value": "14.696", "unit": "psia"}', '"naming": {"rule": "{fluid}{type}-{number}"}', '{"number": 1, "date": "2026-12-13"}', '"letter": "W"']) {
+    for (const kept of ['"Drain mode", "set": {"p2": "closed"}', '"atmosphere": {"value": "14.696", "unit": "psia"}', '"naming": {"style": "fluiddraw-2", "rule": "{fluid}{type}-{number}"}', '{"number": 1, "date": "2026-12-13"}', '"letter": "W"']) {
       expect(edited).toContain(kept);
     }
     app.undo();

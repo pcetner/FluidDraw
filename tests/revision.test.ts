@@ -157,19 +157,19 @@ it("summarizes different revision histories in file comparisons", () => {
 it("describes parts, endpoints, line values, routes, states, and inherited positions", () => {
   const rows = (a: Schematic,b: Schematic) => changeRows(a,b).map(r => r.text);
   const empty = newSchematic(), added = rows(empty, loop), removed = rows(loop, empty);
-  expect(added).toContain("Added the ball valve WBV-001 between WPU-001 and WTK-001.");
-  expect(removed).toContain("Removed the ball valve WBV-001 between WPU-001 and WTK-001.");
-  expect(added).toContain("Added the Water line from WPU-001 to WBV-001.");
-  expect(removed).toContain("Removed the Water line from WPU-001 to WBV-001.");
+  expect(added).toContain("Added the ball valve WV-001 between WP-001 and WTK-001.");
+  expect(removed).toContain("Removed the ball valve WV-001 between WP-001 and WTK-001.");
+  expect(added).toContain("Added the Water line from WP-001 to WV-001.");
+  expect(removed).toContain("Removed the Water line from WP-001 to WV-001.");
   const old = edited([{op:"set_line",line:"l1",size:"1 in"},{op:"add_state",name:"Drain mode"}], loop);
   const next = edited([{op:"move_part",part:"p2",at:[150,40]}, {op:"turn_part",part:"p2",by:90},
     {op:"rename_part",part:"p1",name:"Feed pump"}, {op:"set_line",line:"l1",size:"2 in"},
     {op:"set_position",part:"p2",state:"Drain mode",position:"closed"}],old);
   const changes = changeRows(old,next);
   expect(changes.map(r => r.text)).toEqual(expect.arrayContaining([
-    "Moved WBV-001 from (140, 0) to (150, 40).", "Turned WBV-001 from 0 to 90 degrees.",
-    "Renamed WPU-001 to Feed pump.", "Changed the size of the Water line from 1 in to 2 in.",
-    "Changed the position of WBV-001 in Drain mode from Open to Closed."
+    "Moved WV-001 from (140, 0) to (150, 40).", "Turned WV-001 from 0 to 90 degrees.",
+    "Renamed WP-001 to Feed pump.", "Changed the size of the Water line from 1 in to 2 in.",
+    "Changed the position of WV-001 in Drain mode from Open to Closed."
   ]));
   expect(changeRows(old,next,{moved:false}).some(r => r.text.startsWith("Moved"))).toBe(false);
   expect(changeRows(old,next,{state:old.states[0]!.id}).some(r => r.difference.field?.startsWith("position of "))).toBe(false);
@@ -194,8 +194,8 @@ it("describes a healed pipe and custom positions in the saved draft and the comp
     {op:"set_line",line:"l1",fluid:"water"}, {op:"rename_part",part:"p4",name:"TV-001"}, {op:"add_state",name:"Drain mode"}]));
   const after = edited([{op:"delete",id:"p2"}, add("ball-valve",300),
     {op:"set_position",part:"p4",state:"Drain mode",position:"position-2"}],before);
-  const expected = ["Removed the diverter valve WDV-001 between WPU-001 and WRV-001, and joined the pipe.",
-    "Added the ball valve BV-001.", "Changed the position of TV-001 in Drain mode from To right to To bottom."];
+  const expected = ["Removed the diverter valve WDV-001 between WP-001 and WRV-001, and joined the pipe.",
+    "Added the ball valve V-001.", "Changed the position of TV-001 in Drain mode from To right to To bottom."];
   expect(revisionDraft(after)).toEqual(expected);
   const changes = changeRows(before,after,{moved:false,state:"s2"});
   expect(changes.map(r=>r.text)).toEqual(expected);
@@ -225,7 +225,7 @@ it("names unnamed lines from their ends and keeps independent changes to a joine
   expect(changeRows(blank,next).map(r=>r.text)).toEqual(["Added a junction.","Added the line from a junction to a loose end."]);
   const after = edited([{op:"delete",id:"p2"},{op:"set_line",line:"l1",size:"2 in"}],loop);
   expect(changeRows(loop,after).map(r=>r.text)).toEqual([
-    "Removed the ball valve WBV-001 between WPU-001 and WTK-001, and joined the pipe.",
+    "Removed the ball valve WV-001 between WP-001 and WTK-001, and joined the pipe.",
     "Changed the size of the Water line from unspecified to 2 in."]);
 });
 
@@ -233,9 +233,9 @@ it("names every changed line in a fluid circuit by its ends", () => {
   const air = edited([{op:"set_line",line:"l1",fluid:"air"}],loop);
   const rows = changeRows(air,loop).filter(r => r.difference.field === "fluid");
   expect(rows.map(r => r.text)).toEqual([
-    "Changed the fluid of the Water line from WPU-001 to WBV-001 from Compressed air to Water.",
-    "Changed the fluid of the Water line from WBV-001 to WTK-001 from Compressed air to Water.",
-    "Changed the fluid of the Water line from WTK-001 to WPU-001 from Compressed air to Water."
+    "Changed the fluid of the Water line from WP-001 to WV-001 from Compressed air to Water.",
+    "Changed the fluid of the Water line from WV-001 to WTK-001 from Compressed air to Water.",
+    "Changed the fluid of the Water line from WTK-001 to WP-001 from Compressed air to Water."
   ]);
 });
 
@@ -273,7 +273,7 @@ it("keeps references in file extensions and child snapshots out of the written l
   const next = {...loop,more:{linked:{part:"p1",line:"l1"}},children:[{drawing:{id:"s2"}}],
     doc:{...loop.doc,parts:loop.doc.parts.map((p,i)=>i === 0 ? {...p,order:"l2"} : p)}};
   const texts = changeRows(loop,next).map(r=>r.text);
-  expect(texts).toEqual(["Changed additional settings of the pump WPU-001.",
+  expect(texts).toEqual(["Changed additional settings of the pump WP-001.",
     "Changed the child schematics.", "Changed additional settings of the drawing."]);
 });
 
@@ -303,11 +303,11 @@ it("asks before applying automatic names to issued parts, supports both answers 
     app.askRename = (q,answer) => { questions.push(...q.renames.map(r => q.label + ": " + r.before + " to " + r.after)); reply = answer; };
     const change = () => app.commitNames({naming:setLetters(app.naming,"ball-valve","VV",app.doc)});
     change();
-    expect(questions).toEqual(["1: WBV-001 to WVV-001"]);
+    expect(questions).toEqual(["1: WV-001 to WVV-001"]);
     expect(app.drawing).toBe(before);
     reply!([]);
-    expect(revisionDraft(app.file())).toContain("Kept WBV-001 as the fixed name of the part.");
-    expect(partNames(app.doc,app.names).get("p2")).toBe("WBV-001");
+    expect(revisionDraft(app.file())).toContain("Kept WV-001 as the fixed name of the part.");
+    expect(partNames(app.doc,app.names).get("p2")).toBe("WV-001");
     app.undo();
     expect(app.drawing).toBe(before);
     change();
@@ -335,8 +335,8 @@ it("asks about issued parts during renumbering and leaves new parts free to chan
     const asked: string[] = [];
     app.askRename = (q,reply) => { asked.push(q.renames.map(r => r.before).join(", ")); reply([]); };
     app.commitNames({doc:numberAgain(app.doc,app.names)});
-    expect(asked).toEqual(["PU-001, PU-002"]);
-    expect([...partNames(app.doc, app.names).values()]).toEqual(["PU-001","PU-002"]);
+    expect(asked).toEqual(["P-001, P-002"]);
+    expect([...partNames(app.doc, app.names).values()]).toEqual(["P-001","P-002"]);
     app.commit({...app.doc, parts:[...app.doc.parts,{id:"p3",type:"tank",angle:0,at:[250,0]}]});
     app.commitNames({naming:setLetters(app.naming,"tank","RT",app.doc)});
     expect(asked).toHaveLength(1);
@@ -358,8 +358,8 @@ it("reviews all proposed names once, using the saved names after an earlier rena
     change("PP");
     const before = app.drawing;
     change("FP");
-    expect(questions).toEqual([["PU-001 → PP-001","PU-002 → PP-002"], ["PU-001 → FP-001","PU-002 → FP-002"]]);
-    expect([...partNames(app.doc,app.names).values()]).toEqual(["PU-001","FP-002"]);
+    expect(questions).toEqual([["P-001 → PP-001","P-002 → PP-002"], ["P-001 → FP-001","P-002 → FP-002"]]);
+    expect([...partNames(app.doc,app.names).values()]).toEqual(["P-001","FP-002"]);
     app.undo();
     expect(app.drawing).toBe(before);
   } finally { vi.unstubAllGlobals(); }

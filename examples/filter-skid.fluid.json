@@ -51,5 +51,5 @@
   ],
   "revisions": [],
   "children": [],
-  "library": {"types": [], "symbols": [], "naming": {}}
+  "library": {"types": [], "symbols": [], "naming": {"style": "fluiddraw-2"}}
 }

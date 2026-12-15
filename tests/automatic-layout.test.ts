@@ -95,7 +95,7 @@ describe("automatic layout", () => {
   it("clears bends only where a part moved, including a named selection", () => {
     const bends: Vec[] = [[100,210],[40,210]];
     const file = {...loop,doc:{...loop.doc,lines:loop.doc.lines.map(l => ({...l,bends}))}};
-    const result = edited([{op:"layout",parts:["WPU-001"]}],file);
+    const result = edited([{op:"layout",parts:["WP-001"]}],file);
     expect(result.doc.parts.slice(1)).toEqual(file.doc.parts.slice(1));
     expect(result.doc.parts[0]!.at).not.toEqual(file.doc.parts[0]!.at);
     expect(result.doc.lines.map(l => l.bends)).toEqual([[],bends,[]]);

@@ -11,10 +11,10 @@ it("returns final generated names, new identifiers and findings from an ordered 
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error(result.message);
   expect(result.created).toHaveLength(6);
-  expect(result.created[0]).toEqual({kind: "part", id: "p1", name: "WPU-001"});
+  expect(result.created[0]).toEqual({kind: "part", id: "p1", name: "WP-001"});
   expect(result.problems).toEqual([]);
   expect(result.file.states[0]?.set).toEqual({p1: "running", p2: "open"});
-  const deleted = edited([{op: "delete", id: "wpu-001"}], result.file);
+  const deleted = edited([{op: "delete", id: "wp-001"}], result.file);
   expect(deleted.states[0]?.set.p1).toBeUndefined();
   expect(deleted.doc.lines[0]?.from).toHaveProperty("point");
 });
@@ -44,7 +44,7 @@ it("splits a pipe at a tee and inserts a part using the editor's split rules", (
 it("sets all supported fields, clears values and propagates a new fluid", () => {
   const file = edited([{op: "add_fluid", id: "brine", name: "Brine", letter: "B", color: "#cba"},
     {op: "set_line", line: "l1", fluid: "brine", size: "DN 25", material: "Copper", length: "3 ft", pressure: "20 psi", pressureRating: "2 bar g"},
-    {op: "set_part", part: "BBV-001", size: "1 in", pressureRating: {value: "16 bar g", marks: ["design"]}, makerModel: "Type A"}], loop);
+    {op: "set_part", part: "BV-001", size: "1 in", pressureRating: {value: "16 bar g", marks: ["design"]}, makerModel: "Type A"}], loop);
   expect(file.doc.lines.every((l) => l.fluid === "brine")).toBe(true);
   expect(file.doc.parts[1]?.pressureRating?.[0]?.marks).toEqual(["design"]);
   expect(file.doc.parts[1]?.makerModel?.[0]?.value).toBe("Type A");
@@ -56,7 +56,7 @@ it("sets all supported fields, clears values and propagates a new fluid", () => 
 });
 
 it("accepts a relation beside the type and an absolute turn angle", () => {
-  const file = edited([add("pump", 0), {op: "add_part", type: "filter", right_of: "PU-001", gap: 80},
+  const file = edited([add("pump", 0), {op: "add_part", type: "filter", right_of: "P-001", gap: 80},
     {op: "turn_part", part: "FL-001", angle: 270}]);
   expect(file.doc.parts[1]).toMatchObject({angle: 270, at: [120, 0]});
 });
@@ -68,7 +68,7 @@ it("allocates the suggested number before assigning a typed name", () => {
 
 it("edits state names and inheritance, renames parts, turns and moves them", () => {
   const file = edited([{op: "add_state", name: "Stop"}, {op: "rename_state", state: "Stop", name: "Test"},
-    {op: "set_position", part: "WBV-001", state: "Test", position: "closed"},
+    {op: "set_position", part: "WV-001", state: "Test", position: "closed"},
     {op: "rename_part", part: "p1", name: "Supply"}, {op: "turn_part", part: "Supply", by: -90},
     {op: "move_part", part: "Supply", at: [20, 60]}, {op: "set_title", title: "Test loop"}], loop);
   expect(file.states[1]).toEqual({id: "s2", name: "Test", set: {p2: "closed"}});
@@ -83,14 +83,14 @@ it("edits state names and inheritance, renames parts, turns and moves them", () 
 
 it.each([
   {op: "add_part", type: "vessel", at: [0,0]}, {op: "add_part", type: "tank", angle: 10, at: [0,0]},
-  {op: "add_part", type: "pump", name: "WBV-001", at: [20,20]},
+  {op: "add_part", type: "pump", name: "WV-001", at: [20,20]},
   {op: "add_part", type: "pump", at: {above: "missing"}}, {op: "add_part", type: "pump", at: {below: "p1", gap: -1}},
   {op: "connect", from: port("p1", "bad"), to: port("p2", "a")}, {op: "connect", from: port("p2", "a"), to: port("p2", "a")},
   {op: "connect", from: port("p1", "out"), to: port("p2", "a")}, {op: "connect", from: {line: "l1", at: [20,0]}, to: {point: [60,40]}},
   {op: "connect", from: {junction: "missing"}, to: {point: [10,0]}},
   {op: "insert_part", part: "p2", line: "l1"}, {op: "delete", id: "missing"},
   {op: "move_part", part: "p1", at: [1e20,0]}, {op: "turn_part", part: "p1", by: 45},
-  {op: "rename_part", part: "p1", name: "WBV-001"}, {op: "rename_part", part: "p1", name: " new "},
+  {op: "rename_part", part: "p1", name: "WV-001"}, {op: "rename_part", part: "p1", name: " new "},
   {op: "set_line", line: "l1", fluid: "missing"}, {op: "set_line", line: "l20", size: "1 cm"}, {op: "set_line", line: "l1"},
   {op: "set_line", line: "l1", pressure: "one atmosphere"}, {op: "set_part", part: "p1", material: "steel"},
   {op: "set_part", part: "p1", pressureRating: {value: "15 psig", marks: ["fake"]}},

@@ -13,7 +13,7 @@ import { randomDocuments } from "./random-ops";
 
 const example: Schematic = deepFreeze({
   ...newSchematic("Cooling water loop"),
-  fluids: BUILT_IN_FLUIDS,
+  fluids: BUILT_IN_FLUIDS, naming: DEFAULT_NAMING, library: { types: [], symbols: [], naming: {} },
   lastId: { part: 5, junction: 1, line: 4, state: 1 },
   doc: {
     parts: [
@@ -123,7 +123,7 @@ describe("step 2: writing a file", () => {
   ],
   "revisions": [],
   "children": [],
-  "library": {"types": [], "symbols": [], "naming": {}}
+  "library": {"types": [], "symbols": [], "naming": {"style": "fluiddraw-2"}}
 }
 `);
   });

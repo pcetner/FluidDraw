@@ -263,9 +263,9 @@ describe("port paths, positions and checks",() => {
     expect(symbolChecks(drawing,draft,type)).toEqual([{text:"The symbol has no port.",cause:{tool:"port"},error:false}]);
     const e=tools(); e.choose("port"); click(e,[30,0]);
     expect(symbolChecks(drawing,draft,e.type)).toContainEqual(expect.objectContaining({cause:{port:0},error:false}));
-    const invalid=symbolChecks(drawing,draft,{...type,name:"",letters:"PU"});
+    const invalid=symbolChecks(drawing,draft,{...type,name:"",letters:"TK"});
     expect(invalid.filter(f=>f.error).map(f=>f.cause.field)).toEqual(["Name","Letters for names"]);
-    expect(invalid.find(f=>f.cause.field==="Letters for names")?.text).toContain("Pump");
+    expect(invalid.find(f=>f.cause.field==="Letters for names")?.text).toContain("Tank");
   });
   it("compares rendered positions, changes their order and removes obsolete visibility and fill rules",() => {
     let t=addPosition(addPosition(type));

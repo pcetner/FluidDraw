@@ -115,7 +115,7 @@ it("refuses used types with the part list and removes name overrides when deleti
   }
   for (const action of [
     () => addType(first, valve), () => addType(first, {...valve, id: "other", name: "TEST VALVE"}),
-    () => addType(first, {...valve, id: "other", name: "Other", letters: "pu"}),
+    () => addType(first, {...valve, id: "other", name: "Other", letters: "tk"}),
     () => changeType(first, valve.id, {...valve, id: "renamed"}), () => changeType(first, "pump", valve),
     () => deleteType(first, "tank"), () => duplicateType(first, valve.id, "v", "V", "VV"),
     () => restoreSymbol(first, "pump", "isa"), () => setSymbol(first, valve.id, "isa", valve.shapes),

@@ -13,7 +13,7 @@ import { allTypes } from "../core/parts";
 import type { Schematic } from "../core/file";
 import { DEFAULT_TITLE, newSchematic } from "../core/file";
 import type { Fluid, Names, Naming } from "../core/names";
-import { settle } from "../core/names";
+import { settle, usePresentLetters } from "../core/names";
 import type { Drawing, State } from "../core/states";
 import { defaultState, findState, followParts } from "../core/states";
 import { History } from "./history";
@@ -271,8 +271,10 @@ export class App {
   ): void | Promise<void> {
     if (this.revisionCompare || this.childPath.length || this.childFocus) { this.readOnlyMessage(); return; }
     this.cancelPending();
-    const style = next.style ?? this.style, fluids = next.fluids ?? this.fluids, naming = next.naming ?? this.naming;
-    const doc = settle(cleanSections(next.doc,this.doc), { fluids, naming }, { doc: this.doc, names: this.names }, {...next.states[0]?.set,...next.states.find(s => s.id === this.stateId)?.set},this.stateId);
+    const style = next.style ?? this.style, fluids = next.fluids ?? this.fluids;
+    const was = { doc: this.doc, names: this.names };
+    const { doc: renamed, naming } = usePresentLetters(cleanSections(next.doc,this.doc), next.naming ?? this.naming, was);
+    const doc = settle(renamed, { fluids, naming }, was, {...next.states[0]?.set,...next.states.find(s => s.id === this.stateId)?.set},this.stateId);
     const before = this.history.present;
     const apply = (approved: Document) => {
       if (this.history.present !== before || this.revisionCompare) return;

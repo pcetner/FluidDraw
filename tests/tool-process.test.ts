@@ -96,7 +96,7 @@ it("runs the command-line examples and returns the documented exit codes", async
   expect(cli(["edit", name, "-"], JSON.stringify([...loopOps, {op: "delete", id: "bad"}]))).toMatchObject({code: 2, err: expect.stringMatching(/Operation \d+ failed/)});
   expect(await readFile(join(root, name))).toEqual(original);
   await writeFile(join(root, "ops.json"), JSON.stringify(loopOps));
-  expect(cli(["edit", name, "ops.json"])).toMatchObject({code: 0, out: expect.stringContaining("WPU-001")});
+  expect(cli(["edit", name, "ops.json"])).toMatchObject({code: 0, out: expect.stringContaining("WP-001")});
   expect(cli(["save_revision", name, "--label", "A", "--author", "Lee"]).out).toBe("Saved revision A.\nFirst revision.\n");
   expect(cli(["revisions", name]).out).toMatch(/Revision A .*Lee/);
   expect(cli(["compare", name, "A", "now"]).out).toBe("No changes.\n");
@@ -104,15 +104,15 @@ it("runs the command-line examples and returns the documented exit codes", async
   expect(cli(["save_revision", name, "--changes", "Review copy."]).out).toContain("Review copy.");
   const comparison = cli(["compare", name, "A", "2"]).out;
   expect(comparison).toContain("from Initial to Review");
-  expect(comparison).toContain("Moved WPU-001 from (0, 0) to (0, 40).");
+  expect(comparison).toContain("Moved WP-001 from (0, 0) to (0, 40).");
   expect(cli(["check", name])).toEqual({code: 0, out: "No problems found.\n", err: ""});
-  expect(cli(["describe", name]).out).toContain("WBV-001 port a");
+  expect(cli(["describe", name]).out).toContain("WV-001 port a");
   expect(cli(["render", name, "--state", "missing"]).code).toBe(2);
   expect(cli(["render", name, "--out", "cli.svg"]).code).toBe(0);
   expect(await readFile(join(root, "cli.svg"), "utf8")).toContain("<svg");
   expect(cli(["new", "blank.fluid.json"]).code).toBe(0);
   const differences = cli(["diff", "blank.fluid.json", name]).out;
-  expect(differences).toContain("WPU-001 (p1) was added.");
+  expect(differences).toContain("WP-001 (p1) was added.");
   expect(differences).toContain("The second file has 2 more revisions.");
   expect(differences).not.toContain("snapshot");
   expect(cli(["edit", name, "-"], '[{"op":"set_line","line":"l1","pressure":"30 psig","pressureRating":"20 psig"}]').code).toBe(1);
@@ -304,19 +304,19 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect((await call("save_revision", {})).isError).toBe(true);
     const rows = changes.content[0].text.split("\n");
     expect(rows).toHaveLength(8);
-    expect(rows).toContain("Part p1 WPU-001 (pump) at (0, 0)");
-    expect(rows).toContain("Line l1: WPU-001 port out to WBV-001 port a");
+    expect(rows).toContain("Part p1 WP-001 (pump) at (0, 0)");
+    expect(rows).toContain("Line l1: WP-001 port out to WV-001 port a");
     expect(rows).toContain("State s2 Drain mode");
     expect(rows.at(-1)).toBe("No problems found.");
     expect((await call("check_schematic", {})).content[0].text).toBe("No problems found.");
-    expect((await call("describe_schematic", {})).content[0].text).toContain("out -> WBV-001 port a");
+    expect((await call("describe_schematic", {})).content[0].text).toContain("out -> WV-001 port a");
     const replyFlow=await call("describe_schematic", {flow:"Drain mode"});
     const flow=JSON.parse(replyFlow.content[0].text);
     expect(replyFlow.structuredContent).toEqual(flow);
     expect(flow).toMatchObject({state:"s2",lines:{l1:"none",l2:"none",l3:"none"}});
     expect(JSON.parse(cli(["flow",path,"--state","Drain mode"]).out)).toEqual(flow);
     expect(JSON.parse(cli(["flow",path]).out).lines).toEqual({l1:"forward",l2:"forward",l3:"forward"});
-    expect(cli(["describe",path]).out).toContain("l1 carries flow from WPU-001 to WBV-001.");
+    expect(cli(["describe",path]).out).toContain("l1 carries flow from WP-001 to WV-001.");
     expect((await call("list_part_types", {})).content[0].text).toContain("pressure-gauge");
     expect((await call("compare_schematics", {other: path})).content[0].text).toBe("No changes.");
     const working = JSON.parse(await readFile(join(root,path), "utf8"));
@@ -328,8 +328,8 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect(await readFile(dest, "utf8")).toBe(svg);
     await call("edit_schematic", {operations:[{op:"delete",id:"p2"},{op:"set_position",part:"p1",state:"Drain mode",position:"running"}]});
     expect((await call("compare", {from:"A",to:"now"})).content[0].text).toBe(
-      "Removed the ball valve WBV-001 between WPU-001 and <script>Tank</script>, and joined the pipe.\n" +
-      "Changed the position of WPU-001 in Drain mode from Stopped to Running.");
+      "Removed the ball valve WV-001 between WP-001 and <script>Tank</script>, and joined the pipe.\n" +
+      "Changed the position of WP-001 in Drain mode from Stopped to Running.");
     expect((await call("edit_schematic", {operations: [{op: "turn_part", part: "p8", by: 90}]}))).toMatchObject({isError: true, content: [{type: "text", text: expect.stringContaining("Operation 1 failed.")}]});
     expect((await call("describe_schematic", {path: "../escape.fluid.json"})).isError).toBe(true);
   } finally { await server.end(); }

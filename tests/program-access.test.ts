@@ -15,7 +15,7 @@ import tokens from "../src/shared/tokens.css?raw";
 import symbolCss from "../src/editor/symbol.css?raw";
 
 it("describes port endpoints, marked values, geometry, inherited positions and state differences", () => {
-  expect(describe(loop)).toContain("out -> WBV-001 port a (l1)");
+  expect(describe(loop)).toContain("out -> WV-001 port a (l1)");
   const text = describe(drainMode);
   for (const value of [drainMode.title, "Water (water)", "pump (p1) at (-140, 0)", "junction j1 (l1)", "142 psig (measured)",
     "WPU-001 changes from running to stopped", "Open valves: WBV-001, WBV-002", "Closed valves: WBV-002"]) expect(text).toContain(value);
@@ -91,8 +91,8 @@ it("matches by identifier and distinguishes property, position and layout change
 
 it("reports a new visible part name when only its fluid changed", () => {
   const after = edited([{op: "set_line", line: "l1", fluid: "air"}], loop);
-  expect(diff(loop, after)).toContainEqual({entity: "part", kind: "changed", id: "p1", name: "APU-001",
-    field: "name", before: "WPU-001", after: "APU-001"});
+  expect(diff(loop, after)).toContainEqual({entity: "part", kind: "changed", id: "p1", name: "AP-001",
+    field: "name", before: "WP-001", after: "AP-001"});
 });
 
 it("uses the shared page colors in both themes and keeps core imports independent of the editor", () => {

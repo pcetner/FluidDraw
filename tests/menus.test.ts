@@ -254,7 +254,7 @@ describe("the position of a part in every state", () => {
     app.showState(app.states[0]!.id);
     const valve = app.doc.parts[1]!;
     const changed = switchPositionIn(app, drain.id, valve)!;
-    expect(changed.text).toBe("BV-001 is now closed in Drain mode.");
+    expect(changed.text).toBe("V-001 is now closed in Drain mode.");
     expect(changed.also).toBeNull();
     expect(app.stateId).toBe(app.states[0]!.id);
     expect(positionsInStates(app, valve).map((row) => [row.position.id, row.set])).toEqual([["open", true], ["closed", true]]);
@@ -268,7 +268,7 @@ describe("the position of a part in every state", () => {
     const valve = app.doc.parts[1]!;
     expect(app.stateId).toBe(drain.id);
     const changed = switchPositionIn(app, app.states[0]!.id, valve)!;
-    expect(changed.text).toBe("BV-001 is now closed in Default State.");
+    expect(changed.text).toBe("V-001 is now closed in Default State.");
     expect(changed.also?.names).toEqual([drain.name]);
     changed.also!.keepOld();
     expect(positionsInStates(app, valve).map((row) => row.position.id)).toEqual(["closed", "open"]);
@@ -293,13 +293,13 @@ describe("the properties panel", () => {
     app.select(["p2"]);
     const model = panel(app)!;
     if (model.kind !== "part") throw new Error(model.kind);
-    expect(model.title).toBe("BV-001");
+    expect(model.title).toBe("V-001");
     expect(model.sub).toBe("Ball valve");
     expect(model.ports).toBe("1 of 2 ports connected");
-    expect(model.name).toEqual({ name: "BV-001", typed: false, suggestion: "BV-001" });
+    expect(model.name).toEqual({ name: "V-001", typed: false, suggestion: "V-001" });
     expect(model.card!.stateName).toBe("State 2");
     expect(model.others.map((row) => row.name)).toEqual(["Default State"]);
-    expect(model.links.map((link) => [link.label, link.port])).toEqual([["PU-001", "a"]]);
+    expect(model.links.map((link) => [link.label, link.port])).toEqual([["P-001", "a"]]);
     app.select(["p4"]);
     const gauge = panel(app)!;
     expect(gauge.kind === "part" && gauge.card).toBeNull();
@@ -336,8 +336,8 @@ describe("the properties panel", () => {
     const app = plant();
     app.select(["l1"]);
     expect(panel(app)).toMatchObject({
-      kind: "line", title: "Line", sub: "PU-001 to BV-001", automatic: true,
-      ends: [{ which: "from", text: "PU-001", detail: "Port out", part: "p1" }, { which: "to", text: "BV-001", detail: "Port a", part: "p2" }],
+      kind: "line", title: "Line", sub: "P-001 to V-001", automatic: true,
+      ends: [{ which: "from", text: "P-001", detail: "Port out", part: "p1" }, { which: "to", text: "V-001", detail: "Port a", part: "p2" }],
     });
     expect(autoRoute(app, ["l1"])).toBe(0);
   });
