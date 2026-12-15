@@ -36,10 +36,10 @@ function drawPart(p, changed) {
   const pos = POSITIONS[p.kind] && posOf(p.kind, position(id, p.id));
   const cls = ["part", p.kind, pos?.[2] ?? "", S.sel.includes(p.id) ? "sel" : "", changed && !changed.includes(p.id) ? "faint" : "", S.diff && DIFF[p.id] ? `d-${DIFF[p.id]}` : ""].join(" ");
   const w = p.w ?? 24, h = p.h ?? 24, ly = p.ly ?? 26, hh = p.kind === "ball" ? 11 : h;
-  if (p.kind === "skid") return `<g class="${cls}" data-part="sk" transform="translate(${p.x} ${p.y})"><rect class="block" x="-55" y="-35" width="110" height="70" rx="3"/><text y="-2" style="font-size:12.5px;font-weight:600;fill:currentColor">Filter skid</text><text y="14">Revision 2</text>${[[-55, 0], [55, 0], [0, 35]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="currentColor"/>`).join("")}${S.sel.includes("sk") ? '<rect class="halo" x="-61" y="-41" width="122" height="82" rx="7"/>' : ""}</g>`;
+  if (p.kind === "skid") return `<g class="${cls}" data-part="sk" transform="translate(${p.x} ${p.y})">${S.flash.includes("sk") ? '<rect class="flash" x="-55" y="-35" width="110" height="70" rx="3"/>' : ""}<rect class="block" x="-55" y="-35" width="110" height="70" rx="3"/><text y="-2" style="font-size:12.5px;font-weight:600;fill:currentColor">Filter skid</text><text y="14">Revision 2</text>${[[-55, 0], [55, 0], [0, 35]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="currentColor"/>`).join("")}${S.sel.includes("sk") ? '<rect class="halo" x="-61" y="-41" width="122" height="82" rx="7"/>' : ""}</g>`;
   let label = "";
   if (changed?.includes(p.id)) label = `<text class="change" y="${p.cy ?? (ly > 0 ? ly + 15 : ly - 14)}">${posOf(p.kind, position(S.from, p.id))[1]} to ${pos[1].toLowerCase()}</text>`;
-  return `<g class="${cls}" data-part="${p.id}" transform="translate(${p.x} ${p.y})"><rect class="hit" x="${-w}" y="${-h}" width="${w * 2}" height="${h * 2}"/><g class="sym">${SYMBOLS[p.kind]}</g><text y="${ly}"${p.lx ? ` x="${p.lx}" style="text-anchor:start"` : ""}>${p.name}</text>${label}${S.sel.includes(p.id) ? `<rect class="halo" x="${-w - 4}" y="${-hh - 5}" width="${w * 2 + 8}" height="${hh * 2 + 10}" rx="6"/>` : ""}${S.flash.includes(p.id) ? `<circle class="flash" r="32"/>` : ""}</g>`;
+  return `<g class="${cls}" data-part="${p.id}" transform="translate(${p.x} ${p.y})"><rect class="hit" x="${-w}" y="${-h}" width="${w * 2}" height="${h * 2}"/>${S.flash.includes(p.id) ? `<g class="flash">${SYMBOLS[p.kind]}</g>` : ""}<g class="sym">${SYMBOLS[p.kind]}</g><text y="${ly}"${p.lx ? ` x="${p.lx}" style="text-anchor:start"` : ""}>${p.name}</text>${label}${S.sel.includes(p.id) ? `<rect class="halo" x="${-w - 4}" y="${-hh - 5}" width="${w * 2 + 8}" height="${hh * 2 + 10}" rx="6"/>` : ""}</g>`;
 }
 function drawLine(l, changed) {
   const cls = ["wire", l.fluid, S.sel.includes(l.id) ? "sel" : "", S.got.includes(l.id) && S.paste ? "got" : "", changed ? "faint" : "", S.diff && DIFF[l.id] ? `d-${DIFF[l.id]}` : ""].join(" ");
@@ -112,7 +112,7 @@ function statesBar() {
   if (S.compare) return `<div class="float" id="states"><span class="second">From</span>${pick("from")}${ib("swap", "Swap the two states", "swap")}<span class="second">To</span>${pick("to")}<i class="bar"></i><button type="button" class="btn" data-do="done">Done</button></div>`;
   if (S.diff) return `<div class="float" id="states"><span class="second" style="color:var(--ink)">Revision 3 to now</span><i class="bar"></i><span class="second"><i class="sw go"></i> 2 added</span><span class="second"><i class="sw stop"></i> 1 removed</span><span class="second"><i class="sw change"></i> 2 changed</span><i class="bar"></i><button type="button" class="btn" data-do="done">Done</button></div>`;
   if (S.empty) return `<div class="float" id="states"><button type="button" class="tab on">Default State</button>${ib("plus", "Add a state", "soon")}</div>`;
-  return `<div class="float" id="states"><div class="tabs">${states.map((s) => `<button type="button" class="tab ${s.id === S.state ? "on" : ""}" data-do="state" data-arg="${s.id}" data-ctx="statemenu">${esc(s.name)}</button>${s.id === S.state ? ib("more", `Menu for ${esc(s.name)}`, "menu", "state", `aria-expanded="${S.menu === "state"}"`) : ""}`).join("")}</div>${ib("plus", "Add a state", "addstate")}<i class="bar"></i><button type="button" class="tab" data-do="compare" title="Show what changes between two states">Compare</button></div>`;
+  return `<div class="float" id="states"><div class="tabs">${states.map((s) => s.id === S.state ? `<button type="button" class="tab on" data-do="menu" data-arg="state" data-tab="${s.id}" title="Menu for ${esc(s.name)}" aria-haspopup="menu" aria-expanded="${S.menu === "state"}">${esc(s.name)}${i("down")}</button>` : `<button type="button" class="tab" data-do="state" data-arg="${s.id}" data-tab="${s.id}">${esc(s.name)}</button>`).join("")}</div>${ib("plus", "Add a state", "addstate")}<i class="bar"></i><button type="button" class="tab" data-do="compare" title="Show what changes between two states">Compare</button></div>`;
 }
 const UNIT_NAMES = { typed: "Units as typed", metric: "Metric", us: "US" };
 const PROBLEMS = [["v3", "WBV-003 has no size."], ["a3", "The air line from ABV-001 has no pressure rating."]];
@@ -393,8 +393,8 @@ document.addEventListener("click", (e) => {
   set({ sel: id ? [id] : [], menu: null, panel: null, value: null });
 });
 app.addEventListener("contextmenu", (e) => {
-  const tab = e.target.closest(".tab[data-arg]");
-  if (tab) { e.preventDefault(); set({ state: tab.dataset.arg, menu: "state" }); render(); return; }
+  const tab = e.target.closest(".tab[data-tab]");
+  if (tab) { e.preventDefault(); set({ state: tab.dataset.tab, menu: "state" }); render(); return; }
   if (e.target.closest(".float,#top,#editor") || S.compare || S.diff) return;
   e.preventDefault();
   const id = e.target.closest("[data-part]")?.dataset.part ?? e.target.closest("[data-line]")?.dataset.line, a = app.getBoundingClientRect();

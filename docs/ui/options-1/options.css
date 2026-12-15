@@ -13,7 +13,6 @@ main h3{font-size:14px;margin:0}
 .pick button:hover{border-color:var(--line-2);color:var(--ink)}
 .pick button[aria-pressed=true]{background:var(--sand-soft);color:var(--sand);border-color:transparent;font-weight:600}
 main .say{color:var(--ink);min-height:21px}
-.rec{font-size:12px;color:var(--ink-3);font-weight:400;margin-left:4px}
 
 /* 1. the drawing */
 .stage{position:relative;margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;height:600px;
@@ -27,21 +26,10 @@ main .say{color:var(--ink);min-height:21px}
 .states,.demo{display:flex;align-items:center;gap:2px;padding:4px;font-size:13px}
 .ring{fill:none;stroke:var(--sand);stroke-width:1.6;opacity:0;animation:ring 1.3s ease-out}
 @keyframes ring{15%{opacity:1}100%{opacity:0}}
-/* A: the colors turn from old to new while the rest is faint */
-#draw.A .sym,#draw.A .sym .s{transition:fill .7s cubic-bezier(.4,0,.2,1)}
-#draw.A .part,#draw.A .wire{transition:opacity .45s}
-#draw.A.run .part,#draw.A.run .wire{transition:opacity .12s}
-#draw.A.run .part:not(.hot),#draw.A.run .wire{opacity:.22}
-/* B: the outline of the part itself lights up */
+/* The outline of the part lights up for half a second and fades in a quarter of a second. */
 .halo,.halo .n,.halo .f{fill:none}
-.halo{stroke:var(--sand);stroke-width:13;stroke-linejoin:round;stroke-linecap:round;opacity:0;animation:halo 1.5s ease-out}
-@keyframes halo{12%{opacity:.55}45%{opacity:.55}100%{opacity:0}}
-/* C: a label stays for some seconds */
-.was rect{fill:var(--panel);stroke:var(--line-2)}
-#draw .was text{font-size:11.5px;fill:var(--ink);text-anchor:middle}
-.was{animation:was .2s ease-out}
-@keyframes was{from{opacity:0}}
-@media (prefers-reduced-motion:reduce){#draw *{transition:none!important}.was{animation:none}}
+.halo{stroke:var(--sand);stroke-width:13;stroke-linejoin:round;stroke-linecap:round;opacity:0;animation:halo .75s linear}
+@keyframes halo{0%{opacity:0}8%{opacity:.55}67%{opacity:.55}100%{opacity:0}}
 
 /* 2. the state bar */
 .bars{display:grid;gap:30px;margin-top:18px}
@@ -55,10 +43,7 @@ main .say{color:var(--ink);min-height:21px}
 .vbar{width:1px;height:20px;background:var(--line);margin:0 4px;flex:none}
 .idle{pointer-events:none}
 .demo .tab.on+.icon{color:var(--sand)}
-.joined{display:flex;background:var(--sand-soft);border-radius:7px;height:32px;flex:none}
-.joined .tab.on{background:none;padding-right:6px}
-.joined .open{width:30px;display:grid;place-items:center;color:var(--sand);border-radius:7px}
-.joined .open:hover,.joined .open[aria-expanded=true],.one:hover,.one[aria-expanded=true]{background:rgba(224,208,176,.2)}
+.one:hover,.one[aria-expanded=true]{background:rgba(224,208,176,.2)}
 .pop.float{position:absolute;bottom:calc(100% + 6px);width:190px;padding:5px;z-index:5}
 .pop button{display:flex;gap:10px;align-items:center;width:100%;height:29px;padding:0 9px;border-radius:6px}
 .pop button:hover{background:var(--raise)}
@@ -69,7 +54,7 @@ main .say{color:var(--ink);min-height:21px}
 /* 3. the RO unit */
 .ros{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:18px}
 .ro{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:var(--paper)}
-.ro p{color:var(--ink-2);margin-top:3px;min-height:63px}
+.ro p{color:var(--ink-2);margin-top:3px;min-height:42px}
 .ro svg{display:block;width:100%;margin-top:8px}
 .ro .big{border-radius:8px}
 .ro text{fill:var(--ink);text-anchor:middle;dominant-baseline:central;stroke:none}

@@ -15,7 +15,7 @@ These changes use only functions that the app already has. Each row can be a sep
 | Order | Change | Today | Accepted design |
 |---|---|---|---|
 | 1 | Page layout | Panels sit beside the drawing and make it smaller. | The drawing fills the window under the top bar. The panels float over it, 10 px from the edges. |
-| 2 | States bar | A row above the drawing, with Rename, Duplicate, arrows, and Delete always visible. | A floating bar at the bottom middle: the state tabs, a plus button, and Compare. The three dots on the open tab hold the other actions. |
+| 2 | States bar | A row above the drawing, with Rename, Duplicate, arrows, and Delete always visible. | A floating bar at the bottom middle: the state tabs, a plus button, and Compare. A click on the open tab opens a menu with the other actions. |
 | 3 | Part properties | A small card next to the selected part, for parts that have positions. | A panel on the right side that appears only when something is selected. It shows the position in the open state and in every other state. |
 | 4 | Parts library | On the right side, one card for each part. | On the left side, with a search field, groups, and three symbols in each row without boxes. The P key hides it. |
 | 5 | Drawings | A files panel on the left side. | A menu under the drawing title. The warning for a drawing that was never downloaded must stay visible in this menu. |
@@ -43,6 +43,46 @@ Leave out a control until its function works. For example, do not show the revis
 6. **Symbols in the library have no boxes.** A box appears only under the pointer.
 7. **Labels use normal sentence case.** The design has no headings in capital letters.
 8. **Every control shows a visible result.** If an action changes something that is not on the screen, a message says what changed.
+
+## Design changes of 2026-12-15
+
+Peter picked these four changes. [options-1/index.html](options-1/index.html) shows each one beside the old design, and every control on that page works.
+
+### 1. Parts that changed after a switch between states
+
+- The outline of each part that changed lights up. There are no circles.
+- Draw a copy of the symbol under the part, with no fill and a 13 px line in `--sand`.
+- The opacity goes from 0 to 0.55 in 0.06 s, stays until 0.5 s, and is 0 at 0.75 s. Peter asked for half a second and then a quick fade.
+- The color of the part changes at once.
+- A fast second switch removes the old outlines.
+
+### 2. Menu of a state
+
+- The open state is one button: the name and a small down arrow (12 px) inside the same box. There are no three dots.
+- A click anywhere on the open state opens or closes its menu. A click on another state opens that state.
+- F2 renames the open state, and a right-click on any state opens its menu. Double-click no longer renames, because the first click opens the menu.
+- Esc closes the menu, and the keyboard goes back to the state.
+
+### 3. RO unit symbol
+
+- The box and the four ports stay where they are.
+- The letters RO are in the center (20, 0), size 20, weight 600, and always visible.
+- The membrane is a dashed line from corner to corner, with a gap for the letters: (-40, -30) to (-1, -10.5), and (80, 30) to (41, 10.5). Each dash is 5 long with a space of 4.5.
+- The words Feed, Product, Reject, and Flush are not in the symbol. They appear beside their ports when the pointer is on the unit, in the same style as other port names.
+
+### 4. Values and units
+
+- Every value with a unit has a number field and a unit list in one control. This includes the tank capacity.
+- The list has only the common units: gal, L, m³, ft³, and in³ for capacity; psig, bar g, kPa g, psia, and bar a for pressure; in, mm, DN, and NPS for size.
+- The user can type any valid unit after the number. A unit is valid if it measures the same thing: any volume for a capacity, any pressure for a pressure rating, any length for a size. The typed unit then joins the list of that value.
+- Different ways to write a unit are the same. For example, in^3, in3, cu in, and cubic inches all become in³.
+- Big and small letters make no difference, except in the prefixes m (a thousandth) and M (a million). mPa is not MPa, and Ml is refused because it can mean mL or ML.
+- A unit that does not fit gives an error that names the unit and shows examples, such as: “psi” is not a unit for capacity. Use a unit such as gal, in³, or bbl.
+- The drawing shows the unit as typed or picked. A new unit keeps the number, and a link offers to convert it.
+- No pressure can be below a full vacuum. FluidDraw refuses -20 psig, and it checks the result of each conversion in the same way. A rounded full vacuum, such as -14.7 psig, is accepted.
+- Pressure units without a reference, such as psi and bar, stay as typed. FluidDraw offers no conversion between them and gauge or absolute units, because the reference is not known.
+
+The unit tables in `options-1/options.js` are a start. Check each factor against a standard before the app uses it.
 
 ## Not decided
 

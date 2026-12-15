@@ -149,7 +149,8 @@ label.lab,.lab{display:block;color:var(--ink-3);font-size:12px;margin-bottom:3px
 .tab{height:32px;padding:0 13px;border-radius:7px;color:var(--ink-2);white-space:nowrap;display:flex;align-items:center;gap:6px;flex:none}
 .tab:hover{color:var(--ink);background:var(--raise)}
 .tab.on{background:var(--sand-soft);color:var(--sand);font-weight:600}
-.tab.on+.icon{color:var(--sand)}
+.tab.on .i{width:12px;height:12px}
+.tab.on:hover,.tab.on[aria-expanded=true]{background:rgba(224,208,176,.2);color:var(--sand)}
 #states .bar{width:1px;height:20px;background:var(--line);margin:0 4px;flex:none}
 #states select.field{width:150px;border:0;background-color:var(--raise)}
 #states .second{padding:0 7px;white-space:nowrap}
@@ -226,8 +227,10 @@ td svg{width:34px;height:26px;display:block;overflow:visible}
 .node{fill:currentColor;stroke:none}
 .faint{opacity:.2}
 .part .change{font-size:var(--fs);font-weight:600;fill:var(--sand);text-anchor:middle}
-.flash{fill:none;stroke:var(--sand);stroke-width:1.6;opacity:0;animation:flash 1.3s ease-out}
-@keyframes flash{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+/* a part that changed: its outline lights up for half a second and fades in a quarter of a second */
+.flash,.flash .n,.flash .f{fill:none}
+.flash{stroke:var(--sand);stroke-width:13;stroke-linejoin:round;stroke-linecap:round;opacity:0;pointer-events:none;animation:flash .75s linear}
+@keyframes flash{0%{opacity:0}8%{opacity:.55}67%{opacity:.55}100%{opacity:0}}
 .plain .part.go .sym,.plain .part.stop .sym,.plain .part.pump .sym .s{fill:var(--paper)}
 .d-add,.d-add.part:hover{color:var(--go)!important} .d-del{color:var(--stop)!important} .d-chg{color:var(--change)!important}
 .d-add text{fill:var(--go)!important} .d-del text{fill:var(--stop)!important} .d-chg text{fill:var(--change)!important}
@@ -236,7 +239,6 @@ td svg{width:34px;height:26px;display:block;overflow:visible}
 .block{fill:var(--panel);stroke:currentColor;stroke-width:1.6}
 .jump{cursor:pointer}.jump text{fill:var(--ink-2);font-size:var(--fs)}.jump:hover text{fill:var(--sand)}
 
-@media (prefers-reduced-motion:reduce){.flash{animation-duration:.01s}}
 
 /* a narrow window, for example beside a chat. The Guide button then sits in the bottom row, under the states bar. */
 @media (max-width:1000px){
