@@ -388,6 +388,31 @@ export function repairLine(doc: Document, line: Line): Line {
   return sameRoute(bends,line.bends) ? line : {...line,bends};
 }
 
+/** Keep the first corner ahead of an open end or a junction that moves past it. The corner and the segment after it
+ *  move along, so the pipe does not turn back. `old` is the line in the drawing before the move. */
+export function keepCorners(before: Document, old: Line, doc: Document, line: Line): Line {
+  // The corners already moved with the whole pipe.
+  if (line.bends !== old.bends) return line;
+  for (const which of ["from","to"] as const) {
+    if (isPortEnd(old[which]) || isPortEnd(line[which]) || line.bends.length < 2) continue;
+    const was = resolveEnd(before,old[which])?.at, now = resolveEnd(doc,line[which])?.at;
+    const far = resolveEnd(doc,line[which === "from" ? "to" : "from"])?.at;
+    const bends = which === "from" ? [...line.bends] : [...line.bends].reverse(), [first,second] = bends;
+    if (!was || !now || !far || same(was,now) || same(was,first!)) continue;
+    const k = was[0] === first![0] ? 1 : 0;
+    if (was[1-k] !== first![1-k] || first![k] !== second![k]) continue;
+    const lead = first![k]!-was[k]!;
+    if ((first![k]!-now[k]!)*lead > 0) continue;
+    const level = now[k]!+lead, place = (across: number): Vec => k ? [across,level] : [level,across];
+    const next = bends[2] ?? far;
+    // The moved segment would pass the corner after it. Then the automatic route is better.
+    if ((next[k]!-second![k]!)*(next[k]!-level) <= 0) return {...line,bends:[]};
+    bends.splice(0,2,place(now[1-k]!),place(second![1-k]!));
+    line = {...line,bends:which === "from" ? bends : bends.reverse()};
+  }
+  return line;
+}
+
 /** The route of a user-routed line, or the plain automatic route, with nothing else on the page. */
 export function routeBetween(doc: Document, from: End, to: End, bends: readonly Vec[]): Vec[] {
   const a = resolveEnd(doc, from), b = resolveEnd(doc, to);

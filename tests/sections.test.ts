@@ -3,7 +3,7 @@ import { read, write, checkedWrite } from "../src/core/file";
 import { describe } from "../src/core/describe";
 import { diff } from "../src/core/diff";
 import { changeRows } from "../src/core/change-text";
-import { addLine, addPart, deleteItems, idSource, insertPart, moveItems, placePart, splitLine, teePart } from "../src/core/edit";
+import { addLine, addPart, deleteItems, idSource, insertPart, moveItems, placePart, setEnd, splitLine, teePart } from "../src/core/edit";
 import { flowOf } from "../src/core/flow";
 import { lineRoute, routesFor } from "../src/core/route";
 import { partNames } from "../src/core/names";
@@ -124,6 +124,30 @@ it("keeps a port name with its inner endpoint after a split in the open drawing"
   const doc = withSections(branch,branch.sections!.map(s => ({...s,collapsed:false})));
   const next = insertPart(addPart(doc,valve("new",150)),"new","pipe",[150,0],idSource())!;
   expect(cleanSections(next,doc).sections![0]!.portNames).toEqual({l1:"Feed"});
+});
+
+it("keeps the corners of a pipe ahead of its open end, with the sub-schematic open or collapsed",() => {
+  const at = (y: number) => ({point:[0,y] as const,use:"supply" as const});
+  for (const collapsed of [false,true]) {
+    const doc: Document = {parts:[{...valve("a",0),at:[140,280],angle:90},{...valve("b",0),at:[60,320]}],junctions:[],
+      lines:[{id:"air",from:at(0),to:{part:"a",port:"a"},bends:[[0,50],[140,50]]},{id:"in",from:{part:"a",port:"b"},to:{part:"b",port:"b"},bends:[]}],
+      sections:[{id:"s",name:"Skid",members:["a","b"],collapsed}]};
+    const move = (y: number) => {
+      const view = collapsed ? fold(doc) : doc, moved = setEnd(view,"air","from",{point:[0,y]});
+      if (!moved.ok) throw new Error("No move");
+      return (collapsed ? unfold(moved.doc,doc) : moved.doc).lines[0]!;
+    };
+    // The end stays before the corner, so the corner stays.
+    expect(move(30)).toMatchObject({from:at(30),bends:[[0,50],[140,50]]});
+    expect(move(60)).toMatchObject({from:at(60),bends:[[0,110],[140,110]]});
+    // The corners have no space before the valve. The pipe goes back to the automatic route.
+    expect(move(240)).toMatchObject({from:at(240),bends:[]});
+  }
+});
+
+it("moves the corners of a whole pipe by the same distance as the pipe",() => {
+  const doc: Document = {parts:[],junctions:[],lines:[{id:"l",from:{point:[0,0]},to:{point:[140,280]},bends:[[0,50],[140,50]]}]};
+  for (const y of [-100,-40,60,200]) expect(moveItems(doc,{parts:[],junctions:[],lines:["l"]},[0,y]).lines[0]!.bends).toEqual([[0,50+y],[140,50+y]]);
 });
 
 it("keeps a port name for the next pipe at the same port, with the sub-schematic open or collapsed",() => {

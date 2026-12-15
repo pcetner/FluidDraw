@@ -359,6 +359,17 @@ describe("the side that the user chose for a name", () => {
     }
   });
 
+  it("stays within 18 units of the center of its part when a name moves for two neighbors", () => {
+    const gauge = (id: string, x: number) => ({...part(id,"pressure-gauge",[x,10]),symbolSize:"small" as const,namePosition:"above" as const});
+    const d = doc({parts:[gauge("a",150),gauge("b",100),gauge("c",120)]});
+    const labels = placeLabels(d,wantedNames(d,new Map([["a","PG-407-AB"],["b","PG-408-A"],["c","PG1"]]),12));
+    const row = Math.max(...labels.map(l => l.box.y0));
+    for (const [i,l] of labels.entries()) {
+      if (l.box.y0 === row) expect(Math.abs((l.box.x0+l.box.x1)/2-d.parts[i]!.at[0])).toBeLessThanOrEqual(18);
+      for (const other of labels.slice(i+1)) expect(rectsOverlap(l.box,other.box)).toBe(false);
+    }
+  });
+
   it("comes before the name of a part that is earlier in the drawing", () => {
     // Both names want the space between the two parts.
     const d = doc({parts:[part("w","ball-valve",[0,-50]),valve("above")]}), labels = put(d);

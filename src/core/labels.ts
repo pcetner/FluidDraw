@@ -523,11 +523,13 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
       if (near.some(n => !n.way) || b && a!.way === b.way) continue;
       // First share the move, then try each name at its center.
       const own = b ? [0,-b.way*b.need,-a!.way*a!.need] : [-a!.way*a!.need/2,-a!.way*a!.need,0];
-      const row = own.map(x => [{k:i,x},...near.map(n => ({k:n.k,x:n.way*Math.max(0,n.need+n.way*x)}))].map(({k,x}) => ({k,x,side,
+      const row = own.map(x => [{k:i,x},...near.map(n => ({k:n.k,x:n.way*Math.max(0,n.need+n.way*x)}))].map(({k,x}) => ({k,side,
         rank:k === i ? ORDER.name.indexOf(side) : ranks[k]!,box:shiftBox(k === i ? box : placed[k]!.box,[x,0])}))).find(row => row.every(p => {
         const found: Obstacle[] = [], part = wanted[p.k]!.part;
         barriers.hit(p.box,{hits:found});
-        return Math.abs(p.x) <= APART && found.every(h => ownFreePort(doc,part,h)) && !texts.hit(p.box,{moving:[items[i]!,...hits]})
+        // A name can move more than once, so measure from the center of its part.
+        const body = partBounds(part,doc), apart = Math.abs(p.box.x0+p.box.x1-body.x0-body.x1)/2;
+        return apart <= APART && found.every(h => ownFreePort(doc,part,h)) && !texts.hit(p.box,{moving:[items[i]!,...hits]})
           && !rows?.hit(p.box) && !freeNotes.some(n => noteCoversName(n,p.box));
       }));
       if (!row) continue;
