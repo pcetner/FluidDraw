@@ -17,7 +17,9 @@
 // or line end they stay on the object itself, so every edit that copies the
 // object keeps them. At the top level they are in `more`.
 
-import type { DrawingNote, Section } from "./model";
+import type { CloseUp, DrawingNote, Section } from "./model";
+import { prepareSections } from "./section";
+import { matchingBends } from "./section-offsets";
 import { layout, placedMessage } from "./layout";
 import { activeRecord, childRecords, readChildren, validateParentPorts } from "./child-file";
 import { childLink } from "./model";
@@ -104,7 +106,7 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 
 // ----------------------------------------------------------------- write
 
-const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "drawingNotes", "sections", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
+const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "drawingNotes", "sections", "closeUp", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
 const PART_PROPERTIES = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "visibleLength", "parentPort"];
 const PART = [...PART_PROPERTIES,...PART_FIELDS];
@@ -119,6 +121,7 @@ const END = ["part", "port", "junction", "point", "parentPort", "use"];
 export const fileFields = {
   Drawing: TOP, "Last identifiers": LAST_ID, Fluid: FLUID, Part: PART,
   Section: ["id","name","members","outline","collapsed","box","portNames","bends"],
+  "Close-up offsets": ["at","size","bends","from","to"] satisfies (keyof CloseUp)[],
   Note: ["id","kind","at","width","height","fill","stroke","weight","dashed","noOutline","textPosition","textSize","text","layer"], Junction: JUNCTION, Line: LINE,
   "End alternatives": END, State: STATE, Library: Object.keys(defaultLibrary()), Naming: NAMING,
   "Value entry": ["value", "marks"] satisfies (keyof ValueEntry)[],
@@ -283,6 +286,7 @@ export function write(file: Schematic, embeddedChildren?: readonly Json[]): stri
     ...(doc.extraMarks?.length ? [["extraMarks", compact(doc.extraMarks)] as const] : []),
     ...(doc.notes ? [["drawingNotes", rows(doc.notes.map(n => compact(n as unknown as Json)))] as const] : []),
     ...(doc.sections ? [["sections", rows(doc.sections.map(s => compact(s as unknown as Json)))] as const] : []),
+    ...(doc.closeUp ? [["closeUp", JSON.stringify(doc.closeUp)] as const] : []),
     ["parts", rows(doc.parts.map(p => partText(p,doc)))],
     ["junctions", rows(doc.junctions.map(junctionText))],
     ["lines", rows(doc.lines.map(lineText))],
@@ -941,7 +945,29 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
         return invalid("Give the section bends as lists of points keyed by pipe identifier.");
     }
   }
-  const read: Document = { ...settings, ...(sections && {sections:sections as unknown as Section[]}), ...(has(top,"drawingNotes") && {notes}), parts, junctions, lines };
+  const groups = sections as unknown as Section[] | undefined;
+  const saved = top.closeUp;
+  if (saved !== undefined) {
+    const closed = groups?.filter(s => s.collapsed) ?? [];
+    if (!closed.length || !isObject(saved)) return {ok:false,problems:["Use a closeUp object only with collapsed sections."]};
+    const items = new Set([...parts,...junctions,...notes,...closed].map(i => i.id));
+    const frames = new Map(notes.filter(n => n.kind === "rectangle").map(n => [n.id,n]));
+    const pipes = new Map(lines.map(l => [l.id,l]));
+    const offset = (p: Json): p is [number,number] => Array.isArray(p) && p.length === 2 &&
+      p.every(n => typeof n === "number" && Math.abs(n) <= 2*MAX_COORDINATE && n%10 === 0);
+    for (const [key,map] of Object.entries(saved)) {
+      if (!fileFields["Close-up offsets"].some(k => k === key) || !isObject(map))
+        return {ok:false,problems:["Give closeUp offsets by item identifier under at, size, bends, from or to."]};
+      for (const [id,d] of Object.entries(map)) {
+        const frame = frames.get(id), pipe = pipes.get(id);
+        const valid = key === "bends" ? pipe && Array.isArray(d) && d.every(offset) && matchingBends(pipe,d.length,closed) :
+          offset(d) && (key === "at" ? items.has(id) : key === "size" ? frame && frame.width+d[0] > 0 && frame.height+d[1] > 0 :
+            pipe && "point" in pipe[key as "from" | "to"]);
+        if (!valid) return {ok:false,problems:[`Invalid closeUp ${key} for "${id}". Give offsets on the 10-unit grid for an existing item.`]};
+      }
+    }
+  }
+  const read: Document = { ...settings, ...(groups && {sections:groups}), ...(saved && {closeUp:saved as CloseUp}), ...(has(top,"drawingNotes") && {notes}), parts, junctions, lines };
   try { validateParentPorts(read); } catch (error) { problems.push((error as Error).message); }
   for (const { name, parts: ids } of duplicatePartNames(read, names)) {
     problems.push(`The name "${name}" is used ${ids.length === 2 ? "twice" : `${ids.length} times`}: by the parts ${named(ids)}. Every part needs its own name. Change the "number" or the "name" of all but one, or remove "number" there.`);
@@ -949,6 +975,7 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
   if (problems.length > 0) return { ok: false, problems };
   const numbered = settle(read, names);
   const doc = missing.size ? layout(numbered, missing, names) : numbered;
+  prepareSections(doc,names);
 
   // No new ID can repeat an ID in use, whatever the file says.
   for (const id of reader.ids()) reserveItemId(counts,id);

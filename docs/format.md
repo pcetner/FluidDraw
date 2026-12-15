@@ -4,11 +4,12 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 
 | Object | Fields |
 | --- | --- |
-| Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, drawingNotes, sections, parts, junctions, lines, states, revisions, children, library |
+| Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, drawingNotes, sections, closeUp, parts, junctions, lines, states, revisions, children, library |
 | Last identifiers | part, junction, line, state |
 | Fluid | id, name, letter, color |
 | Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, visibleLength, parentPort, size, pressureRating, length, makerModel, ratedFlow, ratedHead, dischargePressure, setPressure, pressureRange, temperatureRange, flowRange, levelRange, conductivityRange, filterRating, bore, largeEndSize, smallEndSize |
 | Section | id, name, members, outline, collapsed, box, portNames, bends |
+| Close-up offsets | at, size, bends, from, to |
 | Note | id, kind, at, width, height, fill, stroke, weight, dashed, noOutline, textPosition, textSize, text, layer |
 | Junction | id, at |
 | Line | id, from, to, bends, fluid, size, material, pressure, pressureRating, length |
@@ -29,7 +30,13 @@ A section groups parts of this drawing. Each member belongs to one section. The 
 
 The optional box stores its center `at` and its `width` and `height` in page units. Port names and collapsed pipe bends are keyed by boundary pipe identifier. Ports follow the sides and order in which the drawn pipes leave the footprint, including automatic routes around other parts. Each port serves one existing pipe. Connect new branches to the pipe. A dropped ungrouped part joins the first open rectangle outline that completely contains its body. Moving a box moves its members, internal junctions, pipes and notes together.
 
-Use `make_section` with a name and member part references or an outline identifier. Use `set_section` with a section identifier to change its name, members, collapsed setting or port names. Use `remove_section` to keep its parts and remove their grouping. The render command accepts `--sections open` to show the contents of every section.
+The optional `closeUp` object stores how far visible items move when sections collapse. All coordinates in the drawing stay in the open drawing's coordinate system. Add each offset in the collapsed view only. For example, `"closeUp":{"at":{"p3":[-420,0]},"size":{"frame":[-420,0]}}` moves part p3 left by 420 units and makes the rectangle frame 420 units narrower.
+
+Each field maps item identifiers to offsets in multiples of 10 page units. Use `at` for parts, section boxes, junctions and notes, and `size` for changes in rectangle width and height. For a pipe, `bends` lists one offset per fixed bend in order. Use the section's saved bends for a boundary pipe. The `from` and `to` fields move loose ends. Missing offsets are zero. An empty object keeps the current positions.
+
+When the set of collapsed sections changes, calculate new offsets. Omit `closeUp` when all sections are open. Other edits keep the offsets. A new item in the collapsed view takes the offset of the nearest visible item. A drawing with collapsed sections and no `closeUp` gets offsets in memory when it opens. They are saved with the next edit.
+
+Use `make_section` with a name and member part references or an outline identifier. Use `set_section` with a section identifier to change its name, members, collapsed setting or port names. Use `remove_section` to keep its parts and remove their grouping. The render command accepts `--sections open` to show the contents of every section at the original positions.
 
 Each fluid has an identifier, display name and a naming prefix of one to three characters. The optional color can be a named theme color, a three- or six-digit hex color starting with #, or `ink` for the drawing line color. Use `set_fluid_color` with `fluid` and `color` to change an existing fluid. An omitted or empty fluid list supplies water and compressed air. Each line uses a fluid identifier. The fluid of a path passes through junctions and inline parts. At an off-page connector, the path continues at a connector of the same name. It stops at tank ports and disconnected couplings.
 

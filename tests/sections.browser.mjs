@@ -66,7 +66,8 @@ test("group, collapse, move and edit the filter bank in a three-state water syst
   const beforeView = await view();
   await toggle.click();
   await box.waitFor();
-  assert.deepEqual(await view(),beforeView);
+  await page.waitForFunction(() => !document.querySelector("#sheet").getAnimations().length);
+  assert.ok((await view()).scale > beforeView.scale);
   assert.equal(await box.textContent(),"Filter skidFeedReturn");
   assert.equal((await read()).parts.length,9);
   await snapshots("collapsed");
@@ -160,6 +161,7 @@ test("edit membership, resize, duplicate and ungroup a section made from selecte
   await page.getByRole("menuitem",{name:"Collapse all sections"}).click();
   const box = page.locator("[data-section-box]").first();
   await box.waitFor();
+  await page.waitForFunction(() => !document.querySelector("#sheet").getAnimations().length);
   const [cx,cy] = await box.evaluate(n => {const m = n.getScreenCTM(); return [m.e,m.f];});
   await page.mouse.click(cx,cy);
   const handle = page.locator("[data-section-resize]").nth(1), r = await handle.boundingBox();
@@ -226,6 +228,8 @@ test("drop parts into an open outline and show the overlap warning when hidden p
   await page.getByLabel("Section",{exact:true}).selectOption("");
   await toggle.click();
   const port = page.locator("[data-section-box] circle").first();
+  await port.waitFor();
+  await page.waitForFunction(() => !document.querySelector("#sheet").getAnimations().length);
   const at = await port.evaluate(n => {
     const p = new DOMPoint(n.cx.baseVal.value,n.cy.baseVal.value).matrixTransform(n.getScreenCTM());
     return [p.x,p.y];
@@ -233,7 +237,9 @@ test("drop parts into an open outline and show the overlap warning when hidden p
   await page.mouse.click(...at);
   await page.locator("#toast").getByText(/Each section port serves one pipe/).waitFor();
   assert.equal((await read()).lines.length,1);
-  await drag([150,120],[0,100]);
+  const delta = (await read()).closeUp.at?.free ?? [0,0];
+  const shifted = at => at.map((x,i) => x+delta[i]);
+  await drag(shifted([150,120]),shifted([0,100]));
   assert.deepEqual((await read()).sections[0].members,["a","b"]);
   assert.deepEqual((await read()).parts.at(-1).at,[0,100]);
   await toggle.click();

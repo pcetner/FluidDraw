@@ -1,4 +1,4 @@
-import { fold, sectionLayout, isSectionBox } from "./section";
+import { fold, sectionLayout, isSectionBox, visibleFootprint } from "./section";
 import { boxDrawing, openOutline } from "./section-drawing";
 import { drawNote, drawingTextWidth } from "./notes";
 import { childLink } from "./model";
@@ -181,8 +181,8 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
   const back: string[] = [], front: string[] = [];
   if (file.doc.sections?.length) for (const info of sectionLayout(file.doc).sections.values()) {
     if (info.section.outline || info.section.collapsed && sections !== "open") continue;
-    back.push(...openOutline(info,color).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))));
-    const r = info.footprint;
+    const r = visibleFootprint(doc,info);
+    back.push(...openOutline({...info,footprint:r},color).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))));
     points.push([r.x0,r.y0-16],[r.x1,r.y1]);
   }
   for (const note of doc.notes ?? []) {

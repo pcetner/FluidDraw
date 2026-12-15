@@ -29,6 +29,7 @@ import { installStates } from "./states-ui";
 import { browserStore } from "./store";
 import { toScreen } from "./view";
 import { panLayer } from "./pan-layer";
+import { installSectionGlide } from "./glide";
 import { options } from "./options";
 
 function need<T extends Element>(selector: string): T {
@@ -51,7 +52,8 @@ const layers: Layers = {
 const app = new App();
 const runner = new GestureRunner(app, stage);
 
-const picture = panLayer(need<HTMLElement>("#sheet"), () => chrome.page.size(), () => app.invalidate());
+const sheet = need<HTMLElement>("#sheet");
+const picture = panLayer(sheet, () => chrome.page.size(), () => app.invalidate());
 app.draw(() => {
   // Everything that the picture shows, except the view.
   if (picture.move(app.view,[app.shown,app.states,app.stateId,app.style,app.fluids,app.names,app.loads,app.selection,app.hover,app.hoverSection,app.found,
@@ -85,6 +87,7 @@ app.draw(() => {
   });
 });
 const chrome = installChrome(app, stage);
+installSectionGlide(app,layers,sheet,chrome.page);
 const library = installLibrary(app, runner, chrome.notice);
 app.view = fitView(undefined, chrome.page.size(), chrome.page.room());
 const states = installStates(app, chrome);

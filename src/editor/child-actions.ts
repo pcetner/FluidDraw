@@ -10,6 +10,7 @@ import type { Document, Vec } from "../core/model";
 import { checkChildAncestry, childState, contentCode, isUse, makeUse, parentPorts, sourceId, updateChild } from "../core/child";
 import type { Use } from "../core/child";
 import { partAtPath } from "../core/child-path";
+import { unfold } from "../core/section";
 import { lastReadable, revisions, revisionCopy, revisionDamaged } from "../core/revision";
 
 export function selectedUse(app: App) {
@@ -24,7 +25,8 @@ export function commitChildCopy(app:App, doc:Document, id:string) {
 }
 export function insertChild(app: App, source:Schematic, revision:string, at:Vec) {
   const use=makeUse(app.file(),source,revision,app.ids("part"),at);
-  commitChildCopy(app,{...app.doc,parts:[...app.doc.parts,use]},use.id);
+  const view = app.canvasDoc;
+  commitChildCopy(app,unfold({...view,parts:[...view.parts,use]},app.doc),use.id);
 }
 export function acceptChildRevision(app:App,use:Use,source:Schematic,label:string) {
   checkChildAncestry(app.file(),sourceId(source),revisionCopy(source,label));

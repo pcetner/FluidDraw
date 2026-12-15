@@ -1,4 +1,7 @@
-import type { Document, End, Line, OwnType, Part, Port, Rect, Section, SectionBox, Side, Vec } from "./model";
+import type { CloseUp, Document, End, Line, OwnType, Part, Port, Rect, Section, SectionBox, Side, Vec } from "./model";
+import { closeUp } from "./close-up";
+import { cleanOffsets, extendOffsets, offsetView } from "./section-offsets";
+import { partNames, type Names } from "./names";
 import { sameEnd } from "./connect";
 import { routesFor } from "./route";
 import { equalData } from "./json";
@@ -181,14 +184,26 @@ function analyze(doc: Document) {
 const source = Symbol("section view");
 type View = Document & {readonly [source]?: Document};
 export const sectionSource = (view: Document) => (view as View)[source];
-const cache = new WeakMap<Document,Document>();
+const cache = new WeakMap<Document,{raw:Document; view:Document}>();
 const boxType = (id: string) => "section:" + id;
 export const isSectionBox = (part: Part) => part.type === boxType(part.id);
 
 export function fold(doc: Document): Document {
   if (sectionSource(doc) || !doc.sections?.some(s => s.collapsed)) return doc;
   const cached = cache.get(doc);
-  if (cached) return cached;
+  if (cached) return cached.view;
+  const raw = boxesOnly(doc);
+  let offsets = doc.closeUp ?? initial.get(doc);
+  if (!offsets) {
+    offsets = offsetsFor(doc,undefined,raw);
+    initial.set(doc,offsets);
+  }
+  const view = offsetView(raw,offsets);
+  cache.set(doc,{raw,view});
+  return view;
+}
+
+function boxesOnly(doc: Document): Document {
   const {owner,sections} = sectionLayout(doc);
   const hidden = (id: string) => sections.get(owner.get(id)!)?.section.collapsed;
   const parts = doc.parts.filter(p => !hidden(p.id)), types: OwnType[] = [];
@@ -211,19 +226,63 @@ export function fold(doc: Document): Document {
     ...(doc.notes && {notes:doc.notes.filter(n => !hidden(n.id))}),
     library:{types:[...doc.library?.types ?? [],...types],symbols:doc.library?.symbols ?? []},
     lines:doc.lines.filter(l => !hidden(l.id)).map(l => ends.has(l.id) ? {...l,...ends.get(l.id),bends:bends.get(l.id) ?? []} : l)};
-  cache.set(doc,view);
   return view;
 }
 
-export function withSections(doc: Document, sections: readonly Section[]): Document {
-  if (sections.length) return {...doc,sections};
-  const {sections: _sections,...rest} = doc;
-  return rest;
+export function collapsedChanged(a: readonly Section[] = [], b: readonly Section[] = []) {
+  if (a === b) return false;
+  const ids = new Set(a.filter(s => s.collapsed).map(s => s.id));
+  for (const s of b) if (s.collapsed && !ids.delete(s.id)) return true;
+  return ids.size !== 0;
+}
+
+function offsetsFor(doc: Document, names?: Names, raw = boxesOnly(doc)) {
+  const regions = [...sectionLayout(doc).sections.values()].filter(i => i.section.collapsed).map(i => i.footprint);
+  return closeUp(raw,regions,names && partNames(doc,names));
+}
+
+// A legacy file gets a view on opening, but stays byte-for-byte unchanged
+// on disk. Its first edit promotes these offsets into the document.
+const initial = new WeakMap<Document,CloseUp>();
+export function prepareSections(doc: Document, names: Names) {
+  if (!doc.closeUp && doc.sections?.some(s => s.collapsed) && !initial.has(doc))
+    initial.set(doc,offsetsFor(doc,names));
+}
+
+export function withSections(doc: Document, sections: readonly Section[], names?: Names): Document {
+  const {sections: old,closeUp: saved,...rest} = doc;
+  if (!sections.length) return rest;
+  if (!sections.some(s => s.collapsed)) return {...rest,sections};
+  const next = {...rest,sections};
+  const prior = !collapsedChanged(old,sections) && (saved ?? initial.get(doc));
+  if (prior) return {...next,closeUp:prior};
+  const result = {...next,closeUp:offsetsFor(next,names)};
+  layouts.set(result,sectionLayout(next));
+  return result;
+}
+
+/** The visible outline follows the translated members or its rectangle note. */
+export function visibleFootprint(view: Document, info: SectionLayout): Rect {
+  if (!sectionSource(view) || info.section.collapsed) return info.footprint;
+  const note = view.notes?.find(n => n.id === info.section.outline);
+  if (note) return noteBounds(note);
+  const points: Vec[] = [];
+  for (const id of info.section.members) {
+    const p = findPart(view,id);
+    if (p) { const b = partBounds(p,view); points.push([b.x0,b.y0],[b.x1,b.y1]); }
+  }
+  return points.length ? grow(rectOf(points),10) : info.footprint;
 }
 
 /** Drop references to items that were removed during an ordinary edit. */
 export function cleanSections(doc: Document, before?: Document): Document {
-  if (!doc.sections?.length) return doc;
+  const saved = before && initial.get(before);
+  if (doc !== before && !doc.closeUp && saved && !collapsedChanged(doc.sections,before?.sections)) doc = {...doc,closeUp:saved};
+  if (!doc.sections?.length) {
+    if (!doc.closeUp) return doc;
+    const {closeUp:_offsets,...rest} = doc;
+    return rest;
+  }
   const parts = new Set(doc.parts.map(p => p.id)), notes = new Set(doc.notes?.filter(n => n.kind === "rectangle").map(n => n.id));
   let changed = false;
   const sections = doc.sections.flatMap(s => {
@@ -234,8 +293,8 @@ export function cleanSections(doc: Document, before?: Document): Document {
     const {outline,...rest} = s;
     return [{...rest,members,...(outline && notes.has(outline) && {outline})}];
   });
-  const result = changed ? withSections(doc,sections) : doc;
-  if (!sections.some(s => s.portNames || s.bends)) return result;
+  const result = changed || doc.closeUp && !sections.some(s => s.collapsed) ? withSections(doc,sections) : doc;
+  if (!sections.some(s => s.portNames || s.bends)) return cleanOffsets(result);
   const info = sectionLayout(result);
   let portsChanged = false;
   const updated = sections.map(s => {
@@ -255,7 +314,7 @@ export function cleanSections(doc: Document, before?: Document): Document {
     }
     return {...s,...(s.portNames && {portNames}),...(s.bends && {bends})};
   });
-  return portsChanged ? withSections(result,updated) : result;
+  return cleanOffsets(portsChanged ? withSections(result,updated) : result);
 }
 
 export function joinDroppedParts(doc: Document, before: Document, ids: readonly string[]): Document {
@@ -278,6 +337,12 @@ export function unfold(view: Document, doc: Document): Document {
   const before = fold(doc);
   if (view === before) return doc;
   if (!sectionSource(before)) return view;
+  const raw = cache.get(doc)!.raw;
+  const saved = doc.closeUp ?? initial.get(doc);
+  if (saved) {
+    const closeUp = extendOffsets(view,before,saved);
+    view = {...offsetView(view,closeUp,raw),closeUp};
+  }
   const {owner,sections} = sectionLayout(doc);
   const hidden = (id: string) => sections.get(owner.get(id)!)?.section.collapsed;
   const boxes = new Map(view.parts.filter(isSectionBox).map(p => [p.id,p]));
@@ -299,7 +364,7 @@ export function unfold(view: Document, doc: Document): Document {
   }
   const moved = <T extends {at:Vec}>(item: T,d: Vec) => ({...item,at:add(item.at,d)});
   const originals = new Map(doc.lines.map(l => [l.id,l]));
-  const beforeLines = new Map(before.lines.map(l => [l.id,l]));
+  const beforeLines = new Map(raw.lines.map(l => [l.id,l]));
   const fixedBoundary = new Set<string>();
   const sameTopology = (a: End,b: End) => a === b || sameEnd(a,b) || "point" in a && "point" in b;
   const visible = view.lines.map(l => {

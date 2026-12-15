@@ -48,17 +48,17 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
       const outline = doc.notes?.find(n => n.id === op.outline);
       const section = {id:op.id ?? "group-"+permanentId(),name:op.name ?? (outline?.text.trim() || "Section"),members,
         collapsed:op.collapsed ?? false,...(op.outline && {outline:op.outline})};
-      return {...file,doc:withSections(doc,[...doc.sections ?? [],section])};
+      return {...file,doc:withSections(doc,[...doc.sections ?? [],section],file)};
     }
     case "set_section":
     case "remove_section": {
       if (!doc.sections?.some(s => s.id === op.section)) throw new Error("Choose a section in this drawing.");
       if (op.op === "remove_section" || op.members?.length === 0)
-        return {...file,doc:withSections(doc,doc.sections.filter(s => s.id !== op.section))};
+        return {...file,doc:withSections(doc,doc.sections.filter(s => s.id !== op.section),file)};
       const members = op.members?.map(ref => partRef(file,ref).id);
       const next = withSections(doc,doc.sections.map(s => s.id === op.section ? {...s,...(members && {members}),
         ...(op.name !== undefined && {name:op.name}),...(op.collapsed !== undefined && {collapsed:op.collapsed}),
-        ...(op.portNames && {portNames:op.portNames})} : s));
+        ...(op.portNames && {portNames:op.portNames})} : s),file);
       if (op.portNames) {
         const keys = new Set(sectionLayout(next).sections.get(op.section)!.boundary.map(b => b.line.id));
         if (Object.keys(op.portNames).some(id => !keys.has(id))) throw new Error("Choose a boundary pipe of this section to name its port.");

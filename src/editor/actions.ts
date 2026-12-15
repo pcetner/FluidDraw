@@ -70,7 +70,7 @@ export function zoom(app: App, page: Page, direction: 1 | -1): void {
 /** Move the drawing so that an item is in the middle of the free part of the window, and select the item. */
 export function showItem(app: App, page: Page, id: string): void {
   revealItem(app,id);
-  const at = middleOf(app.doc, id);
+  const at = middleOf(app.canvasDoc, id);
   if (!at) return;
   app.cancelPending();
   app.view = centreView(app.view, at, page.size(), page.room(true));

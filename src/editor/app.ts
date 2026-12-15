@@ -1,7 +1,7 @@
 // The state of the page: the document, the selection, the view, and the
 // preview of the gesture in progress.
 
-import { cleanSections, fold, joinDroppedParts, sectionLayout, sectionSource, unfold } from "../core/section";
+import { cleanSections, collapsedChanged, fold, joinDroppedParts, prepareSections, sectionLayout, sectionSource, unfold } from "../core/section";
 import { childLink } from "../core/model";
 import { childState, followChildStates } from "../core/child";
 import type { DrawingNote } from "../core/model";
@@ -128,6 +128,8 @@ export class App {
   message: (text: string, changes?: readonly string[]) => void = () => {};
   /** Runs after every commit, undo and redo. Set by the page, which saves the drawing. */
   changed: () => void = () => {};
+  /** A commit, undo or redo changed which sections are closed. */
+  sectionsChanged?: (before: Document) => void;
   /** Runs when another state comes on the screen by a choice of the user. Set by the page, which remembers it. */
   stateShown: () => void = () => {};
 
@@ -157,6 +159,7 @@ export class App {
     this.title = file.title;
     // A file that `read` gave has a number for every part. A drawing that code made gets its numbers here.
     this.doc = settle(file.doc, file);
+    prepareSections(this.doc,file);
     this.states = file.states;
     this.style = file.style;
     this.fluids = file.fluids;
@@ -324,6 +327,7 @@ export class App {
   /** Take the document and the states of the history. A view of a state that is gone shows the Default State. */
   private adopt(): void {
     const { doc, states, style, fluids, naming } = this.history.present;
+    const previous = this.doc;
     this.doc = doc;
     if (this.armed && (typeof this.armed !== "string" || !allTypes(doc).some((t) => t.type === this.armed))) this.armed = null;
     this.states = states;
@@ -333,6 +337,13 @@ export class App {
     const first = defaultState(states).id;
     if (!findState(states, this.stateId)) this.stateId = first;
     if (this.compare && !findState(states, this.compare.from)) this.compare = { ...this.compare, from: first };
+    if (collapsedChanged(previous.sections,doc.sections)) {
+      // Port hints and the hover target belong to the previous geometry.
+      this.hover = this.hoverSection = null;
+      this.preview = null;
+      this.overlay = noOverlay;
+      this.sectionsChanged?.(fold(previous));
+    }
   }
 
   /**

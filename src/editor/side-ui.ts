@@ -460,7 +460,8 @@ export function installSide(app: App, host: SideHost): void {
     if (id === null || id === cleared || app.busy) return;
     cleared = id;
     if (app.keepSelectionView || host.page.size().w >= TIGHT) return;
-    const bounds = model.kind === "part" ? partBounds(model.part,app.doc) : model.kind === "note" ? noteBounds(model.note) : null;
+    const bounds = model.kind === "part" ? partBounds(findPart(app.canvasDoc,model.part.id) ?? model.part,app.canvasDoc) :
+      model.kind === "note" ? noteBounds(model.note) : null;
     if (!bounds) return;
     const box = side.getBoundingClientRect();
     const next = clearOf(app.view, bounds, { x: box.left, y: box.top, w: box.width, h: box.height });

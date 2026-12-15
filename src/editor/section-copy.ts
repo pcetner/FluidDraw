@@ -69,7 +69,7 @@ export function pasteSection(app: App) {
     ...(portNames && {portNames:Object.fromEntries(Object.entries(portNames).filter(([id]) => ids.has(id)).map(([id,v]) => [ids.get(id),v]))}),
     ...(bends && {bends:Object.fromEntries(Object.entries(bends).filter(([id]) => ids.has(id)).map(([id,v]) => [ids.get(id),v.map(p => add(p,shift))]))})};
   const doc = withSections({...app.doc,parts:[...app.doc.parts,...parts],junctions:[...app.doc.junctions,...junctions],
-    lines:[...app.doc.lines,...lines],...(notes?.length && {notes:[...app.doc.notes ?? [],...notes]})},[...app.doc.sections ?? [],copy]);
+    lines:[...app.doc.lines,...lines],...(notes?.length && {notes:[...app.doc.notes ?? [],...notes]})},[...app.doc.sections ?? [],copy],app.names);
   const states = app.states.map(s => {
     const from = drawing.states.find(old => old.id === s.id);
     const set = {...s.set};

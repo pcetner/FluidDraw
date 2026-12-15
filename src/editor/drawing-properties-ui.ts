@@ -302,9 +302,9 @@ export function partProperties(app: App, page: Page, part: Part, values: HTMLEle
 export function noteProperties(app: App, n: DrawingNote): HTMLElement {
   const box = element("section","drawing-properties");
   box.dataset.owner = n.id;
-  const current = () => app.doc.notes?.find(note => note.id === n.id) ?? n;
+  const current = () => app.canvasDoc.notes?.find(note => note.id === n.id) ?? n;
   const save = (properties: Partial<DrawingNote>) => {
-    try {app.commit(replaceNote(app.doc,{...current(),...properties}));}
+    try {app.commit(replaceNote(app.canvasDoc,{...current(),...properties}));}
     catch (error) {app.message((error as Error).message);}
   };
   function color(key: "fill"|"stroke", title: string) {
@@ -331,11 +331,11 @@ export function noteProperties(app: App, n: DrawingNote): HTMLElement {
     input("Line weight",n.weight,v => save({weight:Number(v)})),
     select("Line style",[["solid","Solid"],["dashed","Dashed"],...(n.kind === "line" ? [] : [["none","No outline"]] as const)],
       n.noOutline ? "none" : n.dashed ? "dashed" : "solid",v => save({noOutline:v === "none",dashed:v === "dashed"})),
-    action("Bring to front",() => app.commit(orderNote(app.doc,current(),"front"))),
-    action("Send to back",() => app.commit(orderNote(app.doc,current(),"back"))),
+    action("Bring to front",() => app.commit(orderNote(app.canvasDoc,current(),"front"))),
+    action("Send to back",() => app.commit(orderNote(app.canvasDoc,current(),"back"))),
     action("Copy note",() => {
       const copy = duplicateNote(current());
-      app.commit({...app.doc,notes:[...app.doc.notes ?? [],copy]},[copy.id]);
+      app.commit({...app.canvasDoc,notes:[...app.canvasDoc.notes ?? [],copy]},[copy.id]);
     }));
   return box;
 

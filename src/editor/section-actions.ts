@@ -31,7 +31,7 @@ export function makeSection(app: App) {
 export function collapseSections(app: App, collapsed: boolean, id?: string) {
   const sections = app.doc.sections ?? [], changed = sections.filter(s => (!id || s.id === id) && s.collapsed !== collapsed);
   if (!changed.length) return;
-  app.commit(withSections(app.doc,sections.map(s => changed.includes(s) ? {...s,collapsed} : s)),id ? [id] : app.selection);
+  app.commit(withSections(app.doc,sections.map(s => changed.includes(s) ? {...s,collapsed} : s),app.names),id ? [id] : app.selection);
   app.keepSelectionView = true;
   if (!collapsed) {
     const owner = sectionLayout(app.doc).owner, opened = new Set(changed.map(s => s.id));
@@ -48,11 +48,11 @@ export function assignMembers(app: App, id: string) {
     if (s.id === id) members.push(...parts);
     return members.length ? [{...s,members}] : [];
   });
-  app.commit(withSections(app.doc,sections));
+  app.commit(withSections(app.doc,sections,app.names));
 }
 
 export function ungroup(app: App, section: Section) {
-  app.commit(withSections(app.doc,app.doc.sections!.filter(s => s.id !== section.id)),section.members);
+  app.commit(withSections(app.doc,app.doc.sections!.filter(s => s.id !== section.id),app.names),section.members);
   app.keepSelectionView = true;
 }
 

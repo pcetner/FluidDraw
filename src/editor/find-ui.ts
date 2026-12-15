@@ -29,7 +29,7 @@ export function placeOf(file: Schematic, {path, entry}: FindResult): FoundMark |
   for (const key of path) {
     const owner = doc.sections?.length && sectionLayout(doc).owner.get(key);
     if (owner && doc.sections?.some(s => s.id === owner && s.collapsed)) { id = owner; break; }
-    const use = findPart(doc,key);
+    const use = findPart(fold(doc),key);
     if (!use || !isUse(use)) return null;
     if (use[childLink].display === "block") { id = key; break; }
     frames.push(use);
@@ -111,7 +111,7 @@ export function installFind(app: App, page: Page) {
         app.view = view;
       } else {
         app.select([entry.id]);
-        const at = (opened || inner) && middleOf(app.doc,entry.id);
+        const at = (opened || inner) && middleOf(app.canvasDoc,entry.id);
         if (at) glide(app,centreView(app.view,at,page.size(),page.room(true)),page.size());
       }
       app.keepSelectionView = !narrow();

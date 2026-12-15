@@ -2,7 +2,7 @@ import { dragPoint } from "./snap";
 // Pointer and wheel input on the drawing area: what a press starts, what a
 // click selects or connects, hover marks, pan, zoom and the selection box.
 
-import { sectionLayout } from "../core/section";
+import { sectionLayout, visibleFootprint } from "../core/section";
 import { collapseSections, updateSection } from "./section-actions";
 import { legacyTank, nearestTankPort } from "../core/part-geometry";
 import { configurePart, stretchHose } from "../core/part-settings";
@@ -129,9 +129,10 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     if (p.button === 1 || app.childPath.length) return panGesture(p.client);
     if (p.resize) {
       const id = p.resize, base = app.doc, {box} = sectionLayout(base).sections.get(id)!;
+      const center = app.canvasDoc.parts.find(part => part.id === id)!.at;
       let next = base;
       return {cursor:"nwse-resize",update(pointer) {
-        const [x,y] = dragPoint(sub(pointer.page,box.at),pointer.alt);
+        const [x,y] = dragPoint(sub(pointer.page,center),pointer.alt);
         next = updateSection(base,id,{box:{at:box.at,width:Math.max(20,2*Math.abs(x)),height:Math.max(20,2*Math.abs(y))}});
         app.show(next);
       },finish() {app.commit(next,[id]);}};
@@ -375,11 +376,11 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     // The item under the pointer has the colour of the selection. A port belongs to its part, and a loose end to its line.
     const under = hit.kind === "port" ? hit.part : hit.kind === "loose" ? hit.line : hit.kind === "empty" ? null : hit.id;
     const section = app.doc.sections?.length ? [...sectionLayout(app.doc).sections.values()].find(info =>
-      !info.section.collapsed && !info.section.outline && inRect(p.page,info.footprint)) : undefined;
+      !info.section.collapsed && !info.section.outline && inRect(p.page,visibleFootprint(doc,info))) : undefined;
     app.hoverSection = section?.section.id ?? null;
     hoverDoc = doc;
     const key = cursor + (under ?? "") + (app.hoverSection ?? "") + JSON.stringify(dots);
-    if (key === hoverKey) return;
+    if (key === hoverKey && app.hover === under && app.overlay.portDots.length === dots.length) return;
     hoverKey = key;
     app.hover = under;
     canvas.style.cursor = cursor;

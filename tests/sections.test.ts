@@ -160,14 +160,24 @@ it("round trips random drawings, including an independent edit and a move outsid
   for (let seed = 1; seed <= 20; seed++) for (const d of randomDocuments(seed).slice(-4)) {
     const members = d.parts.filter((_,i) => i % 2 === 0).map(p => p.id);
     if (!members.length) continue;
-    const doc = withSections(d,[{id:"group",name:"Group",members,collapsed:true}]), view = fold(doc);
-    expect(unfold(view,doc)).toEqual(doc);
+    const group = {id:"group",name:"Group",members,collapsed:false}, open = withSections(d,[group]);
+    const doc = withSections(open,[{...group,collapsed:true}]), view = fold(doc);
+    expect(unfold(view,doc)).toBe(doc);
+    expect(withSections(doc,[group])).toStrictEqual(open);
+    expect(withSections(doc,[])).toEqual(d);
     expect(unfold(structuredClone(view),doc)).toEqual(doc);
     expect(unfold({...view,atmosphericPressure:"13 psia"},doc)).toEqual({...doc,atmosphericPressure:"13 psia"});
     const part = valve("extra",1200);
-    expect(unfold(addPart(view,part),doc)).toEqual(addPart(doc,part));
+    const added = unfold(addPart(view,part),doc);
+    expect(fold(added).parts.find(p => p.id === part.id)).toEqual(part);
+    expect(added.parts.slice(0,-1)).toEqual(doc.parts);
     const outside = doc.parts.find(p => !members.includes(p.id));
-    if (outside) expect(unfold(placePart(view,outside.id,[1000,1000]),doc)).toEqual(placePart(doc,outside.id,[1000,1000]));
+    if (outside) {
+      const [dx,dy] = doc.closeUp?.at?.[outside.id] ?? [0,0];
+      const moved = unfold(placePart(view,outside.id,[1000,1000]),doc);
+      expect(moved.parts).toEqual(placePart(doc,outside.id,[1000-dx,1000-dy]).parts);
+      expect(moved.closeUp?.at).toEqual(doc.closeUp?.at);
+    }
   }
 });
 

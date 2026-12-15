@@ -139,8 +139,18 @@ export interface Section {
   readonly bends?: Readonly<Record<string,readonly Vec[]>>;
 }
 
+/** Offsets in the collapsed view. Missing entries mean zero. */
+export interface CloseUp {
+  readonly at?: Readonly<Record<string,Vec>>;
+  readonly size?: Readonly<Record<string,Vec>>;
+  readonly bends?: Readonly<Record<string,readonly Vec[]>>;
+  readonly from?: Readonly<Record<string,Vec>>;
+  readonly to?: Readonly<Record<string,Vec>>;
+}
+
 export interface Document extends TypeContext {
   readonly sections?: readonly Section[];
+  readonly closeUp?: CloseUp;
   readonly atmosphericPressure?: string;
   readonly extraMarks?: readonly string[];
   readonly notes?: readonly DrawingNote[];

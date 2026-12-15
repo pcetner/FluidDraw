@@ -4,7 +4,7 @@ import { flowLabels, type FlowLabel } from "../core/flow-labels";
 // Draws the document. A drag preview is a document too, so the preview and
 // the committed drawing use this one function.
 
-import { sectionLayout, sectionSource, isSectionBox } from "../core/section";
+import { sectionLayout, sectionSource, isSectionBox, visibleFootprint } from "../core/section";
 import { boxDrawing, openOutline } from "../core/section-drawing";
 import { isUse } from "../core/child";
 import { tankInterior, liquidColor } from "../core/tank-level-geometry";
@@ -199,7 +199,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     // Another style gives the part a new symbol. The body and the ports are the same, so nothing else moves.
     if (!node || node.type !== type || node.style !== style || node.tankKey !== tankKey) {
       const drawn = symbol(type, style, shown?.position, part.angle);
-      node = { g: svg("g", {}, [drawn]), type, style, symbol: drawn, angle: part.angle, classes: "", transform: "", position: shown?.position };
+      node = { g: svg("g", {"data-part-id":part.id}, [drawn]), type, style, symbol: drawn, angle: part.angle, classes: "", transform: "", position: shown?.position };
       if (level !== undefined) {
         const interior = tankInterior(part,type,style,doc,part.angle);
         if (interior) {
@@ -408,6 +408,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   for (const label of labels) {
     const change = label.kind === "change";
     marks.push(pen.draw("text", {
+      "data-label-id":label.kind+"-"+label.part,
       x: (label.box.x0 + label.box.x1) / 2, y: (label.box.y0 + label.box.y1) / 2, dy: "0.36em", "text-anchor": "middle",
       ...(label.kind === "capacity" && {textLength:label.box.x1-label.box.x0,lengthAdjust:"spacingAndGlyphs"}),
       "font-size": change ? changeFont : nameFont, "stroke-width": (change ? 4 : 3) * px,
@@ -421,7 +422,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
     for (const {line,text,box} of memory.rates.list) {
       marks.push(pen.draw("text",{
         x:(box.x0+box.x1)/2,y:(box.y0+box.y1)/2,dy:"0.36em","text-anchor":"middle",
-        "font-size":nameFont,"stroke-width":3*px,"data-line-id":line,
+        "font-size":nameFont,"stroke-width":3*px,"data-line-id":line,"data-label-id":"rate-"+line,
         class:classes("name-label flow-rate-label",scene.revision?.colors.get(line),selection.has(line) && "selected"),
       },text));
     }
@@ -432,6 +433,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
     // A junction has the colour of the fluid of its lines.
     const fluid = lines.find((line) => line.fluid !== undefined)?.fluid, colour = fluidColour(findFluid(scene.fluids ?? [], fluid));
     marks.push(pen.draw("circle", {
+      "data-junction-id":junction.id,
       cx: junction.at[0], cy: junction.at[1], r: solid ? JUNCTION_R : OPEN_JUNCTION_R * px,
       class: classes("junction", scene.revision?.colors.get(junction.id), !solid && "open", selection.has(junction.id) && "selected", scene.hover === junction.id && "hover"),
       ...(fluid && {"data-fluid":fluid}), ...(colour && {style:`--wire:${colour}`}),
@@ -507,10 +509,10 @@ export function render(layers: Layers, scene: Scene): Label[] {
   }) : [];
   if (layout && !scene.revision) for (const info of layout.sections.values()) {
     const s = info.section, part = s.collapsed && doc.parts.find(p => p.id === s.id);
-    const r = part ? partBounds(part,doc) : info.footprint;
+    const r = part ? partBounds(part,doc) : visibleFootprint(doc,info);
     if (!s.collapsed && !s.outline) {
       const frame = svg("g",{"data-section-outline":s.id,class:classes("section-outline",selection.has(s.id) && "selected",scene.hoverSection === s.id && "hover")});
-      for (const n of openOutline(info)) {
+      for (const n of openOutline({...info,footprint:r})) {
         const el = svg(n.tag,n.attrs); el.textContent = n.text ?? ""; frame.append(el);
       }
       back.push(frame);

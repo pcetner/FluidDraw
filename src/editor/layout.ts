@@ -67,13 +67,13 @@ export function freeCentre(size: Size, room: Room): Vec {
  * free. An empty page gets scale 1, with the page origin in the middle of
  * that part.
  */
-export function fitView(bounds: Rect | undefined, size: Size, room: Room): View {
+export function fitView(bounds: Rect | undefined, size: Size, room: Room, minScale = MIN_SCALE): View {
   const centre = freeCentre(size, room);
   if (!bounds) return { scale: 1, x: Math.round(centre[0]), y: Math.round(centre[1]) };
   const pad = 24;
   const w = Math.max(bounds.x1 - bounds.x0, 1), h = Math.max(bounds.y1 - bounds.y0, 1);
   const freeW = Math.max(size.w - room.left - room.right - 2 * pad, 40), freeH = Math.max(size.h - room.top - room.bottom - 2 * pad, 40);
-  const scale = clamp(Math.min(freeW / w, freeH / h, 2), MIN_SCALE, MAX_SCALE);
+  const scale = clamp(Math.min(freeW / w, freeH / h, 2), minScale, MAX_SCALE);
   return {
     scale,
     x: centre[0] - ((bounds.x0 + bounds.x1) / 2) * scale,

@@ -205,7 +205,7 @@ export function panel(app: App): Panel | null {
   const total = groupsSelected + (selected.notes?.length ?? 0) + selected.parts.length + selected.junctions.length + selected.lines.length;
   if (total === 0) return null;
   if (total === 1 && selected.notes?.length) {
-    const note = doc.notes!.find(n => n.id === selected.notes![0])!;
+    const note = app.canvasDoc.notes!.find(n => n.id === selected.notes![0])!;
     return {kind:"note", note, title:noteNames[note.kind], sub:"Drawing note"};
   }
   if (total === 1 && selected.parts.length === 1) {
