@@ -9,7 +9,7 @@ import { button, byId, element } from "./dom";
 import type { IconName } from "./icons";
 import { icon, iconButton } from "./icons";
 import { fitRoom, zoomText } from "./layout";
-import { flowMessage } from "./flow-actions";
+import { flowMessage, pageFlow } from "./flow-actions";
 import { closeMenu, openWindow } from "./overlay-ui";
 
 const MESSAGE_MS = 2600;
@@ -146,7 +146,7 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
   const toggleFlow = (): void => {
     app.showFlow = !app.showFlow;
     try { localStorage.setItem(FLOW_KEY, app.showFlow ? "shown" : "hidden"); } catch { /* the choice lasts until a reload */ }
-    if (app.showFlow) notice(flowMessage(app.file(), app.stateId));
+    if (app.showFlow) notice(flowMessage(app.file(), pageFlow(app)));
     app.invalidate();
   };
   flowButton.addEventListener("click", toggleFlow);

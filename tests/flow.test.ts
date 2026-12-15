@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { flowOf, type FlowDirection } from "../src/core/flow";
 import { newSchematic, read, write, type Schematic } from "../src/core/file";
 import { childLink, type End, type EndUse, type OwnType, type Part, type Vec } from "../src/core/model";
@@ -8,6 +8,8 @@ import { operations } from "../src/core/operations";
 import { setEnd } from "../src/core/edit";
 import { revisionCopy, saveRevision } from "../src/core/revision";
 import { copyLineData } from "../src/core/values";
+import { App } from "../src/editor/app";
+import { pageFlow } from "../src/editor/flow-actions";
 import { renderSvg } from "../src/core/svg";
 import { arrowSize, flowArrows } from "../src/core/flow-marks";
 import { epanet } from "../src/core/export/epanet";
@@ -315,4 +317,15 @@ it("draws the flow in an exported image, also inside a child",()=>{
   const plain=renderSvg(file), shown=renderSvg(file,"s1","light",undefined,undefined,flow);
   expect((shown.match(/<polygon/g) ?? []).length-(plain.match(/<polygon/g) ?? []).length).toBeGreaterThanOrEqual(4);
   expect(shown).not.toContain("flow-beads");
+});
+
+it("keeps the flow of the parent in an opened child",()=>{
+  const child=sheet([p("v","ball-valve")],[[{point:[-60,0],parentPort:{id:"i",name:"In"}},port("v","a")],[port("v","b"),{point:[60,0],parentPort:{id:"o",name:"Out"}}]]);
+  vi.stubGlobal("requestAnimationFrame",()=>0);
+  const block=use("c",child), app=new App();
+  app.load(sheet([block,p("t","tank",[300,0])],[[point("supply",-200),port("c","i")],[port("c","o"),port("t","left")]]));
+  app.openChild(app.doc.parts[0] as Parameters<App["openChild"]>[0]);
+  expect(pageFlow(app).lines).toEqual({l1:F,l2:F});
+  expect(pageFlow(app)).toBe(pageFlow(app));
+  expect(flowOf(app.file(),app.stateId).lines).toEqual({l1:N,l2:N});
 });
