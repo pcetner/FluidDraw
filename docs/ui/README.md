@@ -29,7 +29,15 @@ Leave out a control until its function works. For example, do not show the revis
 
 1. **Sand has one meaning.** Sand marks what is selected, under the pointer, or ready to connect. The main button in a panel is light grey, not sand.
 2. **Green and red on a part show its position.** In the comparison of revisions, the position colors are off, because green and red then mean added and removed.
-3. **A loose line end is amber, not red.** Peter decided this on 2026-12-15: red on the drawing means only closed or stopped. Use the color `--change` from mock.css (#d9a64a in the dark theme, #9a6a10 in the light theme).
+3. **Red is a true red, and a loose line end is amber.** Peter decided this on 2026-12-15: red on the drawing means only closed or stopped, and the old red looked orange. The colors are in mock.css.
+
+   | Color | Use | Dark theme | Light theme |
+   |---|---|---|---|
+   | `--stop-fill` | Fill of a closed valve or a stopped pump | #c62828 | #ee6262 |
+   | `--stop` | Dot and text for closed or stopped | #f25757 | #c41e1e |
+   | `--change` | Loose line end | #d9a64a | #9a6a10 |
+
+   All three reds have a hue of 0 degrees. The old reds had a hue of 7 to 8 degrees, which made them look orange.
 4. **Opening a panel does not move the drawing.** The one exception is a narrow window: the drawing moves so that the selected part stays visible.
 5. **Esc closes one thing at a time:** first a menu, then a window, then the open value, then the selection.
 6. **Symbols in the library have no boxes.** A box appears only under the pointer.
