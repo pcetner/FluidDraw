@@ -2,6 +2,9 @@
 // act on it. Nothing here knows the markup of the page, so the panel can
 // change its look and tests can run every command.
 
+import { connectorPartners } from "../core/part-settings";
+import type { DrawingNote } from "../core/model";
+import { noteNames } from "../core/notes";
 import type { Document, End, Line, Part, PartTypeId, Vec } from "../core/model";
 import { findJunction, findLine, findPart, isJunctionEnd, isPortEnd } from "../core/model";
 import { linesAt, portIsFree } from "../core/connect";
@@ -42,7 +45,7 @@ export function connectedParts(doc: Document, names: Names, partId: string): Lin
   if (!part) return [];
   const links: Link[] = [];
   const found = new Set<string>([partId]);
-  for (const port of partType(part.type, doc).ports) {
+  for (const port of partType(part, doc).ports) {
     const seenLines = new Set<string>(), seenJunctions = new Set<string>();
     const queue: End[] = [{ part: partId, port: port.name }];
     while (queue.length > 0) {
@@ -73,9 +76,9 @@ export function connectedParts(doc: Document, names: Names, partId: string): Lin
 
 /** "2 of 2 ports connected" */
 function portsText(doc: Document, part: Part): string {
-  const ports = partType(part.type, doc).ports;
+  const ports = partType(part, doc).ports;
   const used = ports.filter((port) => !portIsFree(doc, part.id, port.name)).length;
-  if (ports.length === 1) return used === 1 ? "Its port is connected" : "Its port is not connected";
+  if (ports.length === 1) return used === 1 || connectorPartners(doc,part).length ? "Its port is connected" : "Its port is not connected";
   return `${used} of ${ports.length} ports connected`;
 }
 
@@ -182,20 +185,24 @@ export interface SeveralPanel {
   readonly ownRoute: boolean;
 }
 
-export type Panel = PartPanel | LinePanel | JunctionPanel | SeveralPanel;
+export type Panel = {kind:"note"; note:DrawingNote; title:string; sub:string} | PartPanel | LinePanel | JunctionPanel | SeveralPanel;
 
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** What the properties panel shows, or null if nothing is selected. */
 export function panel(app: App): Panel | null {
   const doc = app.doc, selected = app.selected();
-  const total = selected.parts.length + selected.junctions.length + selected.lines.length;
+  const total = (selected.notes?.length ?? 0) + selected.parts.length + selected.junctions.length + selected.lines.length;
   if (total === 0) return null;
+  if (total === 1 && selected.notes?.length) {
+    const note = doc.notes!.find(n => n.id === selected.notes![0])!;
+    return {kind:"note", note, title:noteNames[note.kind], sub:"Drawing note"};
+  }
   if (total === 1 && selected.parts.length === 1) {
     const part = findPart(doc, selected.parts[0]!)!;
     const name = nameInfo(app, part);
     return {
-      kind: "part", part, title: name.name, sub: partType(part.type, doc).name, name, ports: portsText(doc, part), card: card(app),
+      kind: "part", part, title: name.name, sub: partType(part, doc).name, name, ports: portsText(doc, part), card: card(app),
       others: positionsInStates(app, part).filter((row) => !row.shown), links: connectedParts(doc, app.names, part.id),
     };
   }
@@ -214,6 +221,7 @@ export function panel(app: App): Panel | null {
     return { kind: "junction", id, title: "Junction", sub: `${count(lines, "line")} ${lines === 1 ? "ends" : "meet"} here` };
   }
   const groups = [
+    selected.notes?.length ? count(selected.notes.length,"note") : "",
     selected.parts.length > 0 ? count(selected.parts.length, "part") : "",
     selected.lines.length > 0 ? count(selected.lines.length, "line") : "",
     selected.junctions.length > 0 ? count(selected.junctions.length, "junction") : "",
@@ -229,6 +237,8 @@ export function panel(app: App): Panel | null {
 /** The middle of an item on the page: a part or a junction, or the longest segment of a line. */
 export function middleOf(doc: Document, id: string): Vec | null {
   const part = findPart(doc, id);
+  const note = doc.notes?.find(n => n.id === id);
+  if (note) return [note.at[0]+note.width/2,note.at[1]+note.height/2];
   if (part) { const b = partBounds(part, doc); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }
   const junction = findJunction(doc, id);
   if (junction) return junction.at;

@@ -11,6 +11,8 @@
 // Every function takes a document and returns a new document. No function
 // changes its input, and each returns its input when there is nothing to change.
 
+import { instruments, fittings } from "./part-types/water-system";
+import { connectorPartners } from "./part-settings";
 import type { TypeContext, Document, End, Line, Part, PartType, PartTypeId } from "./model";
 import { findLine, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partBounds } from "./geometry";
@@ -119,6 +121,8 @@ const hyphenForm = (prefix: string, area: number, number: number): string => `${
 const NOT_ISA = "Not from ISA-5.1";
 const ISO_OTHER = "The letter for all other equipment";
 
+const waterParts = [...instruments,...fittings];
+const waterLetters = Object.fromEntries(waterParts.map(t => [t.type,t.letters!]));
 export const nameStyles: readonly NameStyle[] = [
   {
     id: "fluiddraw",
@@ -126,6 +130,7 @@ export const nameStyles: readonly NameStyle[] = [
     about: "The first letter comes from the fluid of the line. Water gives W, so a water flow meter is WFM. A part on a line with no fluid has no first letter.",
     fluid: true,
     letters: {
+      ...waterLetters,
       "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
       "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
     },
@@ -141,6 +146,7 @@ export const nameStyles: readonly NameStyle[] = [
       + "The letters are not checked by a person who knows the standard.",
     fluid: false,
     letters: {
+      ...waterLetters,
       // Not instruments, so ISA-5.1 has no letters for them. P, TK and F are common equipment letters.
       "pump": "P", "tank": "TK", "filter": "F",
       // Table 4.1: H is hand, V is valve. Table A.3.2 allows HV. Clause 3.1.21: a hand block valve is not a control valve, so a tag is the choice of the user.
@@ -156,7 +162,7 @@ export const nameStyles: readonly NameStyle[] = [
       // Table 4.1: F is flow, I is indicate. Table A.3.1 allows FI.
       "flow-meter": "FI",
     },
-    notes: { "pump": NOT_ISA, "tank": NOT_ISA, "filter": NOT_ISA, "check-valve": NOT_ISA },
+    notes: { ...Object.fromEntries([...fittings,instruments[0]!].map(t => [t.type,NOT_ISA])), "pump": NOT_ISA, "tank": NOT_ISA, "filter": NOT_ISA, "check-valve": NOT_ISA },
     form: hyphenForm,
   },
   {
@@ -171,6 +177,7 @@ export const nameStyles: readonly NameStyle[] = [
       + "A name has no letter for the fluid. The 2012 edition of the standard uses no letters. Not checked against the standard.",
     fluid: false,
     letters: {
+      ...Object.fromEntries(waterParts.map(t => [t.type,"Z"])),
       "pump": "P", "tank": "Z", "ball-valve": "V", "solenoid-valve": "V", "check-valve": "V", "relief-valve": "V",
       "pressure-gauge": "Z", "temperature-gauge": "Z", "flow-meter": "Z", "filter": "Z",
     },
@@ -285,11 +292,11 @@ export function sharedPorts(type: Pick<PartType,"paths" | "ports">, port: string
  * its ports share no fluid path. The line itself is first, and the nearest
  * lines come before the others.
  */
-export function connectedLines(doc: Document, lineId: string): Line[] {
+export function connectedLines(doc: Document, lineId: string, positions?: Readonly<Record<string,string>>): Line[] {
   const start = findLine(doc, lineId);
   if (!start) return [];
   const index = linesByEnd(doc);
-  const types = new Map(doc.parts.map((part) => [part.id, partType(part.type, doc)]));
+  const parts = new Map(doc.parts.map(part => [part.id, part]));
   const found: Line[] = [start];
   const seenLines = new Set<string>([start.id]), seenEnds = new Set<string>();
   const visit = (key: string): void => {
@@ -303,7 +310,13 @@ export function connectedLines(doc: Document, lineId: string): Line[] {
     for (const end of [found[at]!.from, found[at]!.to]) {
       if (isJunctionEnd(end)) visit(endKey(end)!);
       if (!isPortEnd(end)) continue;
-      const type = types.get(end.part);
+      const part = parts.get(end.part), type = part && partType(part, doc);
+      if (part?.type === "qd-coupling" && positions?.[part.id] === "disconnected") {
+        visit(portKey(end.part,end.port));
+        continue;
+      }
+      if (part?.type === "off-page-connector")
+        for (const partner of connectorPartners(doc,part)) visit(portKey(partner.id,"port"));
       for (const port of type ? sharedPorts(type, end.port) : [end.port]) visit(portKey(end.part, port));
     }
   }
@@ -319,13 +332,13 @@ const withFluid = (line: Line, fluid: string | undefined): Line => {
  * Give a line a fluid, or none with undefined. Every line that shares its
  * fluid with the line gets it too. `changed` is the number of lines that changed.
  */
-export function setFluid(doc: Document, lineId: string | readonly string[], fluid: string | undefined): { readonly doc: Document; readonly changed: number } {
+export function setFluid(doc: Document, lineId: string | readonly string[], fluid: string | undefined, positions?: Readonly<Record<string,string>>): { readonly doc: Document; readonly changed: number } {
   const selected = typeof lineId === "string" ? [lineId] : lineId;
   const paths = new Set(selected);
   if (!doc.lines.every((line) => paths.has(line.id))) {
     paths.clear();
     for (const id of selected) {
-      if (!paths.has(id)) for (const line of connectedLines(doc, id)) paths.add(line.id);
+      if (!paths.has(id)) for (const line of connectedLines(doc, id, positions)) paths.add(line.id);
     }
   }
   const change = new Set(doc.lines.filter((line) => paths.has(line.id) && line.fluid !== fluid).map((line) => line.id));
@@ -339,7 +352,7 @@ export function setFluid(doc: Document, lineId: string | readonly string[], flui
  */
 export function partFluid(doc: Document, part: Pick<Part, "id" | "type">): string | undefined {
   const index = linesByEnd(doc);
-  for (const port of partType(part.type, doc).ports) {
+  for (const port of partType(part, doc).ports) {
     for (const line of index.get(portKey(part.id, port.name)) ?? []) if (line.fluid !== undefined) return line.fluid;
   }
   return undefined;
@@ -349,15 +362,30 @@ export function partFluid(doc: Document, part: Pick<Part, "id" | "type">): strin
  * A line with no fluid that is new, or that has an end at another place than
  * in `before`, takes the fluid of the nearest line that it is connected to.
  */
-function takeFluids(doc: Document, before: Document): Document {
+function takeFluids(doc: Document, before: Document, positions?: Readonly<Record<string,string>>): Document {
   const old = new Map(before.lines.map((line) => [line.id, line]));
   let next = doc;
   for (const line of doc.lines) {
     if (line.fluid !== undefined) continue;
     const was = old.get(line.id);
     if (was && endKey(was.from) === endKey(line.from) && endKey(was.to) === endKey(line.to)) continue;
-    const fluid = connectedLines(next, line.id).find((other) => other.fluid !== undefined)?.fluid;
+    const fluid = connectedLines(next, line.id, positions).find((other) => other.fluid !== undefined)?.fluid;
     if (fluid !== undefined) next = { ...next, lines: next.lines.map((l) => (l.id === line.id ? { ...l, fluid } : l)) };
+  }
+  // Giving an existing connector a partner also joins its already drawn lines.
+  const joined = doc.parts.filter(p => p.type === "off-page-connector" && p.connectorName
+    && before.parts.find(was => was.id === p.id)?.connectorName !== p.connectorName);
+  for (const part of joined) {
+    if (!connectorPartners(doc,part).length) continue;
+    for (const start of linesByEnd(next).get(portKey(part.id,"port")) ?? []) {
+      const path = connectedLines(next,start.id,positions);
+      const fluids = new Set(path.flatMap(line => line.fluid ? [line.fluid] : []));
+      const fluid = fluids.size === 1 ? [...fluids][0] : undefined;
+      if (fluid && path.some(l => !l.fluid)) {
+        const empty = new Set(path.filter(l => !l.fluid).map(l => l.id));
+        next = {...next,lines:next.lines.map(l => empty.has(l.id) ? {...l,fluid} : l)};
+      }
+    }
   }
   return next;
 }
@@ -413,7 +441,7 @@ export function duplicatePartNames(doc: Document, names: Names) {
 
 /** The name of a part as a sentence uses it. A part with no name yet has the name of its type. */
 export function partLabel(doc: Document, names: Names, part: Pick<Part, "id" | "type">): string {
-  return partNames(doc, names).get(part.id) || partType(part.type, doc).name;
+  return partNames(doc, names).get(part.id) || partType(part, doc).name;
 }
 
 /** The lowest number that gives the prefix a name that no part has. The name is then taken. */
@@ -459,9 +487,9 @@ function numberParts(doc: Document, names: Names, was?: ReadonlyMap<string, stri
  * `numberParts`. `before` is the drawing before the change. Without it,
  * no line takes a fluid, and of two parts with one name the first keeps it.
  */
-export function settle(doc: Document, names: Names, before?: { readonly doc: Document; readonly names: Names }): Document {
+export function settle(doc: Document, names: Names, before?: { readonly doc: Document; readonly names: Names }, positions?: Readonly<Record<string,string>>): Document {
   if (before && before.doc === doc && before.names.fluids === names.fluids && before.names.naming === names.naming) return doc;
-  const flowing = before ? takeFluids(doc, before.doc) : doc;
+  const flowing = before ? takeFluids(doc, before.doc, positions) : doc;
   return numberParts(flowing, names, before && partNames(before.doc, before.names));
 }
 

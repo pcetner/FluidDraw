@@ -1,3 +1,5 @@
+import { newNote, replaceNote, validateNote, orderNote, noteNames } from "./notes";
+import { configurePart, readPartSettings } from "./part-settings";
 import type { Schematic } from "./file";
 import { checkedWrite } from "./file";
 import type { Part } from "./model";
@@ -41,9 +43,25 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
     case "delete_type": return edited(deleteType(file, op.type));
     case "set_symbol": return edited(setSymbol(file, op.type, op.style, op.shapes));
     case "restore_symbol": return edited(restoreSymbol(file, op.type, op.style));
+    case "put_note": {
+      const {id,kind,at} = op.note, old = doc.notes?.find(n => n.id === id);
+      const supplied = Object.fromEntries(Object.entries(op.note).filter(([,v]) => v !== undefined));
+      const defaults = newNote(kind,at,id);
+      const size = old && old.kind !== kind ? {width:defaults.width,height:defaults.height} : {};
+      const note = {...defaults,...old,...size,...supplied,id,kind,at};
+      validateNote(note);
+      const edited = old ? replaceNote(doc,note) : {...doc, notes:[...doc.notes ?? [],note]};
+      return {...file,doc:op.note.layer ? orderNote(edited,note,op.note.layer) : edited};
+    }
+    case "configure_part": {
+      const p = partRef(file, op.part);
+      const result = configurePart(doc, p, op, op.renamedPorts);
+      if (result.message) changes.push(result.message);
+      return {...file, doc:result.doc};
+    }
     case "add_part": {
       partType(op.type, doc);
-      const part: Part = {id: ids("part"), type: op.type, angle: op.angle ?? 0, at: [0, 0]};
+      const part: Part = {...readPartSettings(op.type, op), id: ids("part"), type: op.type, angle: op.angle ?? 0, at: [0, 0]};
       const next = "from" in op
         ? newLineValues({...file, doc: attachPart(file, part, op, ids)}, op.line)
         : {...file, doc: addPart(doc, {...part, at: placement(file, part, op.at)})};
@@ -59,6 +77,7 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
       return {...file, doc: next};
     }
     case "delete": {
+      if (doc.notes?.some(n => n.id === op.id)) return {...file,doc:{...doc,notes:doc.notes.filter(n => n.id !== op.id)}};
       const line = findLine(doc, op.id), j = findJunction(doc, op.id);
       return {...file, doc: deleteItems(doc, {lines: line ? [line.id] : [], junctions: j ? [j.id] : [],
         parts: line || j ? [] : [partRef(file, op.id).id]}, (join) => joins.push(join))};
@@ -108,6 +127,7 @@ export function createdItems(before: Schematic, after: Schematic) {
     return next.filter((row) => !ids.has(row.id));
   };
   return [
+    ...added(before.doc.notes ?? [],after.doc.notes ?? []).map(n => ({kind:"note",id:n.id,name:noteNames[n.kind]})),
     ...added(before.doc.parts, after.doc.parts).map((p) => ({kind: "part", ...partInfo(after, p)})),
     ...added(before.doc.lines, after.doc.lines).map((l) => ({kind: "line", ...lineInfo(after, l)})),
     ...added(before.doc.junctions, after.doc.junctions).map((j) => ({kind: "junction", id: j.id, name: "Junction"})),
@@ -128,7 +148,7 @@ export function operations(original: Schematic, input: unknown) {
       const op = operationSchema.read(raw, "the operation");
       const joins: LineJoin[] = [];
       const next = apply(file, op, ids, joins, notes);
-      const doc = settle(next.doc, next, {doc: file.doc, names: file});
+      const doc = settle(next.doc, next, {doc: file.doc, names: file}, next.states[0]!.set);
       const note = [joinMessage(joins), splitMessage(file.doc, doc)].filter(Boolean).join(" ");
       if (note) notes.push(`Operation ${index + 1}: ${note}`);
       file = {...next, doc, states: followParts(next.states, file.doc.parts, doc.parts, doc), lastId: {...file.lastId, ...ids.last()}};

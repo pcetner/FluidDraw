@@ -395,11 +395,11 @@ describe("the properties panel", () => {
 
 describe("the parts library and the list of drawings", () => {
   it("finds part types by a part of the name, in their groups", () => {
-    expect(findTypes("").flatMap((entry) => entry.types).length).toBe(10);
+    expect(findTypes("").flatMap((entry) => entry.types).length).toBe(20);
     expect(findTypes("  VALVE ").map((entry) => [entry.group.name, entry.types.map((type) => type.name)])).toEqual([
       ["Valves", ["Ball valve", "Solenoid valve", "Check valve", "Relief valve"]],
     ]);
-    expect(findTypes("gauge").flatMap((entry) => entry.types.map((type) => type.name))).toEqual(["Pressure gauge", "Temperature gauge"]);
+    expect(findTypes("gauge").flatMap((entry) => entry.types.map((type) => type.name))).toEqual(["Pressure gauge", "Temperature gauge", "Pressure transducer"]);
     expect(findTypes("zzz")).toEqual([]);
   });
 

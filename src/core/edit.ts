@@ -1,6 +1,7 @@
 // Edits. Every function takes a document and returns a new document.
 // No function changes its input.
 
+import { GRID } from "./geometry";
 import type { Angle, Document, End, Line, Part, Selection, Vec } from "./model";
 import { joinValues, splitValues } from "./values";
 import { findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
@@ -135,6 +136,7 @@ export function moveItems(doc: Document, sel: Selection, delta: Vec): Document {
   const shifted = (end: End): End => (isPointEnd(end) ? { point: add(end.point, delta) } : end);
   return normalise({
     ...doc,
+    ...(sel.notes?.length && {notes:doc.notes?.map(n => sel.notes!.includes(n.id) ? {...n,at:add(n.at,delta)} : n) ?? []}),
     parts: doc.parts.map((p) => (parts.has(p.id) ? { ...p, at: add(p.at, delta) } : p)),
     junctions: doc.junctions.map((j) => (junctions.has(j.id) ? { ...j, at: add(j.at, delta) } : j)),
     lines: doc.lines.map((line) => {
@@ -259,7 +261,7 @@ export function insertPart(
 ): Document | undefined {
   const part = findPart(doc, partId), line = findLine(doc, lineId);
   if (!part || !line || [line.from, line.to].some(end => isPortEnd(end) && end.part === partId)) return undefined;
-  const free = throughPairs(partType(part.type, doc)).filter(pair => pair.every(port => portIsFree(doc,partId,port.name)));
+  const free = throughPairs(partType(part, doc)).filter(pair => pair.every(port => portIsFree(doc,partId,port.name)));
   if (!free.length) return undefined;
 
   // The route as it is without this part in its way.
@@ -310,7 +312,7 @@ export function teePart(
 ): Document | undefined {
   const part = findPart(doc, partId), line = findLine(doc, lineId);
   if (!part || !line) return undefined;
-  const ports = partType(part.type, doc).ports;
+  const ports = partType(part, doc).ports;
   const port = ports[0];
   if (ports.length !== 1 || !port || !portIsFree(doc, partId, port.name)) return undefined;
   // The route as it is without this part in its way.
@@ -351,7 +353,7 @@ export function dockPorts(
   const port = partPort(part, portName, doc), targetPort = partPort(target, targetPortName, doc);
   if (!port || !targetPort) return undefined;
   if (!portIsFree(doc, partId, portName) || !portIsFree(doc, targetPartId, targetPortName)) return undefined;
-  const wanted = add(targetPort.at, scale(targetPort.direction, LINK));
+  const wanted = add(targetPort.at, scale(targetPort.direction, part.type === "tank" && target.type === "tank" ? GRID : LINK));
   const moved = moveItems(doc, { parts: [partId], junctions: [], lines: [] }, sub(wanted, port.at));
   const linked = addLine(moved, ids("line"),
     { part: targetPartId, port: targetPortName }, { part: partId, port: portName });
@@ -429,7 +431,7 @@ export function cleanUpJunctions(doc: Document, ids: Iterable<string>, onJoin?: 
 
 /** Heal the run across a removed part. Both halves of a split pipe carry the same fluid assignment. */
 function healThroughPart(doc: Document, part: Part, lines: Set<string>, removed: readonly string[], joined: (j: LineJoin)=>void) {
-  for (const [p,q] of throughPairs(partType(part.type, doc),partPorts(part,doc))) {
+  for (const [p,q] of throughPairs(partType(part, doc),partPorts(part,doc))) {
     const left = {part:part.id,port:p.name}, right = {part:part.id,port:q.name};
     const atLeft = linesAt(doc,left), atRight = linesAt(doc,right);
     if (atLeft.length !== 1 || atRight.length !== 1) continue;
@@ -442,9 +444,10 @@ function healThroughPart(doc: Document, part: Part, lines: Set<string>, removed:
     const merge = mergeLines(doc,a,aw,b,bw);
     // Two separate automatic pipes can leave opposite ports and both return to the same side.
     // In that case heal only if the pipe between the far ends actually runs through this pair.
-    const axis = p.direction[0] ? 0 : 1, middle = (p.at[axis]+q.at[axis])/2;
+    const axis = p.direction[0] ? 0 : 1;
     const start = endPosition(doc,from), finish = endPosition(doc,to);
-    if (!a.bends.length && !b.bends.length && start && finish && (start[axis]-middle)*(finish[axis]-middle)>0) {
+    if (!a.bends.length && !b.bends.length && start && finish && (Math.max(start[axis],finish[axis]) < Math.min(p.at[axis],q.at[axis])
+      || Math.min(start[axis],finish[axis]) > Math.max(p.at[axis],q.at[axis]))) {
       const automatic = {...merge.join.result!,bends:[]};
       const clear = floatParts(replaceLine(merge.doc,automatic),removed);
       const route = lineRoute(clear,automatic);
@@ -480,6 +483,7 @@ export function deleteItems(doc: Document, sel: Selection, onJoin?: (join: LineJ
   const loosened: string[] = [];
   const next: Document = {
     ...doc,
+    ...(sel.notes?.length && {notes:doc.notes?.filter(n => !sel.notes!.includes(n.id)) ?? []}),
     parts: doc.parts.filter((p) => !parts.has(p.id)),
     junctions: doc.junctions.filter((j) => !junctions.has(j.id)),
     lines: doc.lines.filter((l) => !lines.has(l.id)).map((line) => {

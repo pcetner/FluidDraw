@@ -6,7 +6,7 @@ import { revisions } from "./revision";
 
 export interface Difference {
   kind: "added" | "removed" | "moved" | "changed";
-  entity: "drawing" | "part" | "junction" | "line" | "state" | "fluid" | "type" | "symbol";
+  entity: "note" | "drawing" | "part" | "junction" | "line" | "state" | "fluid" | "type" | "symbol";
   id: string;
   name: string;
   field?: string;
@@ -55,6 +55,7 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
     const was = oldNames.get(id);
     if (was !== undefined && was !== name) list.push({kind: "changed", entity: "part", id, name, field: "name", before: was, after: name});
   }
+  compare("note", before.doc.notes ?? [], after.doc.notes ?? [], n => n.kind === "text" ? 'text note "' + n.text + '"' : n.kind + " note");
   compare("junction", before.doc.junctions, after.doc.junctions, () => "Junction");
   compare("line", before.doc.lines, after.doc.lines, () => "Line");
   compare("type", before.doc.library?.types ?? [], after.doc.library?.types ?? [], (t) => t.name);

@@ -38,6 +38,10 @@ describe("port positions", () => {
           expect(Math.abs(port.at[0] % 10)).toBe(0);
           expect(Math.abs(port.at[1] % 10)).toBe(0);
           expect(Math.hypot(port.direction[0], port.direction[1])).toBe(1);
+          if (type.type === "hose-reel" && port.name === "in") {
+            expect(port.at).toEqual(p.at);
+            continue;
+          }
           // one step outward leaves the body; the port is not inside the body
           const out: Vec = [port.at[0] + port.direction[0], port.at[1] + port.direction[1]];
           expect(out[0] < body.x0 || out[0] > body.x1 || out[1] < body.y0 || out[1] > body.y1).toBe(true);

@@ -1,6 +1,7 @@
+import { connectorPartners } from "./part-settings";
 import type { Schematic } from "./file";
 import { linesAt, looseEnds, portIsFree } from "./connect";
-import { partBounds } from "./geometry";
+import { GRID, partBounds } from "./geometry";
 import { connectedLines, duplicatePartNames, findFluid } from "./names";
 import { partType } from "./parts";
 import { positionOf } from "./states";
@@ -14,7 +15,7 @@ import { findLine, findPart } from "./model";
 
 export interface Problem {
   kind: "loose-end" | "isolated-part" | "open-port" | "duplicate-name" | "mixed-fluids" | "overlap"
-    | "false-connection" | "blocked-outlet" | "reversed-check" | "overpressure";
+    | "false-connection" | "blocked-outlet" | "reversed-check" | "overpressure" | "unpaired-connector";
   severity: "warning" | "error";
   items: {id: string; name: string}[];
   state?: string;
@@ -54,13 +55,18 @@ export function problems(file: Schematic): Problem[] {
   }
   for (const [index, part] of doc.parts.entries()) {
     const info = partInfo(file, part), name = label(info);
-    const ports = partType(part.type, doc).ports;
+    const ports = partType(part, doc).ports;
     const open = ports.filter((port) => portIsFree(doc, part.id, port.name));
-    if (open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
+    const paired = connectorPartners(doc,part).length > 0;
+    if (part.type === "off-page-connector" && !paired)
+      report("unpaired-connector", [info], part.connectorName ? `Connector "${part.connectorName}" has no partner with the same name.` : "Give this connector a name and a partner with the same name.");
+    if (!paired && open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
     else if (ports.length === 2 && open.length) report("open-port", [info], `Port ${open[0]!.name} on ${name} is open, so connect it if this path should continue.`);
     const a = partBounds(part, doc);
     for (const other of doc.parts.slice(0, index)) {
       const b = partBounds(other, doc);
+      if (part.type === "tank" && other.type === "tank" &&
+        Math.min(Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0), Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)) <= GRID) continue;
       if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) {
         const second = partInfo(file, other);
         report("overlap", [info, second], `${name} overlaps ${label(second)}, so move one of the parts.`);
@@ -75,7 +81,13 @@ export function problems(file: Schematic): Problem[] {
     for (const state of file.states) {
       if (positionOf(file.states, state.id, part, doc)?.position !== "running") continue;
       const closed = closedBoundary(file, part, state.id).map((p) => partInfo(file, p));
-      if (closed.length) report("blocked-outlet", [info, ...closed], `In "${state.name}", running pump ${name} has no outlet past the closed valves (${closed.map(label).join(", ")}), so review the pump and valve positions.`, "warning", state.id);
+      if (closed.length) {
+        const coupling = closed.some(item => findPart(doc,item.id)?.type === "qd-coupling");
+        const message = 'In "' + state.name + '", running pump ' + name + ' has no outlet past the '
+          + (coupling ? 'closed path' : 'closed valves') + ' (' + closed.map(label).join(", ") + '), so review the '
+          + (coupling ? 'pump and coupling positions.' : 'pump and valve positions.');
+        report("blocked-outlet", [info, ...closed], message, "warning", state.id);
+      }
     }
   }
   for (const group of duplicatePartNames(doc, file)) {
@@ -83,19 +95,34 @@ export function problems(file: Schematic): Problem[] {
     report("duplicate-name", items, `Parts ${items.map((i) => i.id).join(", ")} share the name "${items[0]!.name}", so give each part a distinct name.`, "error");
   }
 
-  const seen = new Set<string>();
+  // A coupling can join two fluids in one state while isolating them in another.
+  const couplings = doc.parts.filter(part => part.type === "qd-coupling");
+  const configurations = new Set<string>(), reportedPaths = new Set<string>();
+  for (const state of file.states) {
+    const positions = {...file.states[0]!.set,...state.set};
+    const configuration = couplings.map(p => positions[p.id] === "disconnected" ? "0" : "1").join("");
+    if (configurations.has(configuration)) continue;
+    configurations.add(configuration);
+    const seen = new Set<string>();
+    for (const line of doc.lines) {
+      if (seen.has(line.id)) continue;
+      const path = connectedLines(doc,line.id,positions);
+      path.forEach(l => seen.add(l.id));
+      const fluids = new Set(path.flatMap(l => l.fluid ? [l.fluid] : []));
+      if (fluids.size < 2) continue;
+      const key = JSON.stringify(path.map(l => l.id).sort());
+      if (reportedPaths.has(key)) continue;
+      reportedPaths.add(key);
+      const items = path.filter(l => l.fluid).map(l => lineInfo(file,l));
+      const names = [...fluids].map(id => findFluid(file.fluids,id)?.name ?? id);
+      const where = state === file.states[0] ? "" : ' in state "' + state.name + '"';
+      report("mixed-fluids",items,"Lines " + items.map(i => i.id).join(", ") + " join " + names.join(" and ")
+        + " in one path" + where + ", so separate the paths or correct their fluids.","error",where ? state.id : undefined);
+    }
+  }
+
   const atm = atmospherePsia(doc.atmosphericPressure);
   for (const line of doc.lines) {
-    if (!seen.has(line.id)) {
-      const path = connectedLines(doc, line.id);
-      path.forEach((l) => seen.add(l.id));
-      const fluids = new Set(path.flatMap((l) => l.fluid ? [l.fluid] : []));
-      if (fluids.size > 1) {
-        const items = path.filter((l) => l.fluid).map((l) => lineInfo(file, l));
-        const names = [...fluids].map((id) => findFluid(file.fluids, id)?.name ?? id);
-        report("mixed-fluids", items, `Lines ${items.map((i) => i.id).join(", ")} join ${names.join(" and ")} in one path, so separate the paths or correct their fluids.`, "error");
-      }
-    }
     if (!atm.ok || !line.pressure?.length) continue;
     const source = lineInfo(file, line);
     const owners = new Set([line, ...[line.from, line.to].flatMap((end) => "part" in end ? [findPart(doc, end.part)!] : [])]);

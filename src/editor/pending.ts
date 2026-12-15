@@ -1,4 +1,4 @@
-// Click to connect. A click on a port, a junction or a red loose end starts a
+// Click to connect. A click on a port, a junction or a loose end starts a
 // pending connection, and the next click finishes it. Between the two clicks
 // the line follows the pointer with no button held. The plans are those of the
 // drag gestures. Nothing here touches the page, so tests can run it.

@@ -159,7 +159,7 @@ export function planLooseEnd(ctx: Planner, base: Document, lineId: string, which
 export function lineToMove(doc: Document, port: PortEnd): { line: string; which: Which } | undefined {
   const part = findPart(doc, port.part);
   const line = linesAt(doc, port)[0];
-  if (!line || !part || partType(part.type, doc).ports.length !== 1) return undefined;
+  if (!line || !part || partType(part, doc).ports.length !== 1) return undefined;
   return { line: line.id, which: sameEnd(line.from, port) ? "to" : "from" };
 }
 

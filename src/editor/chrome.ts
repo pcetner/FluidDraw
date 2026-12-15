@@ -51,7 +51,8 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
 
   const page: Page = {
     size: () => ({ w: stage.clientWidth, h: stage.clientHeight }),
-    room: () => fitRoom({
+    room: (properties = false) => fitRoom({
+      properties,
       width: stage.clientWidth,
       hidden: document.body.classList.contains("bare"),
       library: !document.body.classList.contains("no-library"),
@@ -152,12 +153,12 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     redo.disabled = !app.canRedo;
     const text = zoomText(app.view);
     if (text !== zoomShown) { zoomFit.textContent = text; zoomShown = text; }
-    const blank = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length === 0;
+    const blank = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length + (app.doc.notes?.length ?? 0) === 0;
     empty.hidden = !!app.revisionCompare || !blank || app.busy || app.preview !== null || app.pending !== null || app.armed !== null
       || document.body.classList.contains("loading");
     // A hint while a connection or a part waits for the next click.
     const hint = app.pending ? "Click another dot or a line to connect. Press Esc to stop."
-      : app.armed ? "Click the drawing to place the part. Press Esc to stop." : "";
+      : app.armed ? "Click the drawing to place the selected item. Press Esc to stop." : "";
     if (status.textContent !== hint) status.textContent = hint;
     status.hidden = hint === "";
     stage.classList.toggle("armed", app.armed !== null);

@@ -1,3 +1,4 @@
+import { newNote } from "../src/core/notes";
 // Step 2: saving in the browser. These tests use the memory store. Two
 // `Drawings` objects on one store stand for two tabs.
 
@@ -70,6 +71,16 @@ const partsIn = (text: string): number => {
 const titles = (t: Tab): string[] => t.drawings.rows().map((row) => `${row.title}${row.open ? " *" : ""}`);
 
 beforeEach(() => { nextId = 0; });
+
+it("keeps an unsaved drawing that contains only a note", async () => {
+  const store = memoryStore(), page = tab(store);
+  await page.drawings.start();
+  store.fail = true;
+  page.drawings.changed({...page.file,doc:{...page.file.doc,notes:[newNote("text",[0,0],"n1")]}});
+  await settle();
+  expect(page.drawings.status).toBe("unsaved");
+  expect(page.drawings.canLeave()).toBe(false);
+});
 
 it("keeps an empty drawing with an unsaved revision when browser storage is full", async () => {
   const store = memoryStore(), page = tab(store);

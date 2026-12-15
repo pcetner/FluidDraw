@@ -1,0 +1,84 @@
+import type { PartSymbol, PartType, Shape } from "../model";
+import { box, circle, line, only, polygon, text } from "../shapes";
+import { pressureGauge } from "./gauges";
+import { hydraulicsOnline, process, waterSources } from "./sources";
+
+const inlinePorts = [
+  { name: "in", at: [-20, 0], direction: [-1, 0] },
+  { name: "out", at: [20, 0], direction: [1, 0] },
+] as const;
+
+type Comparison = Pick<PartSymbol,"sources" | "note">;
+const instrumentReference: Comparison = {
+  sources:[waterSources.instruments,process.instrument],
+  note:"Both drawings use a circle for a field instrument. The letters identify the measurement on this drawing.",
+};
+const fittingReferences = {
+  "flexible-hose":{sources:[waterSources.piping,hydraulicsOnline],
+    note:"The piping stencil shows a curved hose between end bars. Page 4 of the hydraulic chart distinguishes a flexible working line."},
+  "pipe-cap":{sources:[waterSources.piping,hydraulicsOnline],
+    note:"The piping stencil shows a cap with a rounded end. Page 5 of the hydraulic chart shows a plugged port. The bar closes the pipe end."},
+  reducer:{sources:[waterSources.piping,waterSources.reducer],
+    note:"The concentric reducer stencil tapers symmetrically. DEXPI specifies different nominal sizes at the two ends."},
+  "off-page-connector":{sources:[waterSources.offPage,waterSources.connector],
+    note:"The flowchart stencil uses a five-sided off-page arrow. DEXPI describes the pipe continuation and its reference. FluidDraw pairs the arrows by name."},
+  "hose-reel":{sources:[waterSources.drum,waterSources.reel],
+    note:"The equipment drawings show a drum and a swivel inlet. The two circles and hose show the route through the reel."},
+  "qd-coupling":{sources:[waterSources.fittings,hydraulicsOnline],
+    note:"The fitting stencil draws two coupling halves. Page 5 of the hydraulic chart distinguishes a coupling that closes when separated. FluidDraw shows the two positions with a gap and a color change."},
+} satisfies Record<string,Comparison>;
+
+function symbols(shapes: Shape[], standardShapes: Shape[], reference: Comparison): PartType["symbols"] {
+  const custom: PartSymbol = { shapes, status: "own design", sources: [] };
+  const standard: PartSymbol = { shapes:standardShapes, status:"not checked against the standard", ...reference };
+  return { custom, isa:standard, iso1219:{...standard,uses:"isa"} };
+}
+
+function instrument(type: string, name: string, letters: string, inline = false): PartType {
+  return { type, name, letters, group: "instruments", ports: inline ? inlinePorts : pressureGauge.ports,
+    bounds: inline ? { x0: -20, y0: -14, x1: 20, y1: 14 } : pressureGauge.bounds,
+    symbols: symbols([inline ? line([-20, 0], [20, 0]) : line([0, 14], [0, 20]),
+      circle([0, 0], 14, "panel"), text([0, 0], letters, 12)],
+      [inline ? line([-20,0],[20,0]) : line([0,12],[0,20]), circle([0,0],12,"panel"),text([0,0],letters,11)],instrumentReference) };
+}
+
+export const instruments = [
+  instrument("conductivity-sensor", "Conductivity sensor", "CE"),
+  instrument("flow-sensor", "Flow sensor", "FE", true),
+  instrument("level-transmitter", "Level transmitter", "LT"),
+  instrument("pressure-transducer", "Pressure transducer", "PT"),
+];
+
+function fitting(type: keyof typeof fittingReferences, name: string, letters: string, shapes: Shape[], standard: Shape[], extra: Partial<PartType> = {}): PartType {
+  return { type, name, letters, group: "fittings", ports: inlinePorts,
+    bounds: { x0: -20, y0: -12, x1: 20, y1: 12 }, symbols: symbols(shapes,standard,fittingReferences[type]), ...extra };
+}
+
+export const fittings = [
+  fitting("flexible-hose", "Flexible hose", "FH", [{ kind: "path", start: [-20, 0], fill: "none",
+    steps: [-10, 0, 10, 20].map((x, i) => ({ to: [x, 0], radius: 6, clockwise: i % 2 === 0 })) }],
+    [line([-20,-3],[-20,3]),line([20,-3],[20,3]),{kind:"path",start:[-20,0],fill:"none",steps:[{to:[0,0],radius:12,clockwise:true},{to:[20,0],radius:12,clockwise:false}]}]),
+  fitting("pipe-cap", "Pipe cap", "PC", [line([-10, 0], [0, 0]), line([0, -8], [0, 8])],
+    [line([-10,0],[-3,0]),{kind:"path",start:[-3,-7],closed:true,fill:"panel",steps:[{to:[-3,7],radius:10,clockwise:true}]}], {
+    bounds: { x0: -10, y0: -8, x1: 0, y1: 8 }, ports: [{ name: "in", at: [-10, 0], direction: [-1, 0] }], endsPath: true }),
+  fitting("reducer", "Reducer", "RD", [polygon("panel", [-20, -10], [20, -4], [20, 4], [-20, 10])],
+    [line([-20,0],[20,0]), polygon("panel",[-13,-9],[13,-4],[13,4],[-13,9])]),
+  fitting("off-page-connector", "Off-page connector", "OP", [
+    polygon("panel", [-30, -12], [18, -12], [30, 0], [18, 12], [-30, 12]), text([-4, 0], "Link", 10)],
+    [line([-30,0],[-24,0]),polygon("panel",[-24,-10],[18,-10],[28,0],[18,10],[-24,10]),text([-3,0],"Link",10)], {
+    bounds: { x0: -30, y0: -12, x1: 30, y1: 12 }, ports: [{ name: "port", at: [-30, 0], direction: [-1, 0] }] }),
+  fitting("hose-reel", "Hose reel", "HR", [circle([0, 0], 14, "panel"), circle([0, 0], 5, "none"),
+    line([-14, 0], [0, 0]), { kind: "path", start: [0, -14], fill: "none",
+      steps: [{ to: [11, -2], radius: 18, clockwise: true }, { to: [20, 0], radius: 10, clockwise: false }] }],
+    [circle([0,0],14,"panel"),circle([0,0],10,"none"),circle([0,0],3,"panel"),line([-14,0],[0,0]),line([0,-14],[12,-14],[20,0])], {
+    bounds: { x0: -14, y0: -16, x1: 20, y1: 14 },
+    ports: [{name:"in",at:[0,0],direction:[-1,0]},inlinePorts[1]] }),
+  fitting("qd-coupling", "Quick-disconnect coupling", "QD", [
+    line([-20, 0], [-12, 0]), line([12, 0], [20, 0]),
+    ...only(["connected"], box(-12, -6, 0, 6, "body"), box(0, -6, 12, 6, "body")),
+    ...only(["disconnected"], box(-16, -6, -4, 6, "body"), box(4, -6, 16, 6, "body"))],
+    [line([-20,0],[-10,0]), line([10,0],[20,0]),
+      ...only(["connected"],box(-12,-7,0,7,"body"),box(0,-5,12,5,"body")),
+      ...only(["disconnected"],box(-16,-7,-4,7,"body"),box(4,-5,16,5,"body"))], {
+    positions: [{ id: "connected", name: "Connected", role: "go" }, { id: "disconnected", name: "Disconnected", role: "stop" }] }),
+];

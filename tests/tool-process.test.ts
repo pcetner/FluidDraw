@@ -197,7 +197,7 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     const listing = reply.result.tools;
     expect(listing).toHaveLength(10);
     const edit = listing.find((t: {name: string}) => t.name === "edit_schematic");
-    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(20);
+    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(22);
     const schemaText = JSON.stringify(edit.inputSchema);
     expect(schemaText.match(/"right_of":/g)).toHaveLength(1);
     for (const [, key] of schemaText.matchAll(/"\$ref":"#\/\$defs\/(\w+)"/g))

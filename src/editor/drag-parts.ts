@@ -72,10 +72,10 @@ export function makeDrag(base: Document, moved: Selection, anchor: Anchor | null
   const junction = anchor?.kind === "junction" ? findJunction(base, anchor.id) : undefined;
   const origin: Vec = part?.at ?? junction?.at ?? [0, 0];
   const offsets: Vec[] = part ? [[0, 0], ...partPorts(part, base).map((port) => sub(port.at, part.at))] : [[0, 0]];
-  const alone = moved.parts.length === 1 && moved.junctions.length === 0 && moved.lines.length === 0;
+  const alone = !moved.notes?.length && moved.parts.length === 1 && moved.junctions.length === 0 && moved.lines.length === 0;
   const single = part && alone ? part : null;
   const free = !!single && partIsFree(base, single.id);
-  const onlyJunction = junction && moved.junctions.length === 1 && moved.parts.length === 0 && moved.lines.length === 0;
+  const onlyJunction = !moved.notes?.length && junction && moved.junctions.length === 1 && moved.parts.length === 0 && moved.lines.length === 0;
   return {
     base, moved, anchor, origin, offsets,
     statics: alignmentPoints(base, moved),
@@ -189,7 +189,7 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
   }
 
   // 3. Preview and commit the same pair, turn, and split as the insertion operation.
-  const ports = partType(single.type, base).ports.length;
+  const ports = partType(single, base).ports.length;
   if (free.length >= 2) {
     const clear = drag.free ? drag.still : floatParts(preview,[single.id]);
     const line = lineNear(clear, rawAt, reach, single.id);

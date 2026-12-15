@@ -50,6 +50,14 @@ export function nets(doc: Document): string[][] {
     for (const k of [a, b]) if (k !== undefined && !parent.has(k)) parent.set(k, k);
     if (a !== undefined && b !== undefined) parent.set(find(a), find(b));
   }
+  const connectors = new Map<string, string>();
+  for (const part of doc.parts) {
+    if (part.type !== "off-page-connector" || !part.connectorName) continue;
+    const port = key({part:part.id,port:"port"})!;
+    const first = connectors.get(part.connectorName);
+    if (first) parent.set(find(port),find(first));
+    else connectors.set(part.connectorName,port);
+  }
   const groups = new Map<string, string[]>();
   for (const k of parent.keys()) {
     if (k.startsWith("#")) continue;

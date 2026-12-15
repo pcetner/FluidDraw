@@ -1,3 +1,4 @@
+import { drawNote } from "./notes";
 import type { Schematic } from "./file";
 import type { Vec } from "./model";
 import { partBounds, rectOf, grow } from "./geometry";
@@ -52,7 +53,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
   const names = partNames(doc, file), size = nameSize(1);
   const wanted = wantedNames(doc, names, size);
   for (const part of doc.parts) {
-    const b = partBounds(part, doc), type = partType(part.type, doc);
+    const b = partBounds(part, doc), type = partType(part, doc);
     points.push([b.x0, b.y0], [b.x1, b.y1]);
     const placed = positionOf(file.states, state.id, part, doc), pos = placed?.position;
     const role = pos && findPosition(part.type, pos, doc)?.role;
@@ -74,12 +75,17 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     const lines = linesAt(doc, {junction: j.id}), ink = wire(lines.find((l) => l.fluid)?.fluid);
     marks.push(lines.length >= 3 ? dot(j.at, 3.2, ink, "none", 0) : dot(j.at, 4, color("paper"), ink, 1.5));
   }
-  for (const end of looseEnds(doc)) marks.push(dot(end.at, 5, color("stop"), color("paper"), 1.5));
+  for (const end of looseEnds(doc)) marks.push(dot(end.at, 5, color("change"), color("paper"), 1.5));
   for (const flaw of falseConnections(doc)) marks.push(dot(flaw.at, 9, "none", color("stop"), 2));
+  const back: string[] = [], front: string[] = [];
+  for (const note of doc.notes ?? []) {
+    points.push(note.at,[note.at[0]+note.width,note.at[1]+note.height]);
+    (note.layer === "back" ? back : front).push(...drawNote(note,color("ink")).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))));
+  }
   const b = grow(rectOf(points.length ? points : [[0, 0], [120, 80]]), 24);
   const width = b.x1-b.x0, height = b.y1-b.y0;
   return element("svg", {xmlns: "http://www.w3.org/2000/svg", width, height, viewBox: [b.x0, b.y0, width, height].join(" "),
     "font-family": "Arial, Helvetica, sans-serif", "stroke-linejoin": "round", "stroke-linecap": "round"},
     [element("title", {}, escape(file.title + " — " + state.name)),
-      element("rect", {x: b.x0, y: b.y0, width, height, fill: color("paper")}), ...nodes, ...marks].join("\n")) + "\n";
+      element("rect", {x: b.x0, y: b.y0, width, height, fill: color("paper")}), ...back, ...nodes, ...marks, ...front].join("\n")) + "\n";
 }

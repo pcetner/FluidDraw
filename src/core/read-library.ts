@@ -1,3 +1,4 @@
+import { isReelHub } from "./model";
 import type { ChangedSymbol, OwnType, Rect, TypeLibrary } from "./model";
 import { FORBIDDEN_NAMES } from "./json";
 import { lettersProblem, MAX_LETTERS } from "./names";
@@ -43,10 +44,11 @@ export function readOwnType(raw: unknown, where: string): OwnType {
     if (!record(port)) fail(`Give ${at} as a named port in braces.`);
     unique(ports, labelText(port.name, at + ".name", 64), where + ".ports");
     const [x, y] = vector(port.at, at + ".at"), [dx, dy] = vector(port.direction, at + ".direction");
+    const hub = isReelHub(raw.basedOn,port.name);
     if (x % 10 || y % 10 || x < bounds.x0 || x > bounds.x1 || y < bounds.y0 || y > bounds.y1 ||
-      !(x === bounds.x0 || x === bounds.x1 || y === bounds.y0 || y === bounds.y1))
+      !hub && !(x === bounds.x0 || x === bounds.x1 || y === bounds.y0 || y === bounds.y1))
       fail(`Place ${at} on the 10-unit grid on the border of the bounds.`);
-    if (!(dy === 0 && (dx === -1 && x === bounds.x0 || dx === 1 && x === bounds.x1) ||
+    if (hub ? Math.abs(dx)+Math.abs(dy) !== 1 || dx*dy !== 0 : !(dy === 0 && (dx === -1 && x === bounds.x0 || dx === 1 && x === bounds.x1) ||
       dx === 0 && (dy === -1 && y === bounds.y0 || dy === 1 && y === bounds.y1)))
       fail(`Point ${at}.direction straight out from its border with a unit vector.`);
     unique(places, `${x},${y}`, where + ".ports");

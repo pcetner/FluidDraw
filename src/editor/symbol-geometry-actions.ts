@@ -148,16 +148,7 @@ export function middles(s: Shape): Vec[] {
   });
 }
 
-export function transformShape(s: Shape, map: (p: Vec) => Vec, factor = 1, reflect = false): Shape {
-  switch (s.kind) {
-    case "polygon": case "polyline": return { ...s, points: s.points.map(map) };
-    case "circle": return { ...s, centre: map(s.centre), radius: s.radius * factor };
-    case "text": return { ...s, at: map(s.at), size: s.size * factor };
-    case "path": return { ...s, start: map(s.start), steps: s.steps.map(step => "to" in step
-      ? { ...step, to: map(step.to), radius: step.radius * factor, clockwise: reflect ? !step.clockwise : step.clockwise }
-      : map(step)) };
-  }
-}
+export { transformShape } from "../core/shapes";
 
 /** Preserve arcs as far as their new chord permits. A collapsed arc becomes a straight step. */
 function repair(start: Vec, steps: readonly Step[]): Step[] {

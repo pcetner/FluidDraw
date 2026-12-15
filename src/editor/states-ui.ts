@@ -298,7 +298,7 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
   return {
     switchSelection() {
       const parts = selectedParts(app);
-      if (parts.length === 0) { app.message("Select a valve or a pump first. Then O changes its position."); return; }
+      if (parts.length === 0) { app.message("Select a part with positions first. Press O to change its position."); return; }
       tell(switchPositions(app, parts));
     },
     switchPart(id) {

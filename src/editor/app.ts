@@ -1,6 +1,7 @@
 // The state of the page: the document, the selection, the view, and the
 // preview of the gesture in progress.
 
+import type { DrawingNote } from "../core/model";
 import type { Document, PartTypeId, Rect, Selection, StyleId, Vec } from "../core/model";
 import { emptyDocument } from "../core/model";
 import type { CountedIds, LineJoin } from "../core/edit";
@@ -87,7 +88,7 @@ export class App {
   hover: string | null = null;
   view: View = { scale: 1, x: 0, y: 0 };
   /** The part type that the next click on the page places. */
-  armed: PartTypeId | { readonly saved: string; readonly type: PartTypeId; readonly doc: Document } | null = null;
+  armed: PartTypeId | { readonly note: DrawingNote } | { readonly saved: string; readonly type: PartTypeId; readonly doc: Document } | null = null;
   /** The connection that the first click on a dot started. The next click finishes it. */
   pending: Pending | null = null;
   /** True while a gesture runs. The empty-page hint hides. */
@@ -235,7 +236,7 @@ export class App {
     if (this.revisionCompare) { this.readOnlyMessage(); return; }
     this.cancelPending();
     const style = next.style ?? this.style, fluids = next.fluids ?? this.fluids, naming = next.naming ?? this.naming;
-    const doc = settle(next.doc, { fluids, naming }, { doc: this.doc, names: this.names });
+    const doc = settle(next.doc, { fluids, naming }, { doc: this.doc, names: this.names }, {...next.states[0]?.set,...next.states.find(s => s.id === this.stateId)?.set});
     const before = this.history.present;
     const apply = (approved: Document) => {
       if (this.history.present !== before || this.revisionCompare) return;
@@ -318,7 +319,7 @@ export class App {
   /** Select these IDs. IDs that are not in the document are dropped. */
   select(ids: Iterable<string>): void {
     const known = new Set<string>();
-    for (const list of [this.doc.parts, this.doc.junctions, this.doc.lines]) for (const item of list) known.add(item.id);
+    for (const list of [this.doc.parts, this.doc.junctions, this.doc.lines, this.doc.notes ?? []]) for (const item of list) known.add(item.id);
     this.selection = new Set([...ids].filter((id) => known.has(id)));
     if (this.copy && (this.selection.size !== 1 || !this.selection.has(this.copy.source.id))) this.copy = null;
     this.invalidate();
@@ -328,7 +329,7 @@ export class App {
   selected(ids: ReadonlySet<string> = this.selection): Selection {
     const pick = (list: readonly { readonly id: string }[]): string[] =>
       list.filter((item) => ids.has(item.id)).map((item) => item.id);
-    return { parts: pick(this.doc.parts), junctions: pick(this.doc.junctions), lines: pick(this.doc.lines) };
+    return { ...(this.doc.notes?.length && {notes:pick(this.doc.notes)}), parts: pick(this.doc.parts), junctions: pick(this.doc.junctions), lines: pick(this.doc.lines) };
   }
 
   /** Show the document and the marks of a gesture in progress, or clear them. */

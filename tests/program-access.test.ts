@@ -63,7 +63,7 @@ it("renders every style and uses the effective state, theme and escaped user tex
     {op: "set_title", title: "<script>test</script>"}], drainMode);
   for (const style of ["custom", "iso1219", "isa"] as const) {
     const svg = renderSvg({...hostile, style}, "Drain mode", "dark");
-    for (const value of ["&lt;script&gt;&amp;&quot;&apos;", "#131312", "#84a9c4", "#b0483b", "#2f7d52", "rotate(90)", "font-family="]) expect(svg).toContain(value);
+    for (const value of ["&lt;script&gt;&amp;&quot;&apos;", "#131312", "#84a9c4", "#b02323", "#2f7d52", "rotate(90)", "font-family="]) expect(svg).toContain(value);
     expect(svg).not.toMatch(/<script|undefined|NaN|Infinity|url\(/);
   }
   expect(renderSvg(newSchematic())).toContain("#fafaf9");

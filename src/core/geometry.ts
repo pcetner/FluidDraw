@@ -88,7 +88,7 @@ const worldCache = new WeakMap<Part, WorldGeometry>();
 function worldGeometry(part: Part, doc?: TypeContext): WorldGeometry {
   const library = doc?.library, cached = worldCache.get(part);
   if (cached && cached.library === library) return cached;
-  const type = partType(part.type, doc), b = type.bounds;
+  const type = partType(part, doc), b = type.bounds;
   const corners: Vec[] = [[b.x0, b.y0], [b.x1, b.y1]];
   const world = {
     library,
@@ -228,7 +228,12 @@ export function routeCost(route: readonly Vec[], a: RouteEnd, b: RouteEnd): numb
   for (const body of [a.body, b.body]) {
     if (!body) continue;
     const inner = grow(body, -1);
-    for (let i = 0; i + 1 < n; i++) if (segmentInRect(route[i]!, route[i + 1]!, inner)) cost += 5000;
+    for (let i = 0; i + 1 < n; i++) {
+      // A lead from an internal port (the reel hub) must cross its own body once.
+      if (i === 0 && body === a.body && inRect(a.at,inner) ||
+          i === n-2 && body === b.body && inRect(b.at,inner)) continue;
+      if (segmentInRect(route[i]!,route[i+1]!,inner)) cost += 5000;
+    }
   }
   return cost;
 }

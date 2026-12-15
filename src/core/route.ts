@@ -580,6 +580,7 @@ export function documentBounds(doc: Document): Rect | undefined {
     const b = partBounds(part, doc);
     points.push([b.x0, b.y0], [b.x1, b.y1]);
   }
+  for (const note of doc.notes ?? []) points.push(note.at, [note.at[0]+note.width,note.at[1]+note.height]);
   for (const junction of doc.junctions) points.push(junction.at);
   for (const line of doc.lines) points.push(...lineRoute(doc, line));
   return points.length ? rectOf(points) : undefined;

@@ -3,7 +3,7 @@ import type { Operation, PropertyInput } from "./operation-schema";
 import type { Field } from "./values";
 import { lineRef, partRef } from "./references";
 import { setFluid, findFluid } from "./names";
-import { atmospherePsia, LINE_FIELDS, marksOf, PART_FIELDS, setEntries, valueEntry } from "./values";
+import { atmospherePsia, LINE_FIELDS, marksOf, partFields, setEntries, valueEntry } from "./values";
 
 export function editValues(file: Schematic, op: Extract<Operation, {op: "set_line" | "set_part"}>) {
   let doc = file.doc;
@@ -18,13 +18,14 @@ export function editValues(file: Schematic, op: Extract<Operation, {op: "set_lin
   let supplied = false;
   if (op.op === "set_line" && op.fluid !== undefined) {
     if (op.fluid !== null && !findFluid(file.fluids, op.fluid)) throw new Error(`Choose a fluid identifier from ${file.fluids.map((f) => f.id).join(", ")}.`);
-    doc = setFluid(doc, selected.lines, op.fluid ?? undefined).doc;
+    doc = setFluid(doc, selected.lines, op.fluid ?? undefined, file.states[0]!.set).doc;
     supplied = true;
   }
   const atm = atmospherePsia(doc.atmosphericPressure);
   if (!atm.ok) throw new Error(atm.reason);
+  if (op.op === "set_part" && op.length !== undefined && partRef(file, op.part).type !== "flexible-hose") throw new Error("Choose a flexible hose to set its length.");
   const properties: Partial<Record<Field, PropertyInput>> = op;
-  for (const key of op.op === "set_line" ? LINE_FIELDS : PART_FIELDS) {
+  for (const key of op.op === "set_line" ? LINE_FIELDS : partFields(partRef(file, op.part).type)) {
     const input = properties[key];
     if (input === undefined) continue;
     supplied = true;

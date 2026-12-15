@@ -6,7 +6,7 @@ import { findFluid, partLabel } from "./names";
 import { endName } from "./references";
 import { allTypes, partType } from "./parts";
 import { compareStates, defaultState, positionOf } from "./states";
-import { LABELS, LINE_FIELDS, PART_FIELDS } from "./values";
+import { LABELS, LINE_FIELDS, partFields } from "./values";
 import type { Field, Values } from "./values";
 import { DEFAULT_ATMOSPHERE_PSIA } from "./units";
 
@@ -27,8 +27,11 @@ export function describe(file: Schematic): string {
   }
   for (const s of doc.library?.symbols ?? []) out.push(`The drawing replaces the ${s.style} symbol for "${s.type}".`);
   for (const part of doc.parts) {
-    out.push(`${name(part.id)} is a ${partType(part.type, doc).name.toLowerCase()} (${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, PART_FIELDS)}`);
-    for (const {name: port} of partType(part.type, doc).ports) {
+    out.push(`${name(part.id)} is a ${partType(part, doc).name.toLowerCase()} (${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, partFields(part.type))}`);
+    if (part.tank) out.push("  The " + part.tank.shape + " tank is " + part.tank.width + " by " + part.tank.height
+      + " grid steps. " + (part.tank.use === "washed" ? "It has no standing water." : "It holds water."));
+    if (part.connectorName) out.push('  Its connector name is "' + part.connectorName + '".');
+    for (const {name: port} of partType(part, doc).ports) {
       const end = {part: part.id, port};
       const peers = linesAt(doc, end).map((l) => `${endName(file, sameEnd(l.from, end) ? l.to : l.from)} (${l.id})`);
       out.push(`  ${port} -> ${peers.join(", ") || "open"}.`);
@@ -37,13 +40,15 @@ export function describe(file: Schematic): string {
   for (const line of doc.lines) {
     out.push(`Line ${line.id} joins ${endName(file, line.from)} to ${endName(file, line.to)}. ${line.fluid ? "It carries " + findFluid(file.fluids, line.fluid)!.name : "Its fluid is unspecified"}.${values(line, LINE_FIELDS)}`);
   }
+  for (const note of doc.notes ?? []) out.push("The " + note.kind + " note " + note.id + " is at (" + note.at.join(", ")
+    + ")" + (note.kind === "text" ? ' and reads "' + note.text + '"' : "") + ".");
   const base = defaultState(states);
   for (const state of states) {
     out.push(`State "${state.name}" (${state.id})${state === base ? " is the default" : ""}.`);
     if (state === base) {
       for (const part of doc.parts) {
         const pos = positionOf(states, state.id, part, doc);
-        if (pos && (partType(part.type, doc).group !== "valves" || !["open", "closed"].includes(pos.position))) out.push(`  ${name(part.id)} is ${pos.position}.`);
+        if (pos && (partType(part, doc).group !== "valves" || !["open", "closed"].includes(pos.position))) out.push(`  ${name(part.id)} is ${pos.position}.`);
       }
     } else {
       const changes = compareStates(states, base.id, state.id, doc.parts, doc);

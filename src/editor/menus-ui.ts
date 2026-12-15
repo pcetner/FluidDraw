@@ -148,10 +148,10 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
         open({ kind: "part", id: part.id }, beside(part), part.at);
         return;
       }
-      const id = selected.lines[0] ?? selected.junctions[0];
+      const id = selected.lines[0] ?? selected.junctions[0] ?? selected.notes?.[0];
       // "Add a part here" puts the part at this point, so for a line the point is on the line.
       const at = id === undefined ? null : middleOf(app.doc, id);
-      const target: Target = selected.lines[0] !== undefined ? { kind: "line", id: id! } : id !== undefined ? { kind: "junction", id } : { kind: "empty" };
+      const target: Target = selected.notes?.includes(id!) ? {kind:"note",id:id!} : selected.lines[0] !== undefined ? { kind: "line", id: id! } : id !== undefined ? { kind: "junction", id } : { kind: "empty" };
       const r = stage.getBoundingClientRect();
       const centre = at ? toScreen(app.view, at) : freeCentre(chrome.page.size(), chrome.page.room());
       open(target, [centre[0] + r.left, centre[1] + r.top], at ?? toPage(app.view, centre));

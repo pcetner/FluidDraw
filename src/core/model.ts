@@ -12,13 +12,27 @@ export type PartTypeId = string;
  */
 export type StyleId = "custom" | "iso1219" | "isa";
 /** A group of part types in the parts library. */
-export type GroupId = "pumps-tanks" | "valves" | "instruments" | "treatment" | "own";
+export type GroupId = "pumps-tanks" | "valves" | "instruments" | "treatment" | "fittings" | "own";
 
-export interface Part extends Pick<Values, "size" | "pressureRating" | "makerModel"> {
+export type Side = "top" | "bottom" | "left" | "right";
+export interface TankPort { readonly name: string; readonly side: Side; readonly place: number }
+export interface TankGeometry {
+  readonly width: number;
+  readonly height: number;
+  readonly shape: "vertical" | "basin" | "horizontal";
+  readonly use: "holds-water" | "washed";
+  readonly ports: readonly TankPort[];
+}
+
+export interface Part extends Pick<Values, "size" | "pressureRating" | "makerModel" | "length"> {
   readonly id: string;
   readonly type: PartTypeId;
   readonly at: Vec;
   readonly angle: Angle;
+  readonly mirrored?: boolean;
+  readonly tank?: TankGeometry;
+  readonly symbolSize?: "normal" | "small" | "smallest";
+  readonly connectorName?: string;
   /**
    * The position of the hardware with no signal and no power, for example
    * "open" for a normally open (NO) valve. It does not depend on the state.
@@ -31,6 +45,23 @@ export interface Part extends Pick<Values, "size" | "pressureRating" | "makerMod
   readonly number?: number;
   /** A name that the user typed. It is on the page in place of the suggested name, and it never changes by itself. */
   readonly name?: string;
+}
+
+export type NoteKind = "text" | "rectangle" | "ellipse" | "line";
+export interface DrawingNote {
+  readonly id: string;
+  readonly kind: NoteKind;
+  readonly at: Vec;
+  /** For a line these are signed offsets to its second endpoint. */
+  readonly width: number;
+  readonly height: number;
+  readonly fill: string;
+  readonly stroke: string;
+  readonly weight: number;
+  readonly dashed: boolean;
+  readonly textSize: number;
+  readonly text: string;
+  readonly layer: "back" | "front";
 }
 
 export interface Junction {
@@ -78,6 +109,7 @@ export interface ChangedSymbol {
 export interface Document extends TypeContext {
   readonly atmosphericPressure?: string;
   readonly extraMarks?: readonly string[];
+  readonly notes?: readonly DrawingNote[];
   readonly parts: readonly Part[];
   readonly junctions: readonly Junction[];
   readonly lines: readonly Line[];
@@ -180,6 +212,7 @@ export interface PartType {
 
 /** The items that an edit acts on, by ID. */
 export interface Selection {
+  readonly notes?: readonly string[];
   readonly parts: readonly string[];
   readonly junctions: readonly string[];
   readonly lines: readonly string[];
@@ -194,3 +227,6 @@ export const isPointEnd = (end: End): end is PointEnd => "point" in end;
 export const findPart = (doc: Document, id: string): Part | undefined => doc.parts.find((p) => p.id === id);
 export const findJunction = (doc: Document, id: string): Junction | undefined => doc.junctions.find((j) => j.id === id);
 export const findLine = (doc: Document, id: string): Line | undefined => doc.lines.find((l) => l.id === id);
+
+/** A hose reel can take its inlet directly at the hub. */
+export const isReelHub = (type: unknown, port: unknown) => type === "hose-reel" && port === "in";

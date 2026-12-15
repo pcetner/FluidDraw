@@ -1,6 +1,8 @@
 // Draws the document. A drag preview is a document too, so the preview and
 // the committed drawing use this one function.
 
+import { drawNote, noteHandles } from "../core/notes";
+import { partPorts } from "../core/geometry";
 import type { Angle, Document, Part, PartType, StyleId } from "../core/model";
 import { falseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
@@ -110,7 +112,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
   let nodes = partNodes.get(layer);
   if (!nodes) { nodes = new Map(); partNodes.set(layer, nodes); }
   const order = doc.parts.map((part) => {
-    const type = partType(part.type, doc);
+    const type = partType(part, doc);
     const shown = scene.position?.(part);
     let node = nodes.get(part.id);
     // Another style gives the part a new symbol. The body and the ports are the same, so nothing else moves.
@@ -145,7 +147,7 @@ function removedItems(view: RevisionComparison, selected: ReadonlySet<string>, p
     nodes.push(svg("polyline", {points: pointList(lineRoute(old.doc, line)), class: classes("line removed", selected.has(line.id) && "selected")}));
   }
   for (const part of old.doc.parts) if (view.colors.get(part.id) === "removed") {
-    const type = partType(part.type, old.doc), pos = positionOf(old.states, view.state || old.states[0]!.id, part, old.doc);
+    const type = partType(part, old.doc), pos = positionOf(old.states, view.state || old.states[0]!.id, part, old.doc);
     nodes.push(svg("g", {class:"part removed", transform:`translate(${part.at.join(" ")}) rotate(${part.angle})`},
       [symbol(type, old.style, pos?.position, part.angle)]));
     const b = partBounds(part, old.doc);
@@ -206,6 +208,9 @@ export function render(layers: Layers, scene: Scene): Label[] {
   // A thin outline around each selected part.
   for (const part of doc.parts) {
     if (!selection.has(part.id) || overlay.ghosts.includes(part.id)) continue;
+    if (part.type === "tank" && !scene.revision) {
+      for (const port of partPorts(part,doc)) marks.push(svg("circle",{cx:port.at[0],cy:port.at[1],r:PORT_R*px,class:"port-dot","data-port":port.name}));
+    }
     const b = partBounds(part, doc), gap = HALO_GAP * px;
     marks.push(svg("rect", {
       x: b.x0 - gap, y: b.y0 - gap, width: b.x1 - b.x0 + 2 * gap, height: b.y1 - b.y0 + 2 * gap, rx: HALO_ROUND * px, class: "halo",
@@ -269,6 +274,22 @@ export function render(layers: Layers, scene: Scene): Label[] {
     const m = overlay.marquee;
     marks.push(svg("rect", { x: m.x0, y: m.y0, width: m.x1 - m.x0, height: m.y1 - m.y0, class: "marquee" }));
   }
-  layers.marks.replaceChildren(...marks);
+  const notes = [...doc.notes ?? [], ...(scene.revision?.before.doc.notes ?? []).filter(n => scene.revision?.colors.get(n.id) === "removed")];
+  const back: SVGElement[] = [], handles: SVGElement[] = [];
+  for (const note of notes) {
+    const change = scene.revision?.colors.get(note.id);
+    const ink = change === "added" ? "var(--go)" : change === "removed" ? "var(--stop)" : change ? "var(--change)" : "var(--ink)";
+    const g = svg("g",{"data-note-id":note.id,class:classes("drawing-note",change)});
+    for (const el of drawNote(change ? {...note,stroke:"ink"} : note,ink)) {
+      const node = svg(el.tag,el.attrs);
+      if (el.text) node.textContent = el.text;
+      g.append(node);
+    }
+    (note.layer === "back" ? back : marks).push(g);
+    if (selection.has(note.id)) for (const [i,[x,y]] of noteHandles(note).entries())
+      handles.push(svg("rect",{x:x-3*px,y:y-3*px,width:6*px,height:6*px,fill:"var(--sand)","data-note-handle":i}));
+  }
+  layers.lines.prepend(...back);
+  layers.marks.replaceChildren(...marks,...handles);
   return labels;
 }

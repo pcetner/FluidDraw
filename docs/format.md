@@ -4,10 +4,11 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 
 | Object | Fields |
 | --- | --- |
-| Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, parts, junctions, lines, states, revisions, children, library |
+| Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, drawingNotes, parts, junctions, lines, states, revisions, children, library |
 | Last identifiers | part, junction, line, state |
 | Fluid | id, name, letter, color |
-| Part | id, type, number, name, at, angle, normal, size, pressureRating, makerModel |
+| Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, size, pressureRating, makerModel, length |
+| Note | id, kind, at, width, height, fill, stroke, weight, dashed, textSize, text, layer |
 | Junction | id, at |
 | Line | id, from, to, bends, fluid, size, material, pressure, pressureRating, length |
 | End alternatives | part, port, junction, point |
@@ -35,11 +36,34 @@ Give each part an `at` position [x,y] in page units. Right and down are positive
 | pressure-gauge | process | none |
 | temperature-gauge | process | none |
 | flow-meter | in, out | none |
+| conductivity-sensor | process | none |
+| flow-sensor | in, out | none |
+| level-transmitter | process | none |
+| pressure-transducer | process | none |
 | filter | in, out | none |
+
+| flexible-hose | in, out | none |
+| pipe-cap | in | none |
+| reducer | in, out | none |
+| off-page-connector | port | none |
+| hose-reel | in, out | none |
+| qd-coupling | in, out | connected, disconnected |
+
+### Water system parts and notes
+
+Set the optional boolean `mirrored` to reflect a part across its local vertical axis before rotation. Text stays readable. The hose reel has an inlet at the hub and an outlet on its border.
+
+The optional part field `tank` contains `width` and `height` in whole grid steps (2 through 1000). At zero rotation the left and top edges are minus half the corresponding dimension, rounded toward zero in grid steps. Set `shape` to `vertical`, `basin`, or `horizontal`. Set `use` to `holds-water` or `washed`. Both uses end a fluid path. Each entry in `ports` has a unique `name`, a `side` (top, bottom, left, or right), and a signed integer `place` in grid steps from the part origin along that side. Positive offsets go right or down before rotation. A tank without this object keeps its original symbol and ports.
+
+Use `configure_part` with a part identifier and the new tank object. Shrinking the tank moves ports to the new border and reports displaced ports. Stacked tanks can share a border. When two tanks dock, the connecting line is one grid step long. To preserve connections when renaming a port, include `renamedPorts` with the old name as key and the new name as value. Removing a port leaves the attached ends at its old coordinates.
+
+The optional `connectorName` joins off-page connectors with exactly the same nonempty name. This name is separate from the part tag. The optional ball valve `symbolSize` is `normal`, `small`, or `smallest`. The port spacing stays fixed. Both fields work with `add_part` and `configure_part`. A flexible hose accepts the same length values as a pipe through `set_part`. A reducer can join different pipe sizes. A disconnected quick-disconnect coupling stops flow. A pressure transducer reads gauge pressure relative to the surrounding air.
+
+Each item in `drawingNotes` has its own identifier in the same space as parts and lines. Choose `text`, `rectangle`, `ellipse`, or `line` for the kind. The point `at` is the top left corner or the start of a line. Width and height are page units. For lines they are signed offsets to the end. The fill is `none` or a hex color. The stroke is `ink` (the theme color) or a hex color. Weight and text size are positive page units. Set `dashed` to true for a dashed outline. The layer is `back` or `front`. Later notes in a layer draw over earlier ones. The edit operation `put_note` takes a note with id, kind, at and optional properties. It creates or updates that identifier. An explicit layer also sends the note to the back or front. Revisions store notes with the drawing fields.
 
 ### Drawing symbols
 
-Each object in `library.types` defines an own type. Its `id` is permanent and must differ from every other type identifier, including the built-ins above. Its display `name` must be unique. Set `group` to `pumps-tanks`, `valves`, `instruments`, `treatment` or `own` (Own symbols). Set `letters` to the default naming code, such as `HX`. Each naming style can use the drawing's naming table to override that code. The optional `basedOn` identifier records where a design came from. The copy can change independently.
+Each object in `library.types` defines an own type. Its `id` is permanent and must differ from every other type identifier, including the built-ins above. Its display `name` must be unique. Set `group` to `pumps-tanks`, `valves`, `instruments`, `treatment`, `fittings` or `own` (Own symbols). Set `letters` to the default naming code, such as `HX`. Each naming style can use the drawing's naming table to override that code. The optional `basedOn` identifier records where a design came from. The copy can change independently.
 
 Use `bounds` with numeric fields `x0`, `y0`, `x1` and `y1` in increasing order on each axis. Give each port a distinct `name`, an `at` point on the 10-unit grid on the border, and a `direction` such as `[-1,0]` pointing straight out. List the port names that share fluid in each entry of `paths`. For example, `[["water-in","water-out"],["glycol-in","glycol-out"]]` keeps both fluids separate. An omitted list connects all ports. An empty list isolates them. A port omitted from the list is isolated. Set `endsPath` to true for a part where a pump can discharge, such as a tank.
 
@@ -63,7 +87,7 @@ Programs send `add_type` or `change_type` with a complete definition in `type`. 
 
 For `change_type`, the optional `renamedPorts` object maps old port names to new names. For example, `"renamedPorts":{"A":"B","B":"A"}` swaps the names and keeps the lines attached to their original ports. Each new name can have only one original port. Other ports keep their lines if their names still match and are free. The operation refuses a change that joins different fluids. If only one joined circuit has a fluid, its fluid fills the joined path.
 
-Use `delete` with `id` to remove a part, line, or junction. When a part in a pipe is deleted, the pipe closes again if both sides carry the same fluid. The first line keeps its values, and a message names the values that were removed.
+Use `delete` with `id` to remove a note, part, line, or junction. When a part in a pipe is deleted, the pipe closes again if both sides carry the same fluid. The first line keeps its values, and a message names the values that were removed.
 
 This edit adds a pump and connects its outlet to a tank.
 

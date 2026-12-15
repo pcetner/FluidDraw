@@ -168,3 +168,14 @@ export function look(shapes: readonly Shape[], type: Pick<PartType, "positions">
     return JSON.stringify({ ...drawn, fill: fillOf(shape, position) });
   }).join("\n");
 }
+
+export function transformShape(s: Shape, map: (p: Vec) => Vec, factor = 1, reflect = false): Shape {
+  switch (s.kind) {
+    case "polygon": case "polyline": return { ...s, points: s.points.map(map) };
+    case "circle": return { ...s, centre: map(s.centre), radius: s.radius * factor };
+    case "text": return { ...s, at: map(s.at), size: s.size * factor };
+    case "path": return { ...s, start: map(s.start), steps: s.steps.map(step => "to" in step
+      ? { ...step, to: map(step.to), radius: step.radius * factor, clockwise: reflect ? !step.clockwise : step.clockwise }
+      : map(step)) };
+  }
+}

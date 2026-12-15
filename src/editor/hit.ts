@@ -1,6 +1,7 @@
 // What is under the pointer. Hit tests use distances on the page, so every
 // handle has the same size on the screen at every zoom.
 
+import { hitsNote, noteHandles } from "../core/notes";
 import type { Document, Part, Vec } from "../core/model";
 import { looseEnds } from "../core/connect";
 import type { Which } from "../core/edit";
@@ -19,7 +20,7 @@ export interface LineHit {
   readonly horizontal: boolean;
   readonly from: Vec; readonly to: Vec;
 }
-export type Hit = PortHit | LooseHit | JunctionHit | PartHit | LineHit | { readonly kind: "empty" };
+export type Hit = {kind:"note"; id:string; handle?:number} | PortHit | LooseHit | JunctionHit | PartHit | LineHit | { readonly kind: "empty" };
 
 // Sizes in screen pixels.
 export const LINE_REACH = 5;   // a hit area 10 pixels wide
@@ -91,16 +92,25 @@ const named = (doc: Document, id: string | undefined): PartHit | undefined =>
  * parts and lines. The name of a part is the part: `labels` are the names on
  * the drawing. A line under a name comes before the name.
  */
-export function hitTest(doc: Document, p: Vec, scale: number, labels: readonly Label[] = []): Hit {
+export function hitTest(doc: Document, p: Vec, scale: number, labels: readonly Label[] = [], selected?: ReadonlySet<string>): Hit {
   const px = 1 / scale;
   // A port zone never covers more than 8 units, so a small part can still be grabbed by its body.
   const portReach = Math.max(5, Math.min(PORT_REACH * px, 8));
   const part = partAt(doc, p, PART_MARGIN * px);
-  return nearestLooseEnd(doc, p, LOOSE_REACH * px)
+  const notes = [...doc.notes ?? []].reverse();
+  for (const note of notes) if (selected?.has(note.id)) {
+    const handle = noteHandles(note).findIndex(at => distance(at,p) <= 6*px);
+    if (handle >= 0) return {kind:"note",id:note.id,handle};
+  }
+  const noteHit = (layer: "front" | "back") => {
+    const note = notes.find(n => n.layer === layer && hitsNote(n,p,LINE_REACH*px));
+    return note && {kind:"note" as const,id:note.id};
+  };
+  return noteHit("front") ?? nearestLooseEnd(doc, p, LOOSE_REACH * px)
     ?? nearestPort(doc, p, portReach)
     ?? nearestJunction(doc, p, JUNCTION_REACH * px)
     ?? (part ? { kind: "part", id: part.id } : undefined)
     ?? nearestLine(doc, p, LINE_REACH * px)
     ?? named(doc, nameAt(labels, p, NAME_REACH * px))
-    ?? { kind: "empty" };
+    ?? noteHit("back") ?? { kind: "empty" };
 }

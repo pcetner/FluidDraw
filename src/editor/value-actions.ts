@@ -4,7 +4,7 @@ import type { Drawing } from "../core/states";
 import type { DisplayChoice, UnitId } from "../core/units";
 import { DEFAULT_ATMOSPHERE_PSIA, displayValue, isFeetAndInches, readValue, unitsFor } from "../core/units";
 import type { Field, ValueEntry, Values } from "../core/values";
-import { addMark, atmospherePsia, copyLineData, LINE_FIELDS, marksOf, PART_FIELDS, removeMark, setAtmosphere, setEntries, unitField, valueEntry } from "../core/values";
+import { addMark, atmospherePsia, copyLineData, LINE_FIELDS, marksOf, HOSE_FIELDS, PART_FIELDS, removeMark, setAtmosphere, setEntries, unitField, valueEntry } from "../core/values";
 import { sameValue } from "../core/value-notes";
 import type { App } from "./app";
 
@@ -57,7 +57,9 @@ export function valueRows(app: App, selected = app.selected()): ValueRow[] {
   if (!items.length) return [];
   const fields = !selected.parts.length ? LINE_FIELDS : !selected.lines.length ? PART_FIELDS : ["size", "pressureRating"] as const;
   const atmosphere = pressureOf(app.doc);
-  return fields.map((key) => {
+  const shared = selected.parts.length && app.doc.parts.every(p => !selected.parts.includes(p.id) || p.type === "flexible-hose")
+    ? (selected.lines.length ? [...fields, "length" as const] : HOSE_FIELDS) : fields;
+  return shared.map((key) => {
     const first = items[0]![key] ?? [];
     const entries = items.every((item) => {
       const list = item[key] ?? [];

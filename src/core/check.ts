@@ -47,7 +47,7 @@ export function falseConnections(doc: Document): FalseConnection[] {
     return best?.line;
   };
 
-  const ports = doc.parts.flatMap((part) => partPorts(part, doc).map((port) => ({ end: { part: part.id, port: port.name }, at: port.at })));
+  const ports = doc.parts.flatMap((part) => partPorts(part, doc).map((port) => ({ end: { part: part.id, port: port.name }, at: port.at, tank: part.type === "tank", direction: port.direction })));
   const portsAt = new Map<string, typeof ports>();
   for (const port of ports) {
     const key = `${port.at[0]},${port.at[1]}`;
@@ -56,10 +56,14 @@ export function falseConnections(doc: Document): FalseConnection[] {
   }
   // Ports: on a line that does not end at the port, or on a port with no line between the two.
   for (const port of ports) {
-    const line = lineAt(port.at, (l) => sameEnd(l.from, port.end) || sameEnd(l.to, port.end));
-    if (line) { found.push({ at: port.at, line: line.id }); continue; }
     const twins = portsAt.get(`${port.at[0]},${port.at[1]}`) ?? [];
-    if (twins.some((other) => other !== port && !hasLineBetween(doc, port.end, other.end))) found.push({ at: port.at });
+    // Top and bottom ports on the common wall of stacked tanks can occupy one grid point.
+    const seams = twins.filter(other => port.tank && other.tank && port.end.part !== other.end.part
+      && port.direction[0] === 0 && port.direction[1] === -other.direction[1]);
+    const attached = [port,...seams].map(p => p.end);
+    const line = lineAt(port.at, l => attached.some(end => sameEnd(l.from,end) || sameEnd(l.to,end)));
+    if (line) { found.push({ at: port.at, line: line.id }); continue; }
+    if (twins.some(other => other !== port && !seams.includes(other) && !hasLineBetween(doc,port.end,other.end))) found.push({at:port.at});
   }
   // Loose ends: on another line, or on a port.
   for (const end of looseEnds(doc)) {

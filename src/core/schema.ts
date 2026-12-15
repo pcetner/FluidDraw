@@ -14,6 +14,8 @@ export const string: Schema<string> = {json: {type: "string"}, read: (v, w) =>
   typeof v === "string" ? v : fail(`Give ${w} as text in double quotes.`)};
 export const number: Schema<number> = {json: {type: "number"}, read: (v, w) =>
   typeof v === "number" && Number.isFinite(v) ? v : fail(`Give ${w} as a finite number.`)};
+export const boolean: Schema<boolean> = {json:{type:"boolean"}, read:(v,w) =>
+  typeof v === "boolean" ? v : fail("Use true or false for " + w + ".")};
 export const nil: Schema<null> = {json: {type: "null"}, read: (v, w) => v === null ? null : fail(`Use null for ${w} to clear it.`)};
 export function choice<const T extends string | number>(items: readonly T[]): Schema<T> {
   return {json: {enum: items}, read: (v, w) => items.includes(v as T) ? v as T : fail(`Choose ${w} from ${items.join(", ")}.`)};

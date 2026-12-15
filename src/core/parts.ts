@@ -12,6 +12,9 @@
 //
 // Built-in types come from part-types. Each document can extend this catalog.
 
+import { instanceType } from "./part-geometry";
+import type { Instance } from "./part-geometry";
+import { instruments, fittings } from "./part-types/water-system";
 import type { TypeContext, TypeLibrary, GroupId, PartSymbol, PartType, PartTypeId, Position, StyleId } from "./model";
 import { ballValve } from "./part-types/ball-valve";
 import { checkValve } from "./part-types/check-valve";
@@ -57,6 +60,7 @@ export const groups: readonly Group[] = [
   { id: "valves", name: "Valves" },
   { id: "instruments", name: "Instruments" },
   { id: "treatment", name: "Treatment" },
+  { id: "fittings", name: "Pipe fittings and hoses" },
 ];
 
 const ownGroup: Group = { id: "own", name: "Own symbols" };
@@ -70,7 +74,7 @@ export const partTypes: readonly PartType[] = [
   pump, tank,
   ballValve, solenoidValve, checkValve, reliefValve,
   pressureGauge, temperatureGauge, flowMeter,
-  filter,
+  ...instruments, filter, ...fittings,
 ];
 
 const catalog = (list: readonly PartType[]) => ({ list, byId: new Map(list.map((t) => [t.type, t])) });
@@ -101,10 +105,18 @@ export const typesIn = (group: GroupId, doc?: TypeContext): PartType[] => allTyp
 
 export const symbolOf = (type: PartType, style: StyleId): PartSymbol => type.symbols[style];
 
-export function partType(type: PartTypeId, doc?: TypeContext): PartType {
+const instances = new WeakMap<Instance,{base:PartType; type:PartType}>();
+
+export function partType(input: PartTypeId | Instance, doc?: TypeContext): PartType {
+  const type = typeof input === "string" ? input : input.type;
   const found = catalogOf(doc).byId.get(type);
   if (!found) throw new Error(`The drawing has no part type "${type}".`);
-  return found;
+  if (typeof input === "string" || !(input.tank || input.connectorName || input.mirrored || input.symbolSize)) return found;
+  const cached = instances.get(input);
+  if (cached?.base === found) return cached.type;
+  const resolved = instanceType(found,input,builtIns.byId.get(type));
+  instances.set(input,{base:found,type:resolved});
+  return resolved;
 }
 
 const NONE: readonly Position[] = [];

@@ -44,7 +44,7 @@ function tappedPart(doc: Document, line: Line, junction: string): Part | undefin
   const far = line[otherEnd(line, junction)];
   if (!isPortEnd(far)) return undefined;
   const part = findPart(doc, far.part);
-  if (!part || partType(part.type, doc).ports.length !== 1) return undefined;
+  if (!part || partType(part, doc).ports.length !== 1) return undefined;
   return linesAt(doc, far).length === 1 ? part : undefined;
 }
 
@@ -79,7 +79,7 @@ export function teeAt(doc: Document, junctionId: string): Tee | undefined {
 export function tapOf(doc: Document, partId: string): Tap | undefined {
   const part = findPart(doc, partId);
   if (!part) return undefined;
-  const ports = partType(part.type, doc).ports;
+  const ports = partType(part, doc).ports;
   const port = ports[0];
   if (ports.length !== 1 || !port) return undefined;
   const own = { part: partId, port: port.name };
@@ -185,6 +185,16 @@ function settleRun(doc: Document, tee: Tee): Document {
   return routes(relaxed).every((route, i) => sameRoute(route, want[i]!)) ? relaxed : doc;
 }
 
+/** A repaired route can fold back at the tee. Keep the last valid position if it does. */
+function finishSlide(before: Document, placed: Document, tee: Tee): Document {
+  const next = settleRun(normalise(placed), tee);
+  const junction = findJunction(next, tee.junction.id)!;
+  const a = next.lines.find(line => line.id === tee.a.id)!;
+  const b = next.lines.find(line => line.id === tee.b.id)!;
+  const run = runPoints(next, { ...tee, junction, a, b });
+  return nearestOnRoute(run, junction.at)?.distance === 0 ? next : before;
+}
+
 // -------------------------------------------------------------------- taps
 
 /**
@@ -199,7 +209,7 @@ export function slideTap(doc: Document, partId: string, at: Vec): Document | und
   if (!tap) return undefined;
   const points = runPoints(doc, tap);
   const range = limits(points);
-  const port = partType(tap.part.type, doc).ports[0];
+  const port = partType(tap.part, doc).ports[0];
   if (!range || !port) return undefined;
 
   interface Choice { rank: number; score: number; t: number; at: Vec; angle: Angle }
@@ -274,7 +284,7 @@ export function slideTap(doc: Document, partId: string, at: Vec): Document | und
   }
   const moved = replacePart(doc, { ...tap.part, at: best.at, angle: best.angle });
   const placed = placeOnRun(moved, tap, points, best.t);
-  return settleRun(normalise(replaceLine(placed, { ...tap.branch, bends: [] })), tap);
+  return finishSlide(doc, replaceLine(placed, { ...tap.branch, bends: [] }), tap);
 }
 
 // --------------------------------------------------------------- junctions
@@ -309,7 +319,7 @@ export function slideJunction(doc: Document, junctionId: string, target: Vec, fr
     next = replacePart(next, { ...part, at: carry(part.at), angle: turn(part.angle, by) });
     next = replaceLine(next, { ...tee.branch, bends: tee.branch.bends.map(carry) });
   }
-  return settleRun(normalise(next), tee);
+  return finishSlide(doc, next, tee);
 }
 
 /** The distance from a point to the run of a tee, or undefined if the junction is not a tee. */
@@ -342,7 +352,7 @@ export function inlineRun(doc: Document, partId: string): InlineRun | undefined 
   const part = findPart(doc, partId);
   if (!part) return undefined;
   let partial: InlineRun | undefined;
-  for (const pair of throughPairs(partType(part.type, doc), partPorts(part, doc))) {
+  for (const pair of throughPairs(partType(part, doc), partPorts(part, doc))) {
     const run = runBetween(doc, part, pair);
     if (run?.both) return run;
     partial ??= run;

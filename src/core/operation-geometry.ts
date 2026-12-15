@@ -33,7 +33,7 @@ export function placement(file: Schematic, part: Part, at: Placement): Vec {
 function portEnd(file: Schematic, input: {part: string; port: string}) {
   const part = partRef(file, input.part);
   const port = partPort(part, input.port, file.doc);
-  if (!port) throw new Error(`Port "${input.port}" is missing on ${part.id}. Choose ${partType(part.type, file.doc).ports.map((p) => p.name).join(" or ")}.`);
+  if (!port) throw new Error(`Port "${input.port}" is missing on ${part.id}. Choose ${partType(part, file.doc).ports.map((p) => p.name).join(" or ")}.`);
   return {part, port};
 }
 
@@ -94,7 +94,7 @@ export function attachPart(file: Schematic, part: Part, op: Attached, ids: IdSou
     at = source.port.at;
     dir = source.port.direction;
   }
-  const ports = partType(part.type, file.doc).ports;
+  const ports = partType(part, file.doc).ports;
   const port = op.port === undefined ? ports[0]! : ports.find((p) => p.name === op.port);
   if (!port) throw new Error(`Choose a port on the new ${part.type} from ${ports.map((p) => p.name).join(", ")}.`);
   const angle = ANGLES.find((a) => same(rotate(port.direction, a), scale(dir, -1)))!;
@@ -104,8 +104,9 @@ export function attachPart(file: Schematic, part: Part, op: Attached, ids: IdSou
   const axis = dir[0] === 0 ? 1 : 0, sign = dir[axis];
   if (base[1-axis]! % GRID !== 0) throw new Error("A straight connection cannot align on the 10-unit grid here. Move the source onto the grid.");
   const linkedPort = {part: part.id, port: port.name}, id = ids("line");
+  const minimumGap = part.type === "tank" && "part" in end && file.doc.parts.some(p => p.id === end.part && p.type === "tank") ? GRID : LINK;
   function trial(gap: number) {
-    const center = sign * Math.ceil((base[axis]*sign + Math.max(LINK, gap))/GRID)*GRID;
+    const center = sign * Math.ceil((base[axis]*sign + Math.max(minimumGap, gap))/GRID)*GRID;
     const at: Vec = axis === 0 ? [center, base[1]] : [base[0], center];
     if (Math.abs(center) > MAX_COORDINATE) return {outside: true};
     const placed = {...part, angle, at};
@@ -116,12 +117,12 @@ export function attachPart(file: Schematic, part: Part, op: Attached, ids: IdSou
     if (lineRoute(next, line).length === 2 && !isBlocked(next, line)) return {doc: next};
     return {};
   }
-  const gap = op.gap ?? LINK, result = trial(gap);
+  const gap = op.gap ?? minimumGap, result = trial(gap);
   if (result.doc) return result.doc;
   if (result.outside) throw new Error(`The gap places the part outside the drawing limit of ${MAX_COORDINATE} units. Reduce the gap or move the source.`);
   // The body can first fit just before or just after an obstacle. Verify the
   // suggested gap with the same grid rounding and straight-pipe check.
-  const gaps = new Set([LINK]);
+  const gaps = new Set([minimumGap]);
   const edges = (p: Part) => {
     const r = partBounds(p, file.doc);
     return (axis === 0 ? [r.x0*sign, r.x1*sign] : [r.y0*sign, r.y1*sign]).sort((a,b) => a-b);
@@ -135,7 +136,7 @@ export function attachPart(file: Schematic, part: Part, op: Attached, ids: IdSou
     gaps.add(fileCoordinate(before-origin));
     gaps.add(fileCoordinate(after-origin));
   }
-  const alternative = [...gaps].filter((n) => n >= LINK).sort((a,b) => Math.abs(a-gap)-Math.abs(b-gap)).find((n) => trial(n).doc);
+  const alternative = [...gaps].filter((n) => n >= minimumGap).sort((a,b) => Math.abs(a-gap)-Math.abs(b-gap)).find((n) => trial(n).doc);
   const reason = result.blocker ? `The new ${part.type} overlaps ${label(partInfo(file, result.blocker))}.` : "The straight pipe is obstructed.";
   throw new Error(reason + (alternative === undefined ? " Move the obstacle or choose another port or tee point." : ` Use gap ${alternative}.`));
 }

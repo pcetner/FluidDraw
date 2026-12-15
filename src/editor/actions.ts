@@ -13,7 +13,7 @@ import { middleOf } from "./selection-actions";
 /** The window as the commands see it: its size, and the room that the bars and panels take. */
 export interface Page {
   size(): Size;
-  room(): Room;
+  room(properties?: boolean): Room;
 }
 
 export function turnSelection(app: App, by: 90 | -90): void {
@@ -32,7 +32,7 @@ export function deleteSelection(app: App): void {
 
 export function selectAll(app: App): void {
   app.cancelPending();
-  app.select([...app.doc.parts, ...app.doc.junctions, ...app.doc.lines].map((item) => item.id));
+  app.select([...app.doc.parts, ...app.doc.junctions, ...app.doc.lines, ...app.doc.notes ?? []].map((item) => item.id));
 }
 
 /** Show the whole drawing in the part of the window that the bars and panels leave free. */
@@ -56,7 +56,7 @@ export function showItem(app: App, page: Page, id: string): void {
   const at = middleOf(app.doc, id);
   if (!at) return;
   app.cancelPending();
-  app.view = centreView(app.view, at, page.size(), page.room());
+  app.view = centreView(app.view, at, page.size(), page.room(true));
   app.select([id]);
 }
 

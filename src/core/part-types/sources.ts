@@ -82,3 +82,24 @@ export const process = {
   vessel: commons("Tank, vessel with dished ends (ISO 10628-2)", "3/3f/Tank,_vessel_with_dished_ends_-_ISO_10628-2.svg"),
   vesselOld: commons("Pressurized vessel, vertical", "7/79/Pressurized_vessel_vertical.svg"),
 } as const;
+
+// Public diagrams and equipment drawings used for the water system library.
+const stencils = (title: string, path: string): Source => ({
+  title: "draw.io: " + title, url: "https://app.diagrams.net/stencils/" + path + ".xml",
+});
+const dexpi = (type: string): Source => ({
+  title: "DEXPI P&ID Specification 1.4: " + type,
+  url: "https://dexpi.org/static/pid_specification_1.4/reference/Piping/" + type + ".html",
+});
+export const waterSources = {
+  instruments: stencils("Process instruments", "pid/instruments"),
+  piping: stencils("Piping components", "pid/piping"),
+  fittings: stencils("Fittings", "pid/fittings"),
+  offPage: stencils("Off-page reference", "flowchart"),
+  connector: dexpi("PipeOffPageConnector"),
+  reducer: dexpi("PipeReducer"),
+  drum: {title:"Tubes International: Hose reels and swivel connections",
+    url:"https://www.tubes-international.com/products/hose-reels-and-hose-accessories/hose-reels/"},
+  reel: {title:"Reelcraft: 7850 OLP spring retractable hose reel",
+    url:"https://www.reelcraft.com/product/interactive-catalog/air-hose-reels/spring-retractable-air-hose-reels/7850-olp/"},
+} satisfies Record<string,Source>;

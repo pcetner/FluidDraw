@@ -3,6 +3,8 @@
 // the drawing, or click a symbol and then click the drawing. The P key hides
 // the library and shows it again.
 
+import { newNote, noteNames } from "../core/notes";
+import type { NoteKind } from "../core/model";
 import type { Document, PartType, StyleId, Vec } from "../core/model";
 import { allTypes, partType } from "../core/parts";
 import { openSymbol } from "./open-symbol-ui";
@@ -84,6 +86,7 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
 
   const makeTile = (type: PartType, prepare?: () => { type: PartType; doc: Document }): Tile => {
     const node = button("tile", "", `${type.name}. Drag it onto the drawing. Or click it, then click the drawing.`);
+    if (type.type === "pressure-transducer") node.title += " It measures gauge pressure relative to the surrounding air.";
     node.setAttribute("aria-label", `Add a ${type.name.toLowerCase()}`);
     node.setAttribute("aria-pressed", "false");
     const picture = svg("svg", { viewBox: viewBox(frameOf(type)), "aria-hidden": "true" });
@@ -125,7 +128,7 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
       app.cancelPending();
       try {
         const placement = prepare?.() ?? { type, doc: app.doc };
-        const active = prepare ? app.armed && typeof app.armed !== "string" && app.armed.saved===type.type : app.armed===type.type;
+        const active = prepare ? app.armed && typeof app.armed !== "string" && "saved" in app.armed && app.armed.saved===type.type : app.armed===type.type;
         if (active) disarm(app);
         else {
           app.armed = prepare ? { saved:type.type,type:placement.type.type,doc:placement.doc } : type.type;
@@ -146,7 +149,7 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
   mine.append(element("summary","","My symbols"),saved);
   let generation = 0;
   const savedTiles = new Map<string,HTMLButtonElement>();
-  const savedActive = (id: string) => !!app.armed && typeof app.armed !== "string" && app.armed.saved===id;
+  const savedActive = (id: string) => !!app.armed && typeof app.armed !== "string" && "saved" in app.armed && app.armed.saved===id;
   async function loadSaved() {
     const request = ++generation;
     try {
@@ -213,7 +216,21 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
       list.append(...types.map((type) => tiles.get(type.type)!.node));
       return [element("h3", "", group.name), list];
     }));
-    if (found.length === 0) container.append(none);
+    const noteTiles = element("div","tiles");
+    for (const [kind,name] of Object.entries(noteNames)) {
+      if (!(name+" note").toLowerCase().includes(search.value.trim().toLowerCase())) continue;
+      const tile = button("tile",name,"Click here, then click the drawing to place the note.");
+      tile.dataset.note = kind;
+      tile.addEventListener("click", () => {
+        app.cancelPending();
+        app.copy = null;
+        app.armed = {note:newNote(kind as NoteKind,[0,0])};
+        app.invalidate();
+      });
+      noteTiles.append(tile);
+    }
+    if (noteTiles.childElementCount) container.append(element("h3","","Notes"),noteTiles);
+    else if (found.length === 0) container.append(none);
     container.append(mine);
     if (mine.open) void loadSaved();
   }
@@ -272,6 +289,8 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
       for (const { type, picture } of tiles.values()) picture.replaceChildren(symbol(type, app.style));
     }
     for (const { type, node } of tiles.values()) node.setAttribute("aria-pressed", String(app.armed === type.type));
+    for (const tile of container.querySelectorAll<HTMLElement>("[data-note]"))
+      tile.setAttribute("aria-pressed",String(typeof app.armed === "object" && app.armed && "note" in app.armed && app.armed.note.kind === tile.dataset.note || false));
     for (const [id,node] of savedTiles) node.setAttribute("aria-pressed",String(savedActive(id)));
   });
 

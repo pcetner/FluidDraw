@@ -20,10 +20,11 @@ const inside = (type: PartType, p: Vec): boolean => {
 };
 
 describe("step 4: the list of part types, styles and groups", () => {
-  it("has the ten part types, each once", () => {
+  it("has the built-in part types, each once", () => {
     expect(partTypes.map((type) => type.type)).toEqual([
       "pump", "tank", "ball-valve", "solenoid-valve", "check-valve", "relief-valve",
-      "pressure-gauge", "temperature-gauge", "flow-meter", "filter",
+      "pressure-gauge", "temperature-gauge", "flow-meter", "conductivity-sensor", "flow-sensor", "level-transmitter", "pressure-transducer",
+      "filter", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "hose-reel", "qd-coupling",
     ]);
     for (const type of partTypes) expect(partType(type.type)).toBe(type);
     expect(new Set(partTypes.map((type) => type.name)).size).toBe(partTypes.length);
@@ -39,7 +40,7 @@ describe("step 4: the list of part types, styles and groups", () => {
   });
 
   it("puts every part type in one group, and the list has the order of the groups", () => {
-    expect(groups.map((group) => group.name)).toEqual(["Pumps and tanks", "Valves", "Instruments", "Treatment"]);
+    expect(groups.map((group) => group.name)).toEqual(["Pumps and tanks", "Valves", "Instruments", "Treatment", "Pipe fittings and hoses"]);
     expect(groups.flatMap((group) => typesIn(group.id))).toEqual(partTypes);
     for (const group of groups) expect(typesIn(group.id).length).toBeGreaterThan(0);
   });
@@ -101,7 +102,9 @@ describe("step 4: the ports and the positions of each part type", () => {
       const [x, y] = port.at, [dx, dy] = port.direction;
       expect(Math.abs(dx) + Math.abs(dy)).toBe(1);
       // The port is on the edge that its direction leaves, and between the ends of that edge.
-      if (dx !== 0) { expect(x).toBe(dx > 0 ? b.x1 : b.x0); expect(y).toBeGreaterThanOrEqual(b.y0); expect(y).toBeLessThanOrEqual(b.y1); }
+      if (type.type === "hose-reel" && port.name === "in") {
+        expect([x,y,dx,dy]).toEqual([0,0,-1,0]);
+      } else if (dx !== 0) { expect(x).toBe(dx > 0 ? b.x1 : b.x0); expect(y).toBeGreaterThanOrEqual(b.y0); expect(y).toBeLessThanOrEqual(b.y1); }
       else { expect(y).toBe(dy > 0 ? b.y1 : b.y0); expect(x).toBeGreaterThanOrEqual(b.x0); expect(x).toBeLessThanOrEqual(b.x1); }
     }
     // No two ports are at one place.
@@ -200,6 +203,7 @@ describe("step 4: the symbol of each part type in each style", () => {
     // No symbol of a standard style claims that it follows the standard.
     expect(drawn.status).toBe("not checked against the standard");
     expect(drawn.sources.length).toBeGreaterThanOrEqual(2);
+    if (type.letters) expect(drawn.shapes).not.toEqual(type.symbols.custom.shapes);
     expect(new Set(drawn.sources.map((source) => source.title)).size).toBe(drawn.sources.length);
     for (const source of drawn.sources) {
       expect(source.title.trim()).not.toBe("");
@@ -213,9 +217,10 @@ describe("step 4: the symbol of each part type in each style", () => {
     }
   });
 
-  it("says where a standard style has the drawing of the FluidDraw style", () => {
+  it("says where the two standard styles share a drawing", () => {
     const used = cases.filter(([, style, type]) => symbolOf(type, style).uses !== undefined).map(([id, style]) => `${id} ${style}`);
-    expect(used).toEqual([]);
+    const waterParts = ["conductivity-sensor", "flow-sensor", "level-transmitter", "pressure-transducer", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "hose-reel", "qd-coupling"];
+    expect(used).toEqual(waterParts.map(id => id+" iso1219"));
   });
 });
 

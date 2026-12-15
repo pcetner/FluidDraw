@@ -1,5 +1,7 @@
 // Starts the page.
 
+import { connectorPartners } from "../core/part-settings";
+import { showItem } from "./actions";
 import { write } from "../core/file";
 import type { Document, Vec } from "../core/model";
 import { partNames } from "../core/names";
@@ -62,7 +64,12 @@ installSide(app, { page: chrome.page, tell: states.tell, notice: chrome.notice }
 const files = installFiles(app, runner, chrome, browserStore());
 installRevisions(app, chrome, files, runner);
 const menus = installMenus(app, stage, chrome, files, states);
-installCanvas(app, runner, stage, canvas, { partDoubleClick: (id) => states.switchPart(id), contextMenu: menus.context });
+installCanvas(app, runner, stage, canvas, { partDoubleClick: (id) => {
+  const part = app.doc.parts.find(p => p.id === id);
+  const partner = part && connectorPartners(app.doc,part)[0];
+  if (partner) showItem(app,chrome.page,partner.id);
+  else states.switchPart(id);
+}, contextMenu: menus.context });
 installKeys(app, runner, { chrome, states, library, menus });
 app.invalidate();
 

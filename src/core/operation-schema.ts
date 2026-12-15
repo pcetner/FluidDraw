@@ -1,3 +1,4 @@
+import { tankSchema } from "./part-geometry";
 import { ANGLES } from "./geometry";
 import { FILE_ID, MAX_COORDINATE, MAX_TITLE } from "./file";
 import { COLOR, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_NAME } from "./names";
@@ -5,16 +6,16 @@ import { FORBIDDEN_NAMES } from "./json";
 import { MAX_STATE_NAME } from "./states";
 import type { Shape, Vec } from "./model";
 import { readOwnType } from "./read-library";
-import { LINE_FIELDS, PART_FIELDS } from "./values";
-import { array, choice, fail, nil, number, object, oneOf, optional, record, string } from "./schema";
+import { LINE_FIELDS, HOSE_FIELDS } from "./values";
+import { array, boolean, choice, fail, nil, number, object, oneOf, optional, record, string } from "./schema";
 import type { Input, Schema } from "./schema";
 
 const ref = string, angle = choice(ANGLES);
 // References resolve against the root of edit_schematic's inputSchema.
 export const editDefinitions: Record<string, unknown> = {};
 function defined<T>(name: string, schema: Schema<T>): Schema<T> {
-  editDefinitions[name] = schema.json;
-  return {json: {$ref: "#/$defs/" + name}, read: schema.read};
+  editDefinitions[name] = {...schema.json, $anchor: name};
+  return {json: {$ref: "#" + name}, read: schema.read};
 }
 // The file and naming modules enforce these limits. Publish them so a client
 // can construct a valid call before it sends it.
@@ -41,15 +42,27 @@ const portEnd = defined("port", object({part: ref, port: string}));
 const tee = defined("tee", object({line: ref, at: optional(point)}));
 const end = defined("end", oneOf(portEnd, object({junction: ref}), object({point}), tee));
 const entry = defined("entry", oneOf(string, object({value: string, marks: optional(array(string))})));
-const values = defined("values", oneOf(entry, array(entry), nil));
+const values = defined("value", oneOf(entry, array(entry), nil));
 export type PropertyInput = Input<typeof values>;
 function fields<const T extends string>(keys: readonly T[]) {
   return Object.fromEntries(keys.map((key) => [key, optional(values)])) as Record<T, ReturnType<typeof optional<Input<typeof values>>>>;
 }
-const lineFields = {...fields(LINE_FIELDS), fluid: optional(oneOf(string, nil))};
-const partFields = fields(PART_FIELDS);
-const part = {type: string, angle: optional(angle), name: optional(partName)};
-const link = {port: optional(string), gap, line: optional(defined("lineValues", object(lineFields)))};
+function nullableText(text: Schema<string>) {
+  return {...oneOf(text,nil), json:{...text.json, type:["string","null"]}};
+}
+const lineFields = {...fields(LINE_FIELDS), fluid: optional(nullableText(string))};
+const partFields = fields(HOSE_FIELDS);
+const settings = {mirrored:optional(boolean), tank: optional(tankSchema), symbolSize: optional(choice(["normal","small","smallest"])), connectorName: optional(string)};
+const part = {...settings, type: string, angle: optional(angle), name: optional(partName)};
+/** Reuse fields in open operation alternatives and in closed nested records. */
+function commonFields(name: string, fields: Record<string, Schema<unknown>>) {
+  editDefinitions[name] = {$anchor: name, properties: object(fields).json.properties};
+  return {$ref: "#" + name};
+}
+const pipeProperties = commonFields("pipe", lineFields);
+const partSettings = commonFields("settings", settings);
+const link = {port: optional(string), gap, line: optional({...object(lineFields),
+  json: {type: "object", ...pipeProperties, unevaluatedProperties: false}})};
 const side = choice(["above", "below", "left", "right"] as const);
 export type Side = Input<typeof side>;
 const lineList = array(ref);
@@ -60,7 +73,13 @@ function op<const N extends string, P extends Record<string, Schema<unknown>>>(n
   // oneOf after the matching alternative has evaluated its fields.
   const {properties} = schema.json;
   const required = (schema.json.required as string[]).filter(key => key !== "op");
-  return {...schema, json: {properties, required}};
+  return {...schema, json: {properties, ...(required.length ? {required} : {})}};
+}
+function sharedOperation<const N extends string, P extends Record<string, Schema<unknown>>, F extends Record<string, Schema<unknown>>>(
+  name: N, props: P, common: F, reference: {$ref: string},
+) {
+  const schema = op(name, {...props, ...common});
+  return {...schema, json: {...op(name, props).json, ...reference}};
 }
 function placed<const N extends string, P extends Record<string, Schema<unknown>>>(name: N, props: P) {
   const base = op(name, {...props, at});
@@ -80,32 +99,40 @@ const atTee = op("add_part", {...part, from: tee, side, ...link});
 const atPosition = placed("add_part", part);
 const shapes = defined<readonly Shape[]>("shapes", {
   json: {type: "array", minItems: 1, maxItems: 256, items: {type: "object"},
-    description: "Use polyline(points), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill,closed?), or text(at,text,size). Steps are points or {to,radius,clockwise}. Fill is panel, ink, body, or none. Use dash for dashes and in for visible positions."},
+    description: "Use polyline(points), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill), or text(at,text,size). Arc steps use to,radius,clockwise. Fills are panel, ink, body, and none."},
   // Shape validation also needs the bounds and positions of the target type.
   read: (v, w) => Array.isArray(v) ? v : fail(`Give ${w} as a list of shapes.`),
 });
 const typeDefinition = defined("ownType", {
   json: {type: "object", required: ["id", "name", "group", "letters", "bounds", "ports", "shapes"],
     properties: {shapes: shapes.json},
-    description: "Groups are pumps-tanks, valves, instruments, treatment, or own. Bounds use x0,y0,x1,y1. Ports use name, at, and outward direction. Paths group ports. Positions use id, name, role, and optional normal."},
+    description: "Use bounds x0,y0,x1,y1 and ports with name, at, direction. Paths group ports. Positions use id, name, role, normal."},
   read: readOwnType,
 });
 const symbolKey = {type: string, style: choice(["custom", "isa", "iso1219"] as const)};
-const renamedPorts: Schema<Record<string,string>> = {
-  json: {type:"object",additionalProperties:{type:"string"},description:"Old port names to new names."},
+const renamedPorts = defined<Record<string,string>>("renames", {
+  json: {type:"object",additionalProperties:{type:"string"}},
   read(value,where) {
     if (!record(value)) fail(`Give ${where} as an object that maps old port names to new names.`);
     return Object.fromEntries(Object.entries(value).map(([from,to])=>[from,string.read(to,where+"."+from)]));
   }
-};
+});
+const note = object({id:string, kind:choice(["text","rectangle","ellipse","line"]), at:point,
+  width:optional(number),height:optional(number),fill:optional(string),stroke:optional(string),weight:optional(number),
+  dashed:optional(boolean),textSize:optional(number),text:optional(string),layer:optional(choice(["front","back"]))});
+const turnBy = choice([90,-90]);
+const turnPart = {...oneOf(op("turn_part", {part:ref, by:turnBy}), op("turn_part", {part:ref, angle})),
+  json:{...op("turn_part",{part:ref, by:optional(turnBy), angle:optional(angle)}).json,
+    oneOf:[{required:["by"]},{required:["angle"]}]}};
 const specs = {
+  put_note: op("put_note",{note}),
   add_type: op("add_type", {type: typeDefinition}),
   change_type: op("change_type", {type: typeDefinition,renamedPorts:optional(renamedPorts)}),
   delete_type: op("delete_type", {type: string}),
   set_symbol: op("set_symbol", {...symbolKey, shapes}),
   restore_symbol: op("restore_symbol", symbolKey),
   add_part: {
-    json: {...op("add_part", part).json, oneOf: [
+    json: {...sharedOperation("add_part", {type: part.type, angle: part.angle, name: part.name}, settings, partSettings).json, oneOf: [
       {properties:{at:at.json}, required:["at"]},
       {properties:object(link).json.properties, oneOf:[
         {properties:{from:portEnd.json}, required:["from"]},
@@ -117,20 +144,21 @@ const specs = {
       return record(value.from) && "line" in value.from ? atTee.read(value, where) : atPort.read(value, where);
     },
   },
-  connect: op("connect", {from: end, to: end, ...lineFields}),
+  connect: sharedOperation("connect", {from: end, to: end}, lineFields, pipeProperties),
   insert_part: op("insert_part", {part: ref, line: ref, at: optional(point)}),
   delete: op("delete", {id: ref}),
   move_part: placed("move_part", {part: ref}),
-  turn_part: oneOf(op("turn_part", {part: ref, by: choice([90, -90])}), op("turn_part", {part: ref, angle})),
-  rename_part: op("rename_part", {part: ref, name: oneOf(partName, nil)}),
-  set_line: op("set_line", {line: oneOf(ref, {...lineList, json: {...lineList.json, minItems: 1}}), ...lineFields}),
+  turn_part: turnPart,
+  rename_part: op("rename_part", {part: ref, name: nullableText(partName)}),
+  set_line: sharedOperation("set_line", {line: oneOf(ref, {...lineList, json: {...lineList.json, minItems: 1}})}, lineFields, pipeProperties),
+  configure_part: sharedOperation("configure_part", {part:ref, renamedPorts:optional(renamedPorts)}, settings, partSettings),
   set_part: op("set_part", {part: ref, ...partFields}),
   add_fluid: op("add_fluid", {name: nameField(MAX_FLUID_NAME), letter: nameField(MAX_FLUID_LETTER),
     id: optional(textField({pattern: FILE_ID.source, not: {enum: [...FORBIDDEN_NAMES]}})), color: optional(textField({pattern: COLOR.source}))}),
   add_state: op("add_state", {name: stateName}),
   rename_state: op("rename_state", {state: ref, name: stateName}),
   delete_state: op("delete_state", {state: ref}),
-  set_position: op("set_position", {state: ref, part: ref, position: oneOf(string, nil)}),
+  set_position: op("set_position", {state: ref, part: ref, position: nullableText(string)}),
   set_title: op("set_title", {title: titleField}),
 };
 

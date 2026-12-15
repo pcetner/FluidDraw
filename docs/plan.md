@@ -8,6 +8,31 @@ Peter's main goals are a visual tool, a clear view of the different states of a 
 
 Section 1 records the decisions that Peter made. Section 2 gives the build steps. Sections 3 to 8 describe the design in more detail.
 
+The water system library adds conductivity and flow sensors, a level transmitter, a gauge pressure transducer, a hose, a cap, a reducer, off-page connectors, a hose reel, and a quick-disconnect coupling. The properties panel controls tank dimensions, shape, use and ports, and ball valve symbol size. The Notes group adds text and drawing shapes. Review these features in [the water system example](../examples/library-parts.fluid.json).
+
+### Water system drawing review
+
+Open the water system example, then try the following checks in the editor.
+
+| Item | What to look at |
+| --- | --- |
+| 1. Tank | Change the upper basin to a horizontal tank and move a port around its border. Shrink it and inspect the connected line and the message. Switch between the two uses and inspect the liquid level and the short line between the tanks. |
+| 2. Conductivity and flow sensors | Read the CE and FE bubbles. Follow the single conductivity connection and both flow connections. |
+| 3. Level transmitter | Follow the LT bubble to the open basin. |
+| 4. Pressure transducer | Inspect the PT bubble and the single gauge pressure connection. |
+| 5. Flexible hose | Read the measured length in the panel. Change it and inspect the wave in the pipe. |
+| 6. Pipe cap | Place a cap on a loose end and inspect the end bar and the checks. |
+| 7. Reducer | Follow the taper from the 2 in line to the 1 in line. |
+| 8. Notes | Move and resize a text box, rectangle, ellipse, and line. Send a note behind a part. Save a revision and read the note change. |
+| 9. Off-page connector | Read both arrow labels. Double-click one and check where its partner appears. |
+| 10. Hose reel | Trace the line into the hub and the hose out of the reel. |
+| 11. Quick-disconnect coupling | Switch to the Hose removed state. Inspect the gap and the red fill. |
+| 12. Ball valve | Try all three symbol sizes. Compare the valve body with its fixed pipe connections. |
+| 13. Colors | Inspect a loose end in each theme and in an export. The end is amber. Closed valves and stopped pumps are red. |
+
+Switch symbol styles for a second visual check. The symbol sheet lists the public diagrams or equipment drawings used for each new symbol. The new standard-style drawings still need comparison with the published standards.
+
+
 ## 1. Decisions made on 2026-12-13
 
 1. **The whole project uses TypeScript.** FluidDraw can reuse parts of the ThermoDraw dragging code, and the page, the command-line tool, and the LLM server share one library. A later simulation program can use another language, because the file format does not depend on a language.
@@ -53,7 +78,7 @@ I read the `main` branch of ThermoDraw at version 1.1.0 and opened the published
 - A drag of a symbol along its line moves the symbol on the line. A drag of more than 40 pixels away from the line bends the line, and a return to less than 28 pixels straightens the line.
 - Dropping a part with two ends on a line inserts the part into the line.
 - When a part in a pipe is deleted, the pipe closes again if both sides carry the same fluid. The first line keeps its values, and a message names the values that were removed.
-- Loose line ends are red, and the user drags or clicks a red dot to connect the end.
+- Loose line ends are amber, and the user drags or clicks an amber dot to connect the end.
 - Crossing lines do not connect.
 - The `[` and `]` keys turn the selected part. Escape cancels a drag. One drag is one undo step.
 - Text stays horizontal when a part turns.

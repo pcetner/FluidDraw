@@ -4,6 +4,9 @@
 // parts that change. The content comes from selection-actions.ts and
 // state-actions.ts. This file only makes the markup.
 
+import { noteBounds } from "../core/notes";
+import { noteProperties, partProperties } from "./drawing-properties-ui";
+import { configurePart, connectorPartners } from "../core/part-settings";
 import { openSymbol } from "./open-symbol-ui";
 import type { Part } from "../core/model";
 import { findLine, findPart } from "../core/model";
@@ -189,7 +192,7 @@ export function installSide(app: App, host: SideHost): void {
 
   function endRow(end: EndInfo): HTMLElement {
     const label = element("span", "", end.text);
-    if (end.loose) label.prepend(element("i", "warn-dot"));
+    if (end.loose) label.prepend(element("i", "warn-dot loose-end-dot"));
     const detail = element("span", "end muted", end.detail);
     if (end.part === null) {
       const row = element("div", "r");
@@ -210,6 +213,7 @@ export function installSide(app: App, host: SideHost): void {
     const header = head(model.title, model.sub, "Close (Esc)", clear);
     side.append(header, scroll);
     switch (model.kind) {
+      case "note": scroll.append(noteProperties(app,model.note)); side.append(foot(false)); break;
       case "part": {
         const partId = model.part.id;
         nameHead(model, header);
@@ -251,10 +255,13 @@ export function installSide(app: App, host: SideHost): void {
           node.addEventListener("click", () => showItem(app, host.page, id));
           return node;
         })));
-        scroll.append(values.node, links);
+        scroll.append(...partProperties(app,host.page,model.part), values.node, links);
         const footer = foot(true), edit = button("text","Edit symbol");
         edit.dataset.key = "edit-symbol";
         edit.addEventListener("click",() => void openSymbol(app,model.part.type,() => side.querySelector<HTMLElement>('[data-key="edit-symbol"]')?.focus()));
+        const mirror = iconButton("mirrorX","Mirror the part across its local vertical axis.");
+        mirror.addEventListener("click",() => app.commit(configurePart(app.doc,model.part,{mirrored:!model.part.mirrored}).doc));
+        footer.prepend(mirror);
         footer.append(edit);
         side.append(footer);
         break;
@@ -351,14 +358,14 @@ export function installSide(app: App, host: SideHost): void {
 
   /** In a narrow window the panel covers a part of the drawing. The drawing moves so that the selected item stays visible. */
   function keepClear(model: Panel): void {
-    const id = model.kind === "part" ? model.part.id : null;
+    const id = model.kind === "part" ? model.part.id : model.kind === "note" ? JSON.stringify(model.note) : null;
     if (id === null || id === cleared || app.busy) return;
     cleared = id;
     if (host.page.size().w >= TIGHT) return;
-    const part = findPart(app.doc, id);
-    if (!part) return;
+    const bounds = model.kind === "part" ? partBounds(model.part,app.doc) : model.kind === "note" ? noteBounds(model.note) : null;
+    if (!bounds) return;
     const box = side.getBoundingClientRect();
-    const next = clearOf(app.view, partBounds(part, app.doc), { x: box.left, y: box.top, w: box.width, h: box.height });
+    const next = clearOf(app.view, bounds, { x: box.left, y: box.top, w: box.width, h: box.height });
     if (next !== app.view) { app.view = next; app.invalidate(); }
   }
 
@@ -379,7 +386,7 @@ export function installSide(app: App, host: SideHost): void {
     // The value list updates its own rows. Only rebuild the surrounding panel when its content changes.
     const next = JSON.stringify(compared
       ? ["compare", compared.from.name, compared.to.name, compared.differences.map((d) => [d.part.id, d.text])]
-      : [model, [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
+      : [model, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
         field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
         : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
     if (next !== key) {

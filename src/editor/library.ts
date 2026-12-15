@@ -28,9 +28,17 @@ export interface LibraryGroup { readonly group: Group; readonly types: readonly 
  * the search. Capital letters and spaces at the ends do not count. A group
  * with no such type is left out. An empty search gives every type.
  */
+const searchWords: Record<string, string> = {
+  "conductivity-sensor": "conductance water quality probe",
+  "flow-sensor": "in-line flow element", "level-transmitter": "liquid level probe",
+  "flexible-hose": "flex tubing", "pipe-cap": "plug end stop", "reducer": "pipe adapter sizes",
+  "off-page-connector": "continuation page link partner", "hose-reel": "spool",
+  "qd-coupling": "QD quick disconnect coupling", "pressure-transducer": "gauge pressure transmitter",
+};
+
 export function findTypes(query: string, doc?: TypeContext): LibraryGroup[] {
   const text = query.trim().toLowerCase();
   return groupsOf(doc)
-    .map((group) => ({ group, types: typesIn(group.id, doc).filter((type) => type.name.toLowerCase().includes(text)) }))
+    .map((group) => ({ group, types: typesIn(group.id, doc).filter((type) => [type.name, type.letters, searchWords[type.type]].some(word => word?.toLowerCase().includes(text))) }))
     .filter((entry) => entry.types.length > 0);
 }

@@ -1,3 +1,4 @@
+import type { End } from "../src/core/model";
 // Checks on the routes of a document, written apart from the router, so that
 // the tests do not judge the router with its own code.
 
@@ -46,7 +47,10 @@ export function throughBodies(doc: Document): { line: Line; part: string }[] {
     const own = [line.from, line.to].flatMap((end) => (isPortEnd(end) ? [end.part] : []));
     for (const part of doc.parts) {
       const margin = own.includes(part.id) ? 1 : 0;
-      if (segments(lineRoute(doc, line)).some((s) => entersRect(s, partBounds(part, doc), margin))) out.push({ line, part: part.id });
+      const route = segments(lineRoute(doc,line));
+      const hub = (end: End) => isPortEnd(end) && end.part === part.id && end.port === "in" && part.type === "hose-reel";
+      if (route.some((s,i) => !(i === 0 && hub(line.from) || i === route.length-1 && hub(line.to))
+        && entersRect(s,partBounds(part,doc),margin))) out.push({line,part:part.id});
     }
   }
   return out;

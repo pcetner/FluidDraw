@@ -5,6 +5,8 @@ import { convertPressure, DEFAULT_ATMOSPHERE_PSIA, numericValue, readValue, unit
 
 export const LINE_FIELDS = ["size", "material", "pressure", "pressureRating", "length"] as const;
 export const PART_FIELDS = ["size", "pressureRating", "makerModel"] as const;
+export const HOSE_FIELDS = [...PART_FIELDS, "length"] as const;
+export const partFields = (type: string) => type === "flexible-hose" ? HOSE_FIELDS : PART_FIELDS;
 export type Field = typeof LINE_FIELDS[number] | typeof PART_FIELDS[number];
 export const LABELS: Record<Field, string> = {
   size: "Size", material: "Material", pressure: "Pressure", pressureRating: "Pressure rating", length: "Length", makerModel: "Maker, model",
@@ -75,7 +77,7 @@ export function setEntries(doc: Document, selected: Selection, key: Field, entri
     });
     return next.some((item, i) => item !== items[i]) ? next : items;
   };
-  const lines = update(doc.lines, selected.lines, LINE_FIELDS), parts = update(doc.parts, selected.parts, PART_FIELDS);
+  const lines = update(doc.lines, selected.lines, LINE_FIELDS), parts = update(doc.parts, selected.parts, key === "length" && doc.parts.every(p => !selected.parts.includes(p.id) || p.type === "flexible-hose") ? HOSE_FIELDS : PART_FIELDS);
   return lines === doc.lines && parts === doc.parts ? doc : { ...doc, lines, parts };
 }
 
@@ -106,7 +108,7 @@ export function addMark(doc: Document, text: string): UnitResult<Document> {
 export function markInUse(doc: Document, mark: string): boolean {
   const uses = (items: readonly Values[], fields: readonly Field[]) => items.some((item) =>
     fields.some((key) => item[key]?.some((entry) => entry.marks.includes(mark))));
-  return uses(doc.parts, PART_FIELDS) || uses(doc.lines, LINE_FIELDS);
+  return uses(doc.parts, HOSE_FIELDS) || uses(doc.lines, LINE_FIELDS);
 }
 export function removeMark(doc: Document, mark: string): Document {
   if (!doc.extraMarks?.includes(mark) || markInUse(doc, mark)) return doc;

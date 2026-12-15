@@ -52,7 +52,7 @@ export function items(entries: readonly Entry[]): Item[] {
 
 /** What a right-click is on. */
 export type Target =
-  | { readonly kind: "part" | "line" | "junction"; readonly id: string }
+  | { readonly kind: "part" | "line" | "junction" | "note"; readonly id: string }
   | { readonly kind: "empty" };
 
 /** A port belongs to its part, and a loose end to its line. */
@@ -60,7 +60,7 @@ export function targetOf(hit: Hit): Target {
   switch (hit.kind) {
     case "port": return { kind: "part", id: hit.part };
     case "loose": return { kind: "line", id: hit.line };
-    case "part": case "line": case "junction": return { kind: hit.kind, id: hit.id };
+    case "note": case "part": case "line": case "junction": return { kind: hit.kind, id: hit.id };
     case "empty": return { kind: "empty" };
   }
 }
@@ -140,10 +140,10 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
         { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", help: "Put a part into this line", items: partItems(app, at) },
         separator, remove,
       ];
-    case "junction":
+    case "note": case "junction":
       return [remove];
     case "empty": {
-      const empty = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length === 0;
+      const empty = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length + (app.doc.notes?.length ?? 0) === 0;
       return [
         { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", items: partItems(app, at) },
         separator,
@@ -230,7 +230,7 @@ export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["Move a part", "Drag"],
   ["Draw a line", "Drag from a dot"],
   ["Connect two dots", "Click, then click"],
-  ["Connect a loose end", "Drag the red dot"],
+  ["Connect a loose end", "Drag the amber dot"],
   ["Move a line segment", "Drag the line"],
   ["Automatic route", "Double-click a line"],
   ["Change the position", "O or double-click"],

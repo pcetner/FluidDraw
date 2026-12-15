@@ -25,26 +25,24 @@ const path = string, source = object({path});
 const ops: Schema<unknown> = {json: operationsInput, read: (v) => v}; // Each operation reports its own number.
 const edit = object({path, operations: ops});
 export const tools = {
-  new_schematic: tool("Create an empty drawing at a new .fluid.json path.", object({path, title: optional(titleField)}), async (files, args) => {
+  new_schematic: tool("Create a new .fluid.json drawing.", object({path, title: optional(titleField)}), async (files, args) => {
     const file = newSchematic(args.title), dest = await files.path(args.path, ".fluid.json");
     let text: string;
     try { text = checkedText(file); } catch (e) { throw new Usage((e as Error).message); }
     await save(dest, text, {newFile: true});
     return {text: `Created "${file.title}" at ${dest}.`};
   }),
-  describe_schematic: tool("Read the parts, connections, values and effective positions in every state.", source, async (files, args) => {
+  describe_schematic: tool("Read parts, values, connections, and states.", source, async (files, args) => {
     const {file} = await files.load(args.path);
     return {text: describe(file), errors: problems(file).some((p) => p.severity === "error")};
   }),
-  check_schematic: tool("Check a drawing and report each problem with its identifiers and a correction.", source, async (files, args) => {
+  check_schematic: tool("Find drawing problems and corrections.", source, async (files, args) => {
     const list = problems((await files.load(args.path)).file);
     return {text: problemText(list), errors: list.some((p) => p.severity === "error")};
   }),
-  edit_schematic: tool('Place and connect in one step: {"op":"add_part","type":"pump","from":{"part":"Tank","port":"right"},"port":"in","gap":80,"line":{"size":"1 in"}}. '
-    + 'Omit port for the first port. Gap measures port to port (minimum 40, rounded out to the grid). '
-    + 'For a gauge use from: {"line":"l4","at":[300,20]} and side: "above". Start a drawing with at: [0,0]. For body placement use at: {"right_of":"Tank","gap":80}. '
-    + 'On connect, omit at on a tee to minimize route cost. Supply line properties directly on connect. set_line accepts one identifier, a list, or "all". '
-    + 'Use part and state names or identifiers. Operations run as one transaction. Null clears a value or name, or follows the default in another state.',
+  edit_schematic: tool('Place and connect with {"op":"add_part","type":"pump","from":{"part":"Tank","port":"right"}}. '
+    + 'For a tee, use from {"line":"l4"} and side "above". '
+    + 'Use names or identifiers. Null clears a value.',
   {...edit, json: {...edit.json, $defs: editDefinitions}}, async (files, args) => {
     const dest = await files.path(args.path, ".fluid.json");
     return editing(dest, async () => {
@@ -63,6 +61,7 @@ export const tools = {
           const line = findLine(doc, id)!;
           return `Line ${id}: ${endName(result.file, line.from)} to ${endName(result.file, line.to)}`;
         }
+        if (kind === "note") return "Added " + name.toLowerCase() + " " + id + ".";
         if (kind === "type") return `Part type ${id} is named "${name}".`;
         if (kind === "junction") return `Junction ${id} at (${findJunction(doc, id)!.at.join(", ")})`;
         return `${kind === "state" ? "State" : "Fluid"} ${id} ${name}`;
@@ -84,12 +83,12 @@ export const tools = {
       await save(dest, svg);
       return {text: dest, errors};
     }),
-  revisions: tool("List saved revisions, newest first.", source, async (files, args) => {
+  revisions: tool("List revisions, newest first.", source, async (files, args) => {
     const {file} = await files.load(args.path);
     return {text: revisions(file).reverse().map(r => [`Revision ${r.label}  ${r.date}${r.author ? "  " + r.author : ""}`,
       ...(revisionDamaged(file,r) ? [damageMessage(r.label)] : []), ...r.changes].join("\n")).join("\n\n") || "No revisions yet."};
   }),
-  save_revision: tool("Save a revision. Omit changes to use the draft.", object({path, label: optional(string), author: optional(string), changes: optional(array(string))}), async (files, args) => {
+  save_revision: tool("Save a revision using the draft or new changes.", object({path, label: optional(string), author: optional(string), changes: optional(array(string))}), async (files, args) => {
     const dest = await files.path(args.path, ".fluid.json");
     return editing(dest, async () => {
       const {file, bytes} = await files.load(dest);
@@ -100,15 +99,15 @@ export const tools = {
       return {text: [`Saved revision ${saved.label}.`, ...saved.changes].join("\n")};
     });
   }),
-  compare: tool("Compare two revision labels. Use now for the open drawing.", object({path, from: string, to: string}), async (files, args) => {
+  compare: tool("Compare labels or now for the open drawing.", object({path, from: string, to: string}), async (files, args) => {
     const {file} = await files.load(args.path);
     return {text: changeRows(revisionCopy(file, args.from), revisionCopy(file, args.to)).map(r => r.text).join("\n") || "No changes."};
   }),
-  compare_schematics: tool("Compare drawings by identifier, older file first.", object({path, other: path}), async (files, args) => {
+  compare_schematics: tool("Compare drawings, older first.", object({path, other: path}), async (files, args) => {
     const first = await files.load(args.path), second = await files.load(args.other);
     return {text: diffText(diff(first.file, second.file)), errors: [first, second].some(({file}) => problems(file).some((p) => p.severity === "error"))};
   }),
-  list_part_types: tool("List part types, ports, positions and body sizes. Supply a path to include the drawing's own types.", object({path: optional(path)}), async (files, args) => {
+  list_part_types: tool("List types, ports, and positions. A path includes local types.", object({path: optional(path)}), async (files, args) => {
     const doc = args.path === undefined ? undefined : (await files.load(args.path)).file.doc;
     return {text: listPartTypes(doc)};
   }),

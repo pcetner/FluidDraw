@@ -1,3 +1,4 @@
+import { isReelHub } from "../core/model";
 import type { Fill, OwnType, Port, Position, Shape, Vec } from "../core/model";
 import { allTypes, findStyle, partType } from "../core/parts";
 import { addType, changeType, duplicateType, FluidPathConflict, setSymbol } from "../core/library";
@@ -200,7 +201,7 @@ export function symbolChecks(d: Drawing, draft: Draft, t: OwnType, renamedPorts?
     const [x, y] = p.at, b = t.bounds;
     const good = p.direction[0] === -1 && x === b.x0 || p.direction[0] === 1 && x === b.x1 ||
       p.direction[1] === -1 && y === b.y0 || p.direction[1] === 1 && y === b.y1;
-    if (!inRect(p.at, b) || !good || x%10 || y%10)
+    if (!inRect(p.at, b) || (!good && !isReelHub(t.basedOn ?? t.id,p.name)) || x%10 || y%10)
       issue(`Move port “${p.name}” onto the body border.`, { port: i }, true);
     if (!p.name.trim()) issue("Give the port a name.", { port:i }, true);
     if (t.ports.slice(0,i).some(q=>q.name===p.name)) issue(`Two ports have the name “${p.name}”. Choose another name.`,{port:i},true);

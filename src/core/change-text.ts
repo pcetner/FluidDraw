@@ -21,7 +21,7 @@ export interface ChangeRow {
   item?: string;
 }
 
-const fieldLists = {part:"Part", line:"Line", junction:"Junction", state:"State", fluid:"Fluid", drawing:"Drawing"} as const;
+const fieldLists = {note:"Note", part:"Part", line:"Line", junction:"Junction", state:"State", fluid:"Fluid", drawing:"Drawing"} as const;
 const words = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").toLowerCase();
 function value(v: unknown): string {
   if (v === undefined) return "unspecified";
@@ -73,10 +73,11 @@ function symbolName(file: Schematic, id: string): string {
 function describe(d: Difference, before: Schematic, after: Schematic, joined?: Line[], qualified?: string): ChangeRow {
   const file = d.kind === "removed" ? before : after;
   const part = d.entity === "part" ? findPart(file.doc, d.id) : undefined;
-  const item = ["part", "junction", "line"].includes(d.entity) ? d.id : undefined;
-  const typeName = part && partType(part.type, file.doc).name.toLowerCase();
+  const item = ["part", "junction", "line","note"].includes(d.entity) ? d.id : undefined;
+  const typeName = part && partType(part, file.doc).name.toLowerCase();
   const subject = qualified ?? (part ? "the " + typeName + (typeName === d.name.toLowerCase() ? "" : " " + d.name)
     : d.entity === "line" ? lineSubject(file, d.id)
+    : d.entity === "note" ? (d.name.startsWith("ellipse") ? "an " : "a ") + d.name
     : d.entity === "junction" ? "a junction"
     : d.entity === "symbol" ? symbolName(file, d.id)
     : d.entity === "drawing" ? "the drawing"
@@ -156,7 +157,7 @@ function qualifyLines(rows: ChangeRow[], before: Schematic, after: Schematic): v
 
 function recordLocation(file: Schematic, d: Difference): string {
   if (d.entity === "drawing") return "drawing settings";
-  const records = {part:file.doc.parts, junction:file.doc.junctions, line:file.doc.lines, state:file.states,
+  const records = {note:file.doc.notes ?? [], part:file.doc.parts, junction:file.doc.junctions, line:file.doc.lines, state:file.states,
     fluid:file.fluids, type:file.doc.library?.types ?? []};
   const index = d.entity === "symbol"
     ? file.doc.library!.symbols.findIndex(s => s.type + "/" + s.style === d.id)
@@ -170,7 +171,7 @@ function joinedPipes(before: Schematic, after: Schematic, changes: readonly Diff
   for (const d of changes) {
     if (d.entity !== "part" || d.kind !== "removed") continue;
     const part = findPart(before.doc, d.id)!;
-    for (const [p,q] of throughPairs(partType(part.type, before.doc))) {
+    for (const [p,q] of throughPairs(partType(part, before.doc))) {
       const atP = linesAt(before.doc, {part:d.id, port:p.name}), atQ = linesAt(before.doc, {part:d.id, port:q.name});
       if (atP.length !== 1 || atQ.length !== 1) continue;
       const first = atP[0]!, second = atQ[0]!;

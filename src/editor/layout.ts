@@ -20,6 +20,8 @@ export interface Bars {
   readonly hidden: boolean;
   /** True while the parts library is open. */
   readonly library: boolean;
+  /** Reserve the properties panel when centering a selected item. */
+  readonly properties?: boolean;
 }
 
 // The sizes of style.css.
@@ -46,7 +48,7 @@ export function fitRoom(bars: Bars): Room {
   return {
     left: bars.library ? EDGE + (small ? NARROW_LIBRARY_WIDTH : LIBRARY_WIDTH) + GAP : 26,
     top: TOP_BAR + 16,
-    right: bars.width < TIGHT ? 20 : EDGE + SIDE_WIDTH + GAP + 2,
+    right: bars.width < TIGHT && !bars.properties ? 20 : EDGE + SIDE_WIDTH + GAP + 2,
     bottom: small ? 112 : 66,
   };
 }

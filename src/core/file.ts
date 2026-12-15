@@ -17,6 +17,10 @@
 // or line end they stay on the object itself, so every edit that copies the
 // object keeps them. At the top level they are in `more`.
 
+import type { DrawingNote } from "./model";
+import { newNote, validateNote } from "./notes";
+import { readPartSettings } from "./part-settings";
+import { instanceType } from "./part-geometry";
 import type { Angle, Document, End, Junction, Line, Part, PartType, TypeLibrary, StyleId, Vec } from "./model";
 import { isJunctionEnd, isPortEnd } from "./model";
 import type { Difference } from "./diff";
@@ -32,7 +36,7 @@ import { readTypeLibrary, reservedType } from "./read-library";
 import type { State } from "./states";
 import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
 import type { Field, ValueEntry, Values } from "./values";
-import { addMark, atmospherePsia, EXAMPLES, LINE_FIELDS, marksOf, PART_FIELDS, setAtmosphere, unitField, valueEntry } from "./values";
+import { addMark, atmospherePsia, EXAMPLES, LINE_FIELDS, marksOf, partFields, HOSE_FIELDS, setAtmosphere, unitField, valueEntry } from "./values";
 import { checkRevisionBlocks, isRevision } from "./revision";
 import { DEFAULT_ATMOSPHERE_PSIA, readValue } from "./units";
 
@@ -93,9 +97,9 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 
 // ----------------------------------------------------------------- write
 
-const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
+const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "drawingNotes", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
-const PART = ["id", "type", "number", "name", "at", "angle", "normal", ...PART_FIELDS];
+const PART = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", ...HOSE_FIELDS];
 const FLUID = ["id", "name", "letter", "color"];
 const NAMING = ["style", "letters", "area"];
 const STATE = ["id", "name", "set"];
@@ -105,7 +109,8 @@ const END = ["part", "port", "junction", "point"];
 
 /** Field lists used by the writer and the pasteable format reference. */
 export const fileFields = {
-  Drawing: TOP, "Last identifiers": LAST_ID, Fluid: FLUID, Part: PART, Junction: JUNCTION, Line: LINE,
+  Drawing: TOP, "Last identifiers": LAST_ID, Fluid: FLUID, Part: PART,
+  Note: ["id","kind","at","width","height","fill","stroke","weight","dashed","textSize","text","layer"], Junction: JUNCTION, Line: LINE,
   "End alternatives": END, State: STATE, Library: Object.keys(defaultLibrary()), Naming: NAMING,
   "Value entry": ["value", "marks"] satisfies (keyof ValueEntry)[],
   Revision: ["label", "date", "author", "changes", "content", "snapshot"],
@@ -191,7 +196,9 @@ const partText = (part: Part): string => object([
   ["at", position(part.at)],
   ...(part.angle ? [["angle", String(part.angle)] as const] : []),
   ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
-  ...valueFields(part, PART_FIELDS), ...unknown(part, PART),
+  ...(["mirrored","tank","connectorName","symbolSize"] as const).flatMap((key): Pair[] =>
+    part[key] === undefined ? [] : [[key, compact(part[key] as unknown as Json)]]),
+  ...valueFields(part, partFields(part.type)), ...unknown(part, part.type === "flexible-hose" ? PART : PART.filter(key => key !== "length")),
 ]);
 const junctionText = (junction: Junction): string =>
   object([["id", quote(junction.id)], ["at", position(junction.at)], ...unknown(junction, JUNCTION)]);
@@ -252,6 +259,7 @@ export function write(file: Schematic): string {
     ...(doc.atmosphericPressure && (!atmosphere.ok || atmosphere.value !== DEFAULT_ATMOSPHERE_PSIA)
       ? [["atmosphericPressure", quote(doc.atmosphericPressure)] as const] : []),
     ...(doc.extraMarks?.length ? [["extraMarks", compact(doc.extraMarks)] as const] : []),
+    ...(doc.notes ? [["drawingNotes", rows(doc.notes.map(n => compact(n as unknown as Json)))] as const] : []),
     ["parts", rows(doc.parts.map(partText))],
     ["junctions", rows(doc.junctions.map(junctionText))],
     ["lines", rows(doc.lines.map(lineText))],
@@ -272,6 +280,7 @@ export function differenceLines(file: Schematic, change: Difference): string {
     return found ? print(found) : "";
   }
   switch (entity) {
+    case "note": return row(file.doc.notes ?? [], n => compact(n as unknown as Json));
     case "part": return row(file.doc.parts, partText);
     case "line": return row(file.doc.lines, lineText);
     case "junction": return row(file.doc.junctions, junctionText);
@@ -322,7 +331,7 @@ const named = (names: readonly string[]): string => {
 const portsOf = (type: PartType): string =>
   type.ports.length === 1 ? `only the port ${named(type.ports.map((p) => p.name))}` : `the ports ${named(type.ports.map((p) => p.name))}`;
 
-type Kind = "part" | "junction" | "line";
+type Kind = "note" | "part" | "junction" | "line";
 
 class Reader {
   readonly problems: string[] = [];
@@ -601,8 +610,14 @@ export function decodeDrawing(top: Json): ReadResult {
     if (id !== undefined && !partType.has(id)) partType.set(id, type);
     if (id !== undefined && type && at && angleOk && normalOk && nameOk) {
       const { normal: _normal, number: _number, name: _name, ...rest } = raw;
+      let geometry;
+      try { geometry = readPartSettings(type.type, raw); } catch (error) {
+        problems.push(place + ": " + (error as Error).message);
+        continue;
+      }
+      partType.set(id, instanceType(type, {type:type.type, ...geometry}));
       parts.push({
-        ...rest, ...readValues(raw, place, PART_FIELDS), id, type: type.type, at, angle: angle as Angle,
+        ...rest, ...geometry, ...readValues(raw, place, partFields(type.type)), id, type: type.type, at, angle: angle as Angle,
         ...(typeof normal === "string" ? { normal } : {}),
         ...(typeof number === "number" ? { number } : {}),
         ...(typeof name === "string" ? { name } : {}),
@@ -715,6 +730,14 @@ export function decodeDrawing(top: Json): ReadResult {
       problems.push(`junction "${junction}": no line ends at this junction. End a line here with {"junction": "${junction}"}, or remove the junction.`);
     }
   }
+  const notes: DrawingNote[] = [];
+  for (const [raw,place] of objects(listField(top,"drawingNotes",[],problems),"drawingNotes",'{"id":"n1","kind":"text","at":[0,0]}',problems)) {
+    const id = reader.id(raw,"note",place), at = reader.position(raw.at,place,"at");
+    if (!id || !at) continue;
+    const kind = raw.kind as DrawingNote["kind"];
+    const item = {...newNote(kind,at,id), ...raw, id, kind, at};
+    try { validateNote(item); notes.push(item); } catch (error) { problems.push(place + ": " + (error as Error).message); }
+  }
   reader.duplicates();
 
   // States
@@ -816,7 +839,7 @@ export function decodeDrawing(top: Json): ReadResult {
 
   // No two parts have the same name. A part with no number gets the lowest free number of its prefix.
   const names = { fluids, naming };
-  const read: Document = { ...settings, parts, junctions, lines };
+  const read: Document = { ...settings, ...(has(top,"drawingNotes") && {notes}), parts, junctions, lines };
   for (const { name, parts: ids } of duplicatePartNames(read, names)) {
     problems.push(`The name "${name}" is used ${ids.length === 2 ? "twice" : `${ids.length} times`}: by the parts ${named(ids)}. Every part needs its own name. Change the "number" or the "name" of all but one, or remove "number" there.`);
   }

@@ -2,7 +2,7 @@
    The colours and the sizes are those of the accepted interface design (docs/ui/mock.css). The colours
    are in tokens.css, which the symbol sheet also reads.
    Sand marks what is selected, under the pointer, or ready to connect. Nothing else is sand.
-   Green and red on a part show its position. Red also marks a loose line end and work that is not safe
+   Green and red on a part show its position. Amber marks a loose line end. Red also marks work that is not safe
    yet: a drawing that is not saved or not downloaded. The main button of a panel is light grey. */
 
 /* symbol.css brings tokens.css with it. */
@@ -192,6 +192,7 @@ body{--library-width:212px;--side-width:278px;--message-left:calc(var(--library-
 .rows .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rows .end{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--ink);white-space:nowrap}
 .rows .end.muted{color:var(--ink-3)}
+.loose-end-dot{background:var(--change)}
 .rows .warn-dot{margin-right:7px;vertical-align:1px}
 .value-label{width:92px;flex:none;color:var(--ink-2)}
 .value-summary{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
@@ -336,7 +337,7 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .halo{fill:none;stroke:var(--sand);stroke-width:1px;opacity:.55;vector-effect:non-scaling-stroke}
 
 /* marks over the drawing: the same size on the screen at every zoom */
-.loose{fill:var(--stop);stroke:var(--paper);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.loose{fill:var(--change);stroke:var(--paper);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .false-ring{fill:none;stroke:var(--stop);stroke-width:2px;vector-effect:non-scaling-stroke}
 .port-dot{fill:var(--paper);stroke:var(--sand);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .port-dot.hot{fill:var(--sand)}
@@ -396,3 +397,9 @@ body.bare #toasts{top:12px;left:10px}
     position:relative;grid-row:2;inset:auto;margin:0 10px 0 var(--message-left)}
   body:has(#toasts > :not([hidden])) #side{grid-row:3;top:6px;max-height:calc(100% - 6px)}
 }
+
+.drawing-properties{display:grid;gap:8px}
+.property-field{display:grid;gap:3px;min-width:0}
+.property-field .field{width:100%;min-width:0}
+.port-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px;border:1px solid var(--line-2);margin:8px 0;padding:7px;min-width:0}
+.port-fields legend{color:var(--ink-2)}
