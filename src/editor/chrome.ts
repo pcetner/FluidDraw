@@ -142,9 +142,16 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     options.set({names:!app.showNames});
     app.message(app.showNames ? "The drawing shows the names of the parts." : "The names of the parts are hidden.");
   };
+  // The message about the flow is true only for the drawing and the state that it describes.
+  let flowNote: {drawing: App["drawing"]; state: string; notice: Notice} | undefined;
+  app.draw(() => {
+    if (!flowNote || flowNote.drawing === app.drawing && flowNote.state === app.stateId) return;
+    flowNote.notice.close(); flowNote = undefined;
+  });
   const toggleFlow = (): void => {
     options.set({flow:!app.showFlow});
-    if (app.showFlow) notice(flowMessage(app.file(),pageFlow(app)));
+    flowNote?.notice.close();
+    flowNote = app.showFlow ? {drawing:app.drawing,state:app.stateId,notice:notice(flowMessage(app.file(),pageFlow(app)))} : undefined;
   };
   flowButton.addEventListener("click", toggleFlow);
 

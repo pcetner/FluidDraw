@@ -45,13 +45,15 @@ test("the Flow button shows the pipes that carry flow in the open state", async 
   const [arrows,beads] = await counts(page);
   assert.ok(arrows >= 2);
   assert.equal(beads,2);
+  // The message was about the other state.
+  assert.equal(await page.getByText("No pipe has flow in this state.").count(),0);
   // The beads move along the pipe.
   const offset = () => page.locator(".flow-beads").first().evaluate(n => parseFloat(getComputedStyle(n).strokeDashoffset));
   const first = await offset();
   await page.waitForTimeout(150);
   assert.notEqual(await offset(),first);
-  const faint = await page.locator("#lines .line").evaluateAll(l => l.map(n => getComputedStyle(n).opacity));
-  assert.deepEqual(faint,["1","1","0.94"]);
+  const gray = await page.locator("#lines .line").evaluateAll(l => l.map(n => n.style.getPropertyValue("--wire") === "var(--control)"));
+  assert.deepEqual(gray,[false,false,true]);
   assert.equal(await page.locator("#lines .line").last().evaluate(n=>getComputedStyle(n).strokeWidth),"1.5px");
   await page.getByRole("button",{name:"Compare",exact:true}).click();
   await page.locator(".differ-label").waitFor();

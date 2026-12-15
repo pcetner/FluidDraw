@@ -188,7 +188,7 @@ test("rendered contrast, focus, targets and monochrome states",async t=>{
       assert.equal(await page.locator("[data-note-id]").count(),data.palette.drawingNotes.length);
       await page.locator("#flow-button").click();
       await page.locator(".flow-arrow").first().waitFor({state:"attached"});
-      assert.equal(await page.locator("#lines .line[opacity]").count(),data.palette.fluids.length);
+      assert.equal(await page.locator('#lines .line[stroke="var(--control)"]').count(),data.palette.fluids.length);
       const endFills=await page.locator("#marks>polygon").evaluateAll(nodes=>nodes.map(el=>{
         const s=getComputedStyle(el);return s.fill===s.stroke ? "solid" : "hollow";
       }));

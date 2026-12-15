@@ -65,7 +65,7 @@ export async function renderedPairs(page,scope,{pipes=false,retry=true}={}) {
       const before=el.style.visibility;
       el.style.visibility="hidden";el.before(g);
       changes.push({g,el,fg,before,color:s.stroke});
-      samples.push({item:el.id || el.dataset.fluid,kind:el.hasAttribute("opacity") ? "rendered idle pipe" : "rendered pipe",
+      samples.push({item:el.id || el.dataset.fluid,kind:el.getAttribute("stroke")==="var(--control)" ? "rendered idle pipe" : "rendered pipe",
         needed:3,pos:[[Math.floor(at.x),Math.floor(at.y)]]});
     }
     for (const el of root.querySelectorAll("svg text")) {

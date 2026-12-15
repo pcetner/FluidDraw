@@ -8,7 +8,7 @@ import { isUse } from "../core/child";
 import { tankInterior, liquidColor } from "../core/tank-level-geometry";
 import type { State } from "../core/states";
 import { TankMotion } from "./tank-motion";
-import { childDetails, joinedEndMarks, tankLevelSvg } from "../core/svg";
+import { childDetails, joinedEndMarks, palette, tankLevelSvg } from "../core/svg";
 import { drawNote, noteHandles } from "../core/notes";
 import { builtInType } from "../core/model";
 import { hasChildren } from "../core/child-geometry";
@@ -148,12 +148,13 @@ interface LineNode { readonly key: string; readonly nodes: readonly SVGElement[]
 function drawLine(known: Map<string, LineNode>, scene: Scene, line: Line, targets: ReadonlySet<string>): readonly SVGElement[] {
   const {points: route, straights} = drawnLine(scene.doc,line);
   if (route.length < 2) return [];
-  const colour = fluidColour(findFluid(scene.fluids ?? [],line.fluid)), direction = scene.flow?.lines[line.id];
+  const direction = scene.flow?.lines[line.id], quiet = "var(--control)";
+  const colour = direction === "none" ? quiet : fluidColour(findFluid(scene.fluids ?? [],line.fluid));
   const size = direction ? arrowSize(scene.view.scale) : 0, points = pointList(route);
   const key = [points,direction,size,colour,line.fluid].join("|");
   let drawn = known.get(line.id);
   if (drawn?.key !== key) {
-    const nodes: SVGElement[] = [svg("polyline",{points,"data-line-id":line.id,"stroke-width":2,...(line.fluid && {"data-fluid":line.fluid}),...flowLine(direction)})];
+    const nodes: SVGElement[] = [svg("polyline",{points,"data-line-id":line.id,"stroke-width":2,...(line.fluid && {"data-fluid":line.fluid}),...flowLine(direction,quiet)})];
     const arrows = flowArrows(straights,direction,size);
     if (arrows.length) {
       const beads = svg("polyline",{points:pointList(alongFlow(route,direction)),class:"flow-beads"});
@@ -230,6 +231,9 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
         const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale,labelFactor:labelFactor(),joined,flow:scene.flow ?? undefined,moving:true});
         const fragment=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+text+'</svg>',"image/svg+xml");
         g.append(...fragment.documentElement.children);
+        // Find and Compare take away the colors of the positions.
+        const color = palette(theme), fills = [color("go-fill"),color("stop-fill")];
+        for (const shape of g.querySelectorAll("[data-part-path]>[fill]")) if (fills.includes(shape.getAttribute("fill")!)) shape.classList.add("state-fill");
         node.content?.remove();
         node.g.append(g);
         node.content=g; node.childKey=key;

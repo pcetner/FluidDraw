@@ -58,7 +58,7 @@ export function tankLevelSvg(inside: NonNullable<ReturnType<typeof tankInterior>
   value: Level, liquid: string, liveState?: string, paper = "var(--paper)"): string {
   const {shell,bounds:b} = inside, height = b.y1-b.y0, width = b.x1-b.x0, live = liveState !== undefined;
   const id = "tank-clip-"+path.replaceAll("/","."), percent = endLevel(value);
-  const water = element("rect",{x:b.x0,y:0,width,height:live ? height : height*percent/100,fill:liquid,opacity:0.94,...(live ? {style:"stroke:none"} : {stroke:"none"})}) +
+  const water = element("rect",{x:b.x0,y:0,width,height:live ? height : height*percent/100,fill:liquid,opacity:0.32,...(live ? {style:"stroke:none"} : {stroke:"none"})}) +
     element("line",{x1:b.x0,x2:b.x1,y1:0,y2:0,...(live ? {style:"stroke:"+paper+";stroke-width:2.8"} : {stroke:paper,"stroke-width":2.8})}) +
     element("line",{x1:b.x0,x2:b.x1,y1:0,y2:0,...(live ? {style:"stroke:"+liquid+";stroke-width:1.2"} : {stroke:liquid,"stroke-width":1.2}),opacity:0.92});
   const surface = live || percent ? element("g",{...(percent === 0 && {visibility:"hidden"}),transform:`translate(0 ${b.y1-height*percent/100})`,
@@ -95,7 +95,7 @@ export function childDetails(use: Use, state: string, theme: "light" | "dark", v
     const fluid = connector ? partFluid(copy.doc,connector) : copy.doc.lines.find(l => l.id === p.line)?.fluid;
     const stroke = fluidColor(findFluid(copy.fluids,fluid),color("water"),color("air"),color) ?? color("ink");
     return element("polyline",{points:pointList([type.ports[i]!.at,[p.at[0]-origin[0],p.at[1]-origin[1]]]),
-      fill:"none", stroke, "stroke-width":2, ...(view.flow && p.line && flowLine(view.flow.lines[view.path+p.line]))});
+      fill:"none", stroke, "stroke-width":2, ...(view.flow && p.line && flowLine(view.flow.lines[view.path+p.line],color("control")))});
   });
   return pipes.join("") + element("g", {transform:"translate("+(-origin[0])+" "+(-origin[1])+")","data-child":use.id},
     renderSvg(copy,childState(use,state),theme,view.units,{...view,angle:turn(use.angle,view.angle ?? 0)})) + title(use.name!,type.bounds.y0+size,true);
@@ -129,7 +129,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     const {points: route, straights} = drawnLine(doc, line);
     for (const pt of route) points.push(pt);
     const direction = flow?.lines[(inside?.path ?? "")+line.id], stroke = wire(line.fluid);
-    nodes.push(element("polyline", {points: pointList(route), fill: "none", stroke, "stroke-width": 2, ...flowLine(direction)}));
+    nodes.push(element("polyline", {points: pointList(route), fill: "none", stroke, "stroke-width": 2, ...flowLine(direction,color("control"))}));
     const arrows = flowArrows(straights, direction, arrowSize(inside?.scale ?? 1));
     if (arrows.length && inside?.moving) nodes.push(element("polyline", {points: pointList(alongFlow(route, direction)), class: "flow-beads"}));
     for (const arrow of arrows) nodes.push(element("polygon", {points: pointList(arrow), fill: stroke, stroke: color("paper"), "stroke-width": 0.8}));

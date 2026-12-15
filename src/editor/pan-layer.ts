@@ -9,7 +9,7 @@ const MARGIN = 1500;
 /** The page draws again after this many milliseconds without a movement. */
 const REST = 140;
 /** Past this change of scale the picture is too coarse, or the lines are too thin. */
-const LARGEST = 2.5;
+const LARGEST = 4;
 
 export function panLayer(sheet: HTMLElement, size: () => Size, redraw: () => void) {
   let drawn: View | undefined, key: readonly unknown[] = [], timer = 0, rested = false;

@@ -148,6 +148,9 @@ export function measure({scope, focus = false}) {
       if (el.id==="paper" || el.matches('.grid-line,[fill="url(#symbol-grid)"]')) {
         exemptions.add("Grid dots or grid lines are a decorative alignment guide."); continue;
       }
+      if (el.matches(".tank-level rect") || Math.abs(s.opacity*s.fillOpacity-0.32)<0.005) {
+        exemptions.add("The liquid of a tank is a tint. The line of its surface shows the level and is measured."); continue;
+      }
       const text = el.closest("text");
       const mask = el.closest("[mask]");
       const maskedText = mask && document.getElementById(mask.getAttribute("mask").slice(5,-1))?.querySelector("text");

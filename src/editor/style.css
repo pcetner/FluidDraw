@@ -296,7 +296,7 @@ body:not(.bare) #side:not([hidden])~#toasts{right:calc(var(--side-width) + 20px)
 body.no-library{--message-left:104px}
 #copy-message,.toast.notice{flex-wrap:wrap}
 #copy-message>span{flex:1 1 130px}
-.toast.notice>span{margin-right:4px}
+.toast.notice>span{margin-right:4px;flex:1 1 200px}
 .toast.warn{border-color:var(--stop)}
 .toast.warn .warn-dot{width:10px;height:10px;clip-path:polygon(50% 0,100% 100%,0 100%)}
 
@@ -439,20 +439,26 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .marquee{fill:var(--sand);fill-opacity:.08;stroke:var(--sand);stroke-width:1px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
 /* a part whose position is set in the state on the screen */
 .set-mark{fill:var(--ink-2);stroke:var(--paper);stroke-width:1.5px;vector-effect:non-scaling-stroke}
-/* two states compared: the parts that differ keep full strength and have a label. The rest is faint. */
-.comparing .line,.comparing .part:not(.differs),.comparing .junction,.comparing .loose,.comparing .set-mark,
-.comparing .drawing-note,.comparing .false-ring{opacity:.95}
 /* the name of a part beside its symbol */
 .name-label{fill:var(--ink-2);stroke:var(--paper);paint-order:stroke;stroke-linejoin:round;font-family:var(--sans)}
 .name-label.hover,.name-label.selected{fill:var(--sand)}
-.comparing .name-label:not(.differs){opacity:.95}
-.comparing .line,.finding .line:not(.found){stroke-width:1.5}
 .differ-label{fill:var(--sand);stroke:var(--paper);paint-order:stroke;stroke-linejoin:round;font-family:var(--sans);font-weight:600}
-/* Find: the matches keep full strength and have a mark. The rest is faint. */
-.finding .line:not(.found),.finding .part:not(.found,.holds-found),.finding .junction,.finding .loose,.finding .set-mark,.finding .port-dot,
-.finding .false-ring,.finding .drawing-note:not(.found),.finding .name-label:not(.found){opacity:.95}
-.finding .holds-found:not(.found) [data-child-caption] :not(g,.found *){opacity:.95}
-.finding .name-label:not(.found){fill:var(--ink-3)}
+/* Compare and Find: the parts that differ, or the matches, keep their colors and have a label or a mark.
+   The rest is gray and has no fills. The gray has enough contrast, so the rest stays clear to read. */
+:is(.comparing,.finding) .line:not(.found){stroke:var(--control);stroke-width:1.5}
+.comparing .part:not(.differs),.finding .part:not(.found,.holds-found){color:var(--control);--go-fill:var(--paper);--stop-fill:var(--paper)}
+:is(.comparing,.finding) :is(.junction:not(.open),.loose,.set-mark){fill:var(--control)}
+:is(.comparing,.finding) :is(.junction.open,.false-ring,.port-dot){stroke:var(--control)}
+:is(.comparing,.finding) .drawing-note:not(.found) [stroke]:not([stroke=none],text){stroke:var(--control)}
+:is(.comparing,.finding) .drawing-note:not(.found) text{fill:var(--ink-3)}
+.comparing .name-label:not(.differs),.finding .name-label:not(.found){fill:color-mix(in srgb,var(--ink-2),var(--ink-3))}
+:is(.comparing,.finding) [data-child-caption] [stroke]:not([stroke=none],text,.found,.found *){stroke:var(--control)}
+:is(.comparing,.finding) [data-child-caption] .state-fill:not(.found *){fill:var(--paper)}
+:is(.comparing,.finding) [data-child-caption] text:not(.found *){fill:var(--ink-3)}
+:is(.comparing .part:not(.differs),.finding .part:not(.found))[data-section-box] [stroke]:not([stroke=none],text){stroke:var(--control)}
+:is(.comparing .part:not(.differs),.finding .part:not(.found))[data-section-box] text{fill:var(--ink-3)}
+.comparing .part:not(.differs) .tank-level rect,.finding .part:not(.found) .tank-level rect{fill:var(--control)!important;opacity:.35}
+.comparing .part:not(.differs) .tank-level line:last-child,.finding .part:not(.found) .tank-level line:last-child{stroke:var(--control)!important}
 .finding .name-label.found{fill:var(--ink)}
 .finding .line.found{stroke-width:4px}
 .found-mark{fill:var(--sand);fill-opacity:.16;stroke:var(--sand);stroke-width:1.5px;vector-effect:non-scaling-stroke}

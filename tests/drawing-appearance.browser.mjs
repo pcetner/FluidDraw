@@ -301,7 +301,7 @@ test("Save every tank look at three proportions with both walls and themes",asyn
   }
 });
 
-test("Compare makes text boxes and outlines faint, and only the changed part stays clear", async t => {
+test("Compare makes text boxes and outlines gray, and only the changed part keeps its color", async t => {
   const page = await browser.newPage({viewport:{width:1440,height:900}});
   t.after(() => page.close());
   await open(page);
@@ -314,7 +314,11 @@ test("Compare makes text boxes and outlines faint, and only the changed part sta
   await page.waitForFunction(() => window.fluiddraw.document().parts.length === 2);
   await page.getByRole("button",{name:"Compare",exact:true}).click();
   await page.locator(".differ-label").first().waitFor();
-  const opacity = selector => page.locator(selector).evaluateAll(list => list.map(n => getComputedStyle(n).opacity));
-  assert.deepEqual(await opacity(".drawing-note"),["0.95","0.95"]);
-  assert.deepEqual(await opacity("#parts > .part"),["0.95","1"]);
+  const gray = (selector,name) => page.locator(selector).evaluateAll((list,name) => {
+    const probe = document.createElement("i"); probe.style.color = "var(--control)"; document.body.append(probe);
+    const color = getComputedStyle(probe).color; probe.remove();
+    return list.map(n => getComputedStyle(n)[name] === color);
+  },name);
+  assert.deepEqual(await gray(".drawing-note rect","stroke"),[true,true]);
+  assert.deepEqual(await gray("#parts > .part","color"),[true,false]);
 });

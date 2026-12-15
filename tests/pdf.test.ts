@@ -161,6 +161,6 @@ it("prints the last level of each tank and names the change",()=>{
   const levels={t0:{from:90,to:10,seconds:10},t1:0,...Object.fromEntries(parts.slice(2).map(p=>[p.id,35]))};
   const file={...base,states:[...base.states,{id:"drain",name:"Drain",set:{},levels}]};
   const bytes=exportPdf(file,{date});
-  expect(ascii(bytes)).toContain("/ca 0.94");
+  expect(ascii(bytes)).toContain("/ca 0.32");
   if (reader) expect(extract(bytes).pages.at(-1)).toContain("Tank 0 90% to 10% in 10 seconds");
 });

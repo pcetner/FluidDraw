@@ -306,12 +306,13 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     const matches=await dialog.locator(".find-result").count();
     assert.equal(await hint.textContent(),matches+" matches. Use the up and down arrows to move between them.");
     assert.deepEqual(await snapshot(),original);
-    // The matches are strong and have a mark. Everything else is faint.
+    // The matches have a mark and their colors. Everything else is gray.
     await page.locator(".found-mark").first().waitFor();
-    const opacity=selector=>page.locator(selector).first().evaluate(n=>Number(getComputedStyle(n).opacity));
-    assert.equal(await opacity("#parts>.part.found"),1);
-    assert.ok(await opacity("#parts>.part:not(.found,.holds-found)")<1);
-    assert.ok(await opacity("#lines>.line:not(.found)")<1);
+    const color=(selector,name)=>page.locator(selector).first().evaluate((n,name)=>getComputedStyle(n)[name],name);
+    const gray=await page.evaluate(()=>{const n=document.createElement("i");n.style.color="var(--control)";document.body.append(n);const c=getComputedStyle(n).color;n.remove();return c;});
+    assert.notEqual(await color("#parts>.part.found","color"),gray);
+    assert.equal(await color("#parts>.part:not(.found,.holds-found)","color"),gray);
+    assert.equal(await color("#lines>.line:not(.found)","stroke"),gray);
     await shot(page,"find-typed-"+width);
     // Find has the place of the parts library.
     const popup=await dialog.boundingBox(), top=await page.locator("#top").boundingBox();
@@ -460,4 +461,23 @@ test("Reject the current drawing as a direct or nested child in the page",async 
     await page.mouse.click(480,320);
     assert.equal(await page.evaluate(()=>window.fluiddraw.text()),original);
   }
+});
+
+test("Find keeps the colors of a match inside a child and takes them from the other parts", async t => {
+  const page=await browser.newPage({viewport:{width:1440,height:900}});t.after(()=>page.close());
+  await open(page);
+  await upload(page,"#file-input",parent,"Water system");
+  await find(page,"Filter skid A"); await page.locator('#side [data-key="Show as in-place"]').click();
+  const look=()=>page.locator('[data-part-path="A/v"]').evaluate(n=>{
+    const probe=document.createElement("i"), colors=["--control","--paper","--go-fill"].map(v=>{probe.style.color=`var(${v})`;document.body.append(probe);return getComputedStyle(probe).color;});
+    probe.remove();
+    const name=c=>["gray","paper","green"][colors.indexOf(c)] ?? "other";
+    return {stroke:name(getComputedStyle(n).stroke),fills:[...new Set([...n.children].map(s=>name(getComputedStyle(s).fill)))]};
+  });
+  const plain=await look(); assert.ok(plain.stroke==="other" && plain.fills.includes("green"),JSON.stringify(plain));
+  await page.keyboard.press("Control+f");
+  await page.getByLabel("Find parts").fill("Skid valve"); await page.locator('[data-part-path="A/v"].found').waitFor();
+  assert.deepEqual(await look(),plain);
+  await page.getByLabel("Find parts").fill("Feed pump"); await page.locator('#parts>.part.found').waitFor();
+  const other=await look(); assert.ok(other.stroke==="gray" && !other.fills.includes("green"),JSON.stringify(other));
 });
