@@ -3,6 +3,7 @@
 import type { TypeContext, Angle, Document, Line, End, EndUse, Part, PartType, Port, Rect, Vec } from "./model";
 import { findJunction, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partType } from "./parts";
+import { exitDirection } from "./section-end";
 
 export const GRID = 10;
 /** The length of line that leaves a port before the first corner. */
@@ -150,7 +151,7 @@ export function resolveEnd(doc: Document, end: End): RouteEnd | undefined {
     const junction = findJunction(doc, end.junction);
     return junction && { at: junction.at, dir: null, body: null };
   }
-  return { at: end.point, dir: null, body: null };
+  return { at: end.point, dir: exitDirection(end) ?? null, body: null };
 }
 
 export function endPosition(doc: Document, end: End): Vec | undefined {

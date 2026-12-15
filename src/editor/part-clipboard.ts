@@ -1,6 +1,6 @@
 import type { Part, TypeContext } from "../core/model";
 import { equalData } from "../core/json";
-import { isSectionBox, unfold } from "../core/section";
+import { isSectionBox } from "../core/section";
 import { isUse } from "../core/child";
 import { fileCoordinate, layoutPoint } from "../core/file";
 import { MAX_NAME, nameKey, partNames } from "../core/names";
@@ -54,6 +54,6 @@ export function pasteParts(app: App, copy: PartCopy, offset: number) {
     return part;
   });
   const view = app.canvasDoc;
-  app.commitDrawing({doc:unfold({...view,parts:[...view.parts,...copies]},app.doc),states},copies.map(p => p.id));
+  app.commitDrawing({doc:{...view,parts:[...view.parts,...copies]},states},copies.map(p => p.id));
   return true;
 }

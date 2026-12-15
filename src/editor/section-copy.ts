@@ -13,6 +13,7 @@ const clipboard = new WeakMap<App,Clip>();
 
 export function copySection(app: App) {
   const parts = app.selected().parts;
+  if (app.focus && parts.length === app.selection.size) return false;
   const section = selectedSection(app) ?? app.doc.sections?.find(s => s.members.length === parts.length && s.members.every(id => app.selection.has(id)));
   if (!section) return false;
   clipboard.set(app,{drawing:app.drawing,section,load:app.loads,count:0});
@@ -68,8 +69,11 @@ export function pasteSection(app: App) {
     ...(outline && {outline:ids.get(outline)!}),...(box && {box:{...box,at:add(box.at,shift)}}),
     ...(portNames && {portNames:Object.fromEntries(Object.entries(portNames).filter(([id]) => ids.has(id)).map(([id,v]) => [ids.get(id),v]))}),
     ...(bends && {bends:Object.fromEntries(Object.entries(bends).filter(([id]) => ids.has(id)).map(([id,v]) => [ids.get(id),v.map(p => add(p,shift))]))})};
-  const doc = withSections({...app.doc,parts:[...app.doc.parts,...parts],junctions:[...app.doc.junctions,...junctions],
-    lines:[...app.doc.lines,...lines],...(notes?.length && {notes:[...app.doc.notes ?? [],...notes]})},[...app.doc.sections ?? [],copy],app.names);
+  // Sections cannot nest. In focus, paste their contents into the current one.
+  const baseDoc = app.editDoc;
+  const pasted = {...baseDoc,parts:[...baseDoc.parts,...parts],junctions:[...baseDoc.junctions,...junctions],
+    lines:[...baseDoc.lines,...lines],...(notes?.length && {notes:[...baseDoc.notes ?? [],...notes]})};
+  const doc = app.focus ? pasted : withSections(pasted,[...app.doc.sections ?? [],copy],app.names);
   const states = app.states.map(s => {
     const from = drawing.states.find(old => old.id === s.id);
     const set = {...s.set};
@@ -80,6 +84,6 @@ export function pasteSection(app: App) {
     for (const [id,rate] of Object.entries(from?.flows ?? {})) if (ids.has(id)) flows[ids.get(id)!] = rate;
     return {...s,set,...(Object.keys(levels).length && {levels}),...(Object.keys(flows).length && {flows})};
   });
-  app.commitDrawing({doc,states},[copy.id]);
+  app.commitDrawing({doc,states},app.focus ? parts.map(p => p.id) : [copy.id]);
   return true;
 }

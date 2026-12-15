@@ -17,6 +17,7 @@ export function updateSection(doc: Document, id: string, change: Partial<Section
 }
 
 export function makeSection(app: App) {
+  if (app.focus) { app.message("A sub-schematic cannot contain another sub-schematic."); return; }
   const note = selectedOutline(app), sections = app.doc.sections ?? [];
   const existing = note && sections.find(s => s.outline === note.id);
   if (existing) { app.select([existing.id]); return; }
@@ -57,7 +58,7 @@ export function ungroup(app: App, section: Section) {
 }
 
 export function revealItem(app: App,id: string) {
-  if (!app.doc.sections?.some(s => s.collapsed)) return false;
+  if (app.focus || !app.doc.sections?.some(s => s.collapsed)) return false;
   const layout = sectionLayout(app.doc), section = layout.sections.get(layout.owner.get(id)!);
   if (!section?.section.collapsed) return false;
   collapseSections(app,false,section.section.id);

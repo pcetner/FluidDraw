@@ -2,6 +2,7 @@
 // the same port or the same junction. Coordinates and crossings never connect.
 
 import { expanded } from "./child-path";
+import { exitId } from "./section-end";
 import { isUse } from "./child-geometry";
 import type { Document, End, Line } from "./model";
 import { builtInType, isJunctionEnd, isPortEnd } from "./model";
@@ -105,8 +106,8 @@ export interface LooseEnd { readonly line: string; readonly which: "from" | "to"
 export function looseEnds(doc: Document): LooseEnd[] {
   const out: LooseEnd[] = [];
   for (const line of doc.lines) {
-    if ("point" in line.from) out.push({ line: line.id, which: "from", at: line.from.point });
-    if ("point" in line.to) out.push({ line: line.id, which: "to", at: line.to.point });
+    if ("point" in line.from && !exitId(line.from)) out.push({ line: line.id, which: "from", at: line.from.point });
+    if ("point" in line.to && !exitId(line.to)) out.push({ line: line.id, which: "to", at: line.to.point });
   }
   return out;
 }

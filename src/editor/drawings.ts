@@ -21,10 +21,17 @@ export interface Row {
   readonly readable: boolean;
 }
 
+/** The exact file texts on each side of a switch. A deleted or unsaved drawing has no previous text. */
+export interface Opening {
+  readonly previousText: string | null;
+  readonly text: string;
+  readonly sectionId: string | null;
+}
+
 /** What the page does for this module. */
 export interface Host {
   /** Another drawing is open now. Show it. */
-  show(file: Schematic): void;
+  show(file: Schematic, opening: Opening): void;
   /** The open drawing has a new title. Nothing else changed. */
   retitle(title: string): void;
   /** Tell the user. */
@@ -185,6 +192,7 @@ export class Drawings {
 
   /** The ID of the open drawing. */
   get openId(): string | null { return this.current?.id ?? null; }
+  private get savedText(): string | null { return this.pending ? null : this.current?.text ?? null; }
   /** The title of the open drawing. */
   get title(): string { return this.pending?.title ?? this.current?.title ?? DEFAULT_TITLE; }
 
@@ -251,6 +259,25 @@ export class Drawings {
     const result = this.chain.then(work);
     this.chain = result.then(() => undefined, () => undefined);
     return result;
+  }
+
+  private waiting = 0;
+  private actions: Promise<unknown> = Promise.resolve();
+  /**
+   * Run an action that can change which drawing or tab is open. The actions run in the order in which the user
+   * made them, so the last one decides. With nothing to wait for, the action runs at once. An action must not
+   * wait for another one inside it.
+   */
+  inOrder<T>(work: () => T | Promise<T>): Promise<T> {
+    const result = this.waiting ? this.actions.then(work) : work();
+    if (!(result instanceof Promise)) return Promise.resolve(result);
+    this.waiting++;
+    const done = result.finally(() => { this.waiting--; });
+    this.actions = done.catch(() => undefined);
+    return done;
+  }
+  private enqueueSwitch<T>(work: () => Promise<T>): Promise<T> {
+    return this.inOrder(() => this.enqueue(work));
   }
 
   private itemOf(record: Stored): Item {
@@ -356,6 +383,7 @@ export class Drawings {
    */
   private async create(file: Schematic, show = true): Promise<string> {
     const text = write(file);
+    const previousText = this.savedText;
     const entry: Entry = { id: this.newId(), title: file.title, text, modified: this.now(), downloaded: null, count: 1 };
     this.clearTimer();
     this.current = { ...entry, text: null, count: null };
@@ -363,7 +391,7 @@ export class Drawings {
     this.safeText = null;
     this.sending = text;
     this.status = "saving";
-    if (show) this.host.show(file);
+    if (show) this.host.show(file, { previousText, text, sectionId: null });
     const reopened = read(text);
     if (!reopened.ok) {
       this.sending = null;
@@ -391,7 +419,7 @@ export class Drawings {
   }
 
   /** Open a stored drawing. False if it is not there or cannot be opened. Runs inside the chain. */
-  private async load(id: string): Promise<boolean> {
+  private async load(id: string, sectionId: string | null = null): Promise<boolean> {
     const record = await this.store.get(id);
     if (!record) { this.items.delete(id); return false; }
     const item = this.itemOf(record);
@@ -400,13 +428,14 @@ export class Drawings {
     if (!item.entry || !result?.ok) return false;
     // A change that came during the wait still belongs to the drawing that closes.
     if (!await this.settle()) return true;   // the user knows why this drawing stays open
+    const previousText = this.savedText;
     this.clearTimer();
     this.current = item.entry;
     this.pending = null;
     this.safeText = null;
     this.status = "saved";
     this.remember(id);
-    this.host.show(result.file);
+    this.host.show(result.file, { previousText, text: item.entry.text, sectionId });
     this.host.update();
     return true;
   }
@@ -439,9 +468,9 @@ export class Drawings {
    * Open the drawing of the last visit. `prefer` is the drawing that this tab
    * had open. Without a stored drawing, a new one with the title "Untitled" opens.
    */
-  start(prefer: string | null = null): Promise<void> {
+  start(prefer: string | null = null, alternatives: readonly string[] = []): Promise<void> {
     return this.enqueue(async () => {
-      const wanted: (string | null)[] = [prefer];
+      const wanted = [prefer, ...alternatives];
       if (await this.tryReload()) {
         try { wanted.push(await this.store.lastOpen()); } catch { /* open the newest */ }
         wanted.push(...this.others());
@@ -521,11 +550,16 @@ export class Drawings {
   }
 
   /** Open another drawing of the list. */
-  open(id: string): Promise<void> {
+  open(id: string, sectionId: string | null = null): Promise<void> {
+    return this.inOrder(() => this.openNow(id, sectionId));
+  }
+
+  /** The same, for an action that already runs in order. */
+  openNow(id: string, sectionId: string | null = null): Promise<void> {
     return this.enqueue(async () => {
       if (id === this.current?.id || !await this.settle()) return;
       let opened = false;
-      try { opened = await this.load(id); } catch { /* said below */ }
+      try { opened = await this.load(id, sectionId); } catch { /* said below */ }
       if (!opened) {
         await this.tryReload();
         this.host.say(this.items.has(id)
@@ -538,7 +572,7 @@ export class Drawings {
 
   /** Make a new, empty drawing and open it. */
   add(): Promise<void> {
-    return this.enqueue(async () => {
+    return this.enqueueSwitch(async () => {
       if (!this.leave()) return;
       await this.tryReload();
       if (!await this.settle()) return;
@@ -554,7 +588,7 @@ export class Drawings {
   async addFile(text: string): Promise<{ readonly opened: boolean; readonly problems: readonly string[]; readonly message?: string }> {
     const result = read(text);
     if (!result.ok) return { opened: false, problems: result.problems };
-    const opened = await this.enqueue(async () => {
+    const opened = await this.enqueueSwitch(async () => {
       if (!this.leave()) return false;
       await this.tryReload();
       if (!await this.settle()) return false;
@@ -614,8 +648,8 @@ export class Drawings {
    * Delete a drawing. If it is the open one, the next drawing opens, or a new
    * one. Gives a way to put the drawing back, or null if nothing was deleted.
    */
-  remove(id: string): Promise<Removed | null> {
-    return this.enqueue(async () => {
+  remove(id: string, prefer?: { drawingId: string; sectionId: string | null }): Promise<Removed | null> {
+    return this.enqueueSwitch(async () => {
       const wasOpen = id === this.current?.id;
       if (wasOpen) await this.save();
       let record: Stored | undefined;
@@ -646,8 +680,10 @@ export class Drawings {
         this.current = null;
         this.pending = null;
         let opened = false;
-        for (const next of this.others()) {
-          try { if (await this.load(next)) { opened = true; break; } } catch { break; }
+        for (const next of new Set([prefer?.drawingId, ...this.others()])) {
+          if (!next || next === id) continue;
+          const section = next === prefer?.drawingId ? prefer.sectionId : null;
+          try { if (await this.load(next, section)) { opened = true; break; } } catch { break; }
         }
         if (!opened) {
           const file = newSchematic(this.unique(DEFAULT_TITLE));
@@ -657,7 +693,7 @@ export class Drawings {
       this.host.update();
       return {
         title,
-        undo: () => this.enqueue(async () => {
+        undo: () => this.enqueueSwitch(async () => {
           try {
             if (!await this.store.put(gone, null)) { this.host.say(`"${title}" is in the list again already.`); return; }
           } catch {

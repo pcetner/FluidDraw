@@ -280,12 +280,12 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
   // ------------------------------------------- outlines of changed parts
 
   const outlines = byId<SVGGElement>("state-outlines");
-  let last = { loads: app.loads, stateId: app.stateId };
+  let last = { loads: app.loads, stateId: app.stateId, focus: app.focus };
 
   function drawOutlines(): void {
     const before = last;
-    last = { loads: app.loads, stateId: app.stateId };
-    if (before.loads !== app.loads || app.compare || app.revisionCompare || options.get().animation === "off") { outlines.replaceChildren(); return; }
+    last = { loads: app.loads, stateId: app.stateId, focus: app.focus };
+    if (before.loads !== app.loads || before.focus !== app.focus || app.compare || app.revisionCompare || options.get().animation === "off") { outlines.replaceChildren(); return; }
     if (before.stateId === app.stateId) return;
     outlines.replaceChildren();
     if (!findState(app.states, before.stateId)) return;
@@ -300,10 +300,11 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
     const byPart = new Map(app.canvasDoc.parts.map((part) => [part.id, part]));
     const sections = new Set<string>();
     for (const change of compareStates(app.states, before.stateId, app.stateId, app.doc.parts, app.doc)) {
-      const section = app.doc.sections?.find((s) => s.collapsed && s.members.includes(change.part));
+      const section = app.canvasDoc.sections?.find((s) => s.collapsed && s.members.includes(change.part));
       if (section && sections.has(section.id)) continue;
       if (section) sections.add(section.id);
-      const part = byPart.get(section?.id ?? change.part)!;
+      const part = byPart.get(section?.id ?? change.part);
+      if (!part) continue;
       const outline = symbol(partType(part, app.canvasDoc), app.style, change.to, part.angle);
       outline.setAttribute("transform", `translate(${part.at.join(" ")}) rotate(${part.angle})`);
       outline.addEventListener("animationend", () => outline.remove());

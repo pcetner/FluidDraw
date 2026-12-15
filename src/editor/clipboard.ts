@@ -27,6 +27,10 @@ export function paste(app: App) {
 }
 
 export function duplicateSection(app: App) {
+  if (app.focus) {
+    const parts = copyParts(app);
+    if (parts) return pasteParts(app,parts,STEP);
+  }
   if (!copySection(app)) return false;
   copied.delete(app);
   return pasteSection(app);

@@ -68,7 +68,7 @@ export function parentPortField(app:App,id:string,which:"from"|"to"|"connector",
   label.append(enabled,caption); box.append(label);
   name.value=port?.name ?? "";
   const save=(value:string)=>{
-    try { app.commit(markParentPort(app.doc,id,which,value)); }
+    try { app.commit(markParentPort(app.editDoc,id,which,value)); }
     catch (error) { app.message((error as Error).message); }
   };
   enabled.addEventListener("change",()=>save(enabled.checked ? which==="to" ? "Outlet" : "Inlet" : ""));
@@ -86,6 +86,7 @@ export function installChildren(app:App,chrome:Chrome,drawings:Drawings) {
   const input=element("input"); input.type="file"; input.accept=".json,application/json"; input.hidden=true;
   input.id="child-file"; byId("library").append(input);
   let armed: {source:Schematic;label:string;load:number} | undefined;
+  app.cancelChildPlacement = () => { armed = undefined; };
   const safe=(fn:()=>void)=>{try { fn(); } catch (error) { app.message((error as Error).message); }};
   function arm(source:Schematic,label:string) {
     armed = undefined;
@@ -292,14 +293,14 @@ export function installChildren(app:App,chrome:Chrome,drawings:Drawings) {
         node.setAttribute("text-anchor","start");
         nodes.push(node);
       }
-      for (const p of parentPorts(app.doc)) {
+      for (const p of parentPorts(app.editDoc)) {
         const peers=acrossPort(frame.file.doc,frame.use,p.id);
         for (const peer of peers) portLabel(p.at,p.name+", "+names.get(peer.id),
           ()=>leaveChild(app,page,app.childPath.length-1,peer.id));
         if (!peers.length) portLabel(p.at,p.name+", open in parent");
       }
     } else if (!app.revisionCompare) {
-      for (const use of app.doc.parts.filter(isUse)) {
+      for (const use of app.canvasDoc.parts.filter(isUse)) {
         const source=sourceFor(use,available), newer=source && availableRevision(use,source.file);
         if (!source || !newer) continue;
         const b=partBounds(use,app.doc);
@@ -337,7 +338,7 @@ export function installChildren(app:App,chrome:Chrome,drawings:Drawings) {
     const key=JSON.stringify([app.loads,app.childPath.map(f=>f.use.id)]);
     const availableKey=JSON.stringify(available.map(r=>[r.id,lastReadable(r.file)?.date]));
     const canvasKey=[key,app.showNames,app.view.scale,app.view.x,app.view.y,page.size().w,page.size().h,availableKey,!!app.revisionCompare].join("|");
-    if (linkDoc!==app.doc || linkKey!==canvasKey) {links(available);linkDoc=app.doc;linkKey=canvasKey;}
+    if (linkDoc!==app.canvasDoc || linkKey!==canvasKey) {links(available);linkDoc=app.canvasDoc;linkKey=canvasKey;}
     if (pathKey!==key) {
       pathKey=key;
       path.replaceChildren();

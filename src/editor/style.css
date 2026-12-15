@@ -111,8 +111,12 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 .export .btn{margin-top:10px}
 
 /* top bar */
-#top{position:absolute;z-index:20;top:0;left:0;right:0;height:44px;padding:0 10px;display:flex;align-items:center;gap:2px;
+#top{position:absolute;z-index:20;top:0;left:0;right:0;height:44px;padding:0 10px;display:grid;align-items:center;gap:8px;
+  --wing:clamp(365px,30vw,470px);grid-template-columns:minmax(var(--wing),1fr) minmax(102px,max-content) minmax(var(--wing),1fr);
   background:var(--paper);border-bottom:1px solid var(--line)}
+.drawing-info,.drawing-actions,#tab-bar{display:flex;align-items:center;gap:2px}
+.drawing-actions{justify-content:flex-end}
+#revisions-button{flex-shrink:1;display:block;overflow:hidden;text-overflow:ellipsis}
 #brand{font-weight:600;font-size:14px;color:var(--ink);padding:0 8px}
 #brand svg{color:var(--ink-2)}
 #top .bar{width:1px;height:18px;background:var(--line-2);margin:0 8px;flex:none}
@@ -123,8 +127,22 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 #title:focus{background:var(--well);border-color:var(--sand)}
 #drawings-button{width:24px}
 #drawings-button svg{width:12px}
-#save-status{font-size:12px;color:var(--ink-3);margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#save-status{font-size:12px;color:var(--ink-3);margin-left:8px;white-space:nowrap;flex:none}
 #save-status[data-status="unsaved"]{color:var(--stop);font-weight:600}
+
+/* Drawing tabs share the center of the window. The plus stays beside the scrolling list. */
+#drawing-tabs{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
+.drawing-tab{display:flex;align-items:center;min-width:90px;max-width:200px;border-radius:7px;color:var(--ink-2)}
+.drawing-tab:hover{background:var(--panel)}
+.drawing-tab:has([aria-selected=true]){background:var(--raise);color:var(--ink)}
+.drawing-tab [role=tab]{flex:auto;height:30px;padding:0 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  border-radius:7px;background:inherit;box-shadow:none}
+.drawing-tab [role=tab]:focus-visible{outline-offset:-2px}
+.drawing-tab .icon{width:22px;height:22px;margin-right:4px;visibility:hidden}
+.drawing-tab:hover .icon,.drawing-tab:has([aria-selected=true]) .icon{visibility:visible}
+.drawing-tab .icon:hover{background:var(--line-2)}
+.drawing-tab .icon svg{width:13px;height:13px}
+.tab-menu button>span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 
 /* parts library */
 /* The left panel follows the width of the window. layout.ts has the same sizes. */
@@ -509,8 +527,26 @@ body.bare #top,body.bare #library,body.bare #library-show,body.bare #side,body.b
 body.bare #toasts{top:12px;left:10px}
 
 /* a narrow window */
-@media (max-width:1000px){
+@media (max-width:1120px){
   #save-status:not([data-status="unsaved"]){display:none}
+  #top{--wing:300px}
+}
+@media (max-width:860px){
+  #top{--wing:258px;gap:4px;padding:0 6px}
+  #top .bar{margin:0 3px}
+  .drawing-actions .icon{width:24px}
+  #top .text{padding:0 5px}
+  .drawing-tab{min-width:78px}
+}
+@media (max-width:660px){
+  #top{--wing:215px}
+  #top .bar{display:none}
+  #top .icon{width:22px}
+  #title{min-width:46px}
+}
+@media (max-width:580px){
+  #top{--wing:180px;overflow-x:auto;scrollbar-width:none}
+  #top .drawing-actions .icon{width:20px}
 }
 @media (max-width:759px){
   body{--library-width:88px}

@@ -7,7 +7,8 @@ import { keyHint, keyText } from "./options";
 import sample from "../../examples/drain-mode.fluid.json?raw";
 import { exchangeMenu } from "./export-actions";
 import { MAX_SIZE } from "../core/file";
-import { disarm, fit } from "./actions";
+import { Tabs } from "./tabs";
+import { installTabs } from "./tabs-ui";
 import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
 import { button, byId, element } from "./dom";
@@ -60,15 +61,12 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
   let renaming: string | null = null;
 
   const drawings = new Drawings(store, {
-    show(file) {
-      runner.cancel();
-      disarm(app);
-      app.load(file);
+    show(file, opening) {
+      tabs.show(file, opening);
       // The state that this tab showed for this drawing comes back.
       let shown: string | null = null;
       try { if (drawings.openId) shown = sessionStorage.getItem(STATE_KEY + drawings.openId); } catch { /* show the Default State */ }
       if (shown !== null) app.showState(shown, false);
-      fit(app, chrome.page,false);
       showTitle();
     },
     retitle(text) {
@@ -77,12 +75,13 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
       showTitle();
     },
     say(text) { chrome.notice(text, { ms: MESSAGE_MS }); },
-    update() { draw(); },
+    update() { tabs.refresh(); draw(); },
   });
+  const tabs = new Tabs(app, drawings, chrome.page, () => runner.cancel());
   app.changed = () => drawings.changed(app.file());
   app.stateShown = () => {
     if (app.childPath.length) return;
-    try { if (drawings.openId) sessionStorage.setItem(STATE_KEY + drawings.openId, app.stateId); } catch { /* the choice lasts until a reload */ }
+    try { if (tabs.active) sessionStorage.setItem(STATE_KEY + tabs.active.drawingId, app.stateId); } catch { /* the choice lasts until a reload */ }
   };
 
   // ------------------------------------------------------------ the title
@@ -147,7 +146,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
   let deleted: { readonly list: readonly Removed[]; readonly notice: Notice } | null = null;
   async function remove(row: Row): Promise<void> {
     if (row.open) { runner.cancel(); app.cancelPending(); }
-    const removed = await drawings.remove(row.id);
+    const removed = await tabs.remove(row.id);
     if (!removed) return;
     // Several deletions share one message, and its button puts all of them back.
     const before = deleted, list = [...before?.list ?? [], removed];
@@ -177,7 +176,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     }
     open.addEventListener("click", () => {
       menu?.close(true);
-      if (!row.open) void drawings.open(row.id);
+      void tabs.open(row.id);
     });
 
     const actions = element("div", "acts");
@@ -350,6 +349,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
   const chooseFile = (): void => fileInput.click();
   const newDrawing = (): void => { if (document.activeElement === title) title.blur(); void drawings.add(); };
   const openSample = (): void => { void openText("The sample drawing", sample, (name) => `Opened the sample drawing as "${name}".`); };
+  installTabs(tabs, newDrawing, chooseFile);
 
   // A file that is dropped on the page opens as a new drawing.
   const carriesFile = (e: DragEvent): boolean => e.dataTransfer?.types.includes("Files") ?? false;
@@ -379,10 +379,11 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
 
   // Save at once when the page goes away. Read the list again when the user comes back from another tab.
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") void drawings.flush(); else void drawings.refresh();
+    if (document.visibilityState === "hidden") { tabs.save(); void drawings.flush(); } else void drawings.refresh();
   });
   const noteKey = NOTE_KEY + Math.random().toString(36).slice(2);
   window.addEventListener("pagehide", () => {
+    tabs.save();
     const note = drawings.note();
     try { if (note !== null) localStorage.setItem(noteKey, note); } catch { /* the save below can still end in time */ }
     void drawings.flush();
@@ -410,7 +411,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
       if (localStorage.getItem(key) === note) localStorage.removeItem(key);
     }
   };
-  void recoverNotes().catch(() => { /* the next visit tries again */ }).then(() => drawings.start(preferred)).finally(() => {
+  void recoverNotes().catch(() => { /* the next visit tries again */ }).then(() => tabs.start(preferred)).finally(() => {
     document.body.classList.remove("loading");
     showTitle();
     draw();

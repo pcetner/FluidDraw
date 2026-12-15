@@ -36,20 +36,27 @@
   </main>
 
   <header id="top">
-    <button type="button" class="text" id="brand" title="Main menu" aria-haspopup="menu" aria-expanded="false">FluidDraw<span data-icon="down" data-small></span></button>
-    <i class="bar"></i>
-    <input type="text" id="title" value="Untitled" maxlength="200" spellcheck="false" autocomplete="off" aria-label="The title of the drawing"
-           title="The title of the drawing. Click to change it. Enter saves it, Esc restores it. Undo does not change the title.">
-    <button type="button" class="icon" id="drawings-button" data-icon="down" title="Your drawings" aria-label="Your drawings" aria-haspopup="menu" aria-expanded="false"></button>
-    <span id="save-status" role="status" data-status="saved">Saved in this browser</span>
-    <span class="grow"></span>
-    <button type="button" class="icon" id="undo" data-icon="undo" data-shortcut="undo" data-tip="Undo" title="Undo" aria-label="Undo" disabled></button>
-    <button type="button" class="icon" id="redo" data-icon="redo" data-shortcut="redo" data-tip="Redo" title="Redo" aria-label="Redo" disabled></button>
-    <i class="bar"></i>
-    <button type="button" class="icon" id="find-button" data-icon="search" aria-label="Find" data-shortcut="find" data-tip="Find a part" title="Find a part"></button>
-    <button type="button" class="icon" id="options-button" data-icon="options" data-shortcut="options" aria-label="Options" aria-haspopup="dialog"></button>
-    <button type="button" class="text" id="revisions-button" aria-label="Revisions" title="Revisions" aria-controls="side" aria-expanded="false">No revisions</button>
-    <button type="button" class="text" id="export-button" data-shortcut="download" data-tip="Download the drawing as a file" title="Download the drawing as a file" aria-haspopup="menu" aria-expanded="false">Export</button>
+    <div class="drawing-info">
+      <button type="button" class="text" id="brand" title="Main menu" aria-haspopup="menu" aria-expanded="false">FluidDraw<span data-icon="down" data-small></span></button>
+      <i class="bar"></i>
+      <input type="text" id="title" value="Untitled" maxlength="200" spellcheck="false" autocomplete="off" aria-label="The title of the drawing"
+             title="The title of the drawing. Click to change it. Enter saves it, Esc restores it. Undo does not change the title.">
+      <button type="button" class="icon" id="drawings-button" data-icon="down" title="Your drawings" aria-label="Your drawings" aria-haspopup="menu" aria-expanded="false"></button>
+      <span id="save-status" role="status" data-status="saved">Saved in this browser</span>
+    </div>
+    <div id="tab-bar">
+      <div id="drawing-tabs" role="tablist" aria-label="Drawing tabs"></div>
+      <button type="button" class="icon" id="add-tab" data-icon="plus" title="Open in a new tab" aria-label="Open in a new tab" aria-haspopup="menu" aria-expanded="false"></button>
+    </div>
+    <div class="drawing-actions">
+      <button type="button" class="icon" id="undo" data-icon="undo" data-shortcut="undo" data-tip="Undo" title="Undo" aria-label="Undo" disabled></button>
+      <button type="button" class="icon" id="redo" data-icon="redo" data-shortcut="redo" data-tip="Redo" title="Redo" aria-label="Redo" disabled></button>
+      <i class="bar"></i>
+      <button type="button" class="icon" id="find-button" data-icon="search" aria-label="Find" data-shortcut="find" data-tip="Find a part" title="Find a part"></button>
+      <button type="button" class="icon" id="options-button" data-icon="options" data-shortcut="options" aria-label="Options" aria-haspopup="dialog"></button>
+      <button type="button" class="text" id="revisions-button" aria-label="Revisions" title="Revisions" aria-controls="side" aria-expanded="false">No revisions</button>
+      <button type="button" class="text" id="export-button" data-shortcut="download" data-tip="Download the drawing as a file" title="Download the drawing as a file" aria-haspopup="menu" aria-expanded="false">Export</button>
+    </div>
   </header>
 
   <aside id="library" class="float" aria-label="Parts library">

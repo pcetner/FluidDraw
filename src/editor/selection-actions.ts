@@ -3,6 +3,7 @@
 // change its look and tests can run every command.
 
 import { selectedSection } from "./section-actions";
+import { focusSource } from "../core/section-focus";
 import type { Section } from "../core/model";
 import { connectorPartners } from "../core/part-settings";
 import type { DrawingNote } from "../core/model";
@@ -218,7 +219,9 @@ export function panel(app: App): Panel | null {
   }
   if (total === 1 && selected.lines.length === 1) {
     const line = findLine(doc, selected.lines[0]!)!;
-    const ends = lineEnds(doc, app.names, line);
+    const exit = focusSource(app.canvasDoc)?.exits.get(line.id);
+    const ends = lineEnds(doc, app.names, line).map(end => exit && end.which !== exit.which
+      ? {...end, text:exit.name, detail:"Outside this sub-schematic", part:null, loose:false} : end);
     const name = (end: EndInfo): string => (end.part ? end.text : end.text.toLowerCase());
     return {
       kind: "line", line, title: lineTitle(app, line), sub: `${ends[0]!.text} to ${name(ends[1]!)}`,
@@ -239,7 +242,7 @@ export function panel(app: App): Panel | null {
   ].filter(Boolean);
   return {
     kind: "several", title: `${total} selected`, sub: groups.join(", "), card: card(app),
-    turn: selected.parts.length > 0, ownRoute: hasOwnRoute(doc, selected.lines),
+    turn: selected.parts.length > 0, ownRoute: hasOwnRoute(app.canvasDoc, selected.lines),
   };
 }
 

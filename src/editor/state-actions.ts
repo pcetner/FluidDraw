@@ -418,13 +418,13 @@ export interface Comparison {
 
 
 /** The comparison on the screen, or null. `parts` are the parts to compare: those of the document on the screen. */
-export function comparison(app: App, parts: readonly Part[] = app.doc.parts, doc = app.doc): Comparison | null {
+export function comparison(app: App, parts: readonly Part[] = app.editDoc.parts, doc = app.doc): Comparison | null {
   if (!app.compare) return null;
   const from = findState(app.states, app.compare.from) ?? defaultState(app.states), to = app.state;
   const byId = new Map(parts.map((part) => [part.id, part]));
   return {
     from, to,
-    rates: compareFlowRates(app.states,from.id,to.id),
+    rates: compareFlowRates(app.states,from.id,to.id).filter(r => !app.focus || app.canvasDoc.lines.some(l => l.id === r.line)),
     differences: compareStates(app.states, from.id, to.id, parts, doc).map((change) => {
       const part = byId.get(change.part)!;
       const label = `${word(doc, part.type, change.from)} → ${word(doc, part.type, change.to)}`;

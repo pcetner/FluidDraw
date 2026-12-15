@@ -5,7 +5,7 @@ import { keyText } from "./options";
 
 import { canPaste, copySelection, duplicateSection, paste } from "./clipboard";
 import { collapseSections, makeSection, selectedOutline, selectedSection, ungroup } from "./section-actions";
-import type { PartTypeId, Role, Vec } from "../core/model";
+import type { PartTypeId, Role, Section, Vec } from "../core/model";
 import { groupsOf, typesIn } from "../core/parts";
 import { deleteSelection, flipSelection, selectAll, turnSelection } from "./actions";
 import type { App } from "./app";
@@ -104,6 +104,15 @@ function partItems(app: App, at: Vec): Entry[] {
   ]);
 }
 
+/** Commands shared by the sub-schematic, its outline and its parts. */
+export function sectionCommands(app: App, owner: Section): Item[] {
+  const commands: Item[] = [];
+  if (app.focus === null) commands.push({kind:"item",id:"edit-section",label:"Edit in new tab",run:() => app.editSection?.(owner.id)});
+  commands.push({kind:"item",id:"toggle-section",label:owner.collapsed ? "Open sub-schematic" : "Collapse sub-schematic",
+    run:() => collapseSections(app,!owner.collapsed,owner.id)});
+  return commands;
+}
+
 /**
  * The right-click menu for the selection that `selectFor` made. The position
  * comes first, because a change of position is the most common action. `at`
@@ -123,14 +132,13 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
     };
   };
   const note = selectedOutline(app);
-  const owner = selectedSection(app) ?? app.doc.sections?.find(s => s.outline && s.outline === note?.id || target.kind === "part" && s.members.includes(target.id));
-  const toggle: Item | undefined = owner && {kind:"item",id:"toggle-section",label:owner.collapsed ? "Open sub-schematic" : "Collapse sub-schematic",
-    run:() => collapseSections(app,!owner.collapsed,owner.id)};
-  if (selectedSection(app) && owner && toggle) return [toggle,
+  const section = selectedSection(app);
+  if (section) return [...sectionCommands(app,section),
     {kind:"item",id:"copy-section",label:"Copy sub-schematic", keys:keyText("copy-parts"),run:() => { copySelection(app); }},
     {kind:"item",id:"duplicate-section",label:"Duplicate sub-schematic",keys:keyText("duplicate-section"),run:() => { duplicateSection(app); }},
-    {kind:"item",id:"ungroup",label:"Ungroup",run:() => ungroup(app,owner)},remove];
-  const commands: Entry[] = toggle ? [toggle] : selected.parts.length || note ? [{kind:"item",id:"make-section",keys:keyText("make-section"),
+    {kind:"item",id:"ungroup",label:"Ungroup",run:() => ungroup(app,section)},remove];
+  const owner = app.doc.sections?.find(s => target.kind === "note" && s.outline === target.id || target.kind === "part" && s.members.includes(target.id));
+  const commands: Entry[] = owner ? sectionCommands(app,owner) : selected.parts.length || note ? [{kind:"item",id:"make-section",keys:keyText("make-section"),
     label:note ? "Make sub-schematic from this outline" : "Make sub-schematic",run:() => makeSection(app)}] : [];
   switch (target.kind) {
     case "part": {

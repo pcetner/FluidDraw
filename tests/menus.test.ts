@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Document, End, PartTypeId } from "../src/core/model";
 import { addLine, moveSegment } from "../src/core/edit";
+import { newNote } from "../src/core/notes";
 import { partTypes } from "../src/core/parts";
 import { App } from "../src/editor/app";
 import { newPart } from "../src/editor/drag-parts";
@@ -56,6 +57,31 @@ const find = (entries: readonly Entry[], id: string): Item => {
 };
 
 describe("the right-click menu", () => {
+  it("opens the same tab from a sub-schematic, a member or its outline", () => {
+    const app = plant();
+    app.commit({ ...app.doc, notes: [{...newNote("rectangle",[120,-60],"frame"),width:360,height:120,text:"Valves"}],
+      sections: [{id:"valves",name:"Valves",members:["p2","p3"],outline:"frame",collapsed:false}] });
+    const opened: string[] = [];
+    app.editSection = id => opened.push(id);
+    function menu(id: string) {
+      app.select([id]);
+      return contextMenu(app, {kind:id === "frame" ? "note" : "part", id}, [0,0], noHost);
+    }
+    for (const id of ["p2","frame","valves"]) {
+      const actions = menu(id), names = labels(actions);
+      const at = names.indexOf("Edit in new tab");
+      expect(at).toBeGreaterThanOrEqual(0);
+      if (id === "valves") expect(at).toBe(0);
+      expect(names[at+1]).toBe("Collapse sub-schematic");
+      find(actions,"edit-section").run!();
+    }
+    expect(opened).toEqual(["valves","valves","valves"]);
+    find(menu("valves"),"toggle-section").run!();
+    expect(labels(menu("valves")).slice(0,2)).toEqual(["Edit in new tab","Open sub-schematic"]);
+    app.setFocus("valves");
+    expect(labels(menu("p2"))).not.toContain("Edit in new tab");
+  });
+
   it("has the position first for a part with positions", () => {
     const app = plant();
     const target = targetOf({ kind: "part", id: "p2" });

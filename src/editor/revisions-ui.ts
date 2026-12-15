@@ -295,6 +295,7 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
   window.addEventListener("keydown", e => {
     if (windowIsOpen() || document.querySelector("dialog[open]") || runner.running || document.body.classList.contains("loading")) return;
     if (!app.revisionPanel || inTextField(e.target)) return;
+    if (e.target instanceof Element && e.target.closest("#drawing-tabs") && ["ArrowLeft","ArrowRight","Delete"].includes(e.key)) return;
     if (e.key === "Escape" && !document.querySelector('[role="menu"]')) {
       e.preventDefault(); e.stopImmediatePropagation(); close(); return;
     }
@@ -307,7 +308,7 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
   // Keep write controls out of the comparison, including keyboard-activated buttons.
   function guard(e: Event) {
     if (!app.revisionCompare || !(e.target instanceof Element)) return;
-    if (e.target.closest("#side,#states,#view,#revisions-button,#options-button,#toasts")) return;
+    if (e.target.closest("#side,#states,#view,#revisions-button,#options-button,#toasts,#tab-bar")) return;
     if (e.target.closest("#canvas") && e instanceof PointerEvent && e.button === 1) return;
     if (e.target.closest("#stage,#library,#library-show,#top")) {
       e.preventDefault(); e.stopImmediatePropagation(); app.readOnlyMessage();

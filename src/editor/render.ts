@@ -7,6 +7,9 @@ import { flowLabels, type FlowLabel } from "../core/flow-labels";
 import { portName, sectionLayout, sectionSource, isSectionBox, visibleFootprint } from "../core/section";
 import { boxDrawing, openOutline } from "../core/section-drawing";
 import type { PortWays } from "../core/section-ports";
+import { wayKey } from "../core/section-ports";
+import { focusSource } from "../core/section-focus";
+import { EXIT_FONT, exitMark } from "../core/section-exits";
 import { isUse } from "../core/child";
 import { tankInterior, liquidColor } from "../core/tank-level-geometry";
 import type { State } from "../core/states";
@@ -311,7 +314,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
 /** Removed items use the old library, endpoints and route obstacles. */
 function removedItems(view: RevisionComparison, selected: ReadonlySet<string>, px: number, namesVisible: boolean): SVGElement[] {
   const old = view.before, nodes: SVGElement[] = [];
-  const names = partNames(old.doc, old);
+  const names = partNames(focusSource(old.doc)?.doc ?? old.doc, old);
   for (const line of old.doc.lines) if (view.colors.get(line.id) === "removed") {
     nodes.push(svg("polyline", {points: pointList(lineRoute(old.doc, line)), "stroke-width":2, class: classes("line removed", selected.has(line.id) && "selected")}));
   }
@@ -381,6 +384,12 @@ export function render(layers: Layers, scene: Scene): Label[] {
 
   // While the page compares two states, everything but the parts that differ is faint.
   const source = sectionSource(doc) ?? doc;
+  const focus = focusSource(doc);
+  const barriers = () => {
+    const boxes = scene.states ? stateMarks(doc,scene.states,markStep(px)) : [];
+    if (focus) for (const exit of focus.exits.values()) boxes.push(exit.box);
+    return boxes;
+  };
   const layout = source.sections?.length ? sectionLayout(source) : undefined;
   const differences = scene.differences && [...scene.differences];
   if (layout && differences) for (const {section} of layout.sections.values()) {
@@ -440,7 +449,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
     for (const difference of differences ?? []) {
       wanted.push({ part: difference.part, kind: "change", text: difference.change, width: textWidth(difference.change, changeFont, 600), height: changeFont * LINE_HEIGHT });
     }
-    labels = drawingLabels(doc,wanted,scene.style,nameFont,undefined,memory.sides,textWidth,scene.states && stateMarks(doc,scene.states,markStep(px)));
+    labels = drawingLabels(doc,wanted,scene.style,nameFont,undefined,memory.sides,textWidth,barriers());
     memory.labels = {key,list:labels};
   }
   // A mark around each match of Find and its name. The match that the arrow keys chose has a stronger mark.
@@ -466,7 +475,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   if (scene.rates) {
     const units = rateUnits();
     if (memory.rates?.labels !== labels || memory.rates.rates !== scene.rates || memory.rates.units !== units)
-      memory.rates = {labels,rates:scene.rates,units,list:flowLabels(doc,scene.rates.entered,labels,nameFont,units,textWidth,scene.style,scene.states && stateMarks(doc,scene.states,markStep(px)))};
+      memory.rates = {labels,rates:scene.rates,units,list:flowLabels(doc,scene.rates.entered,labels,nameFont,units,textWidth,scene.style,barriers())};
     for (const {line,text,box} of memory.rates.list) {
       marks.push(pen.draw("text",{
         x:(box.x0+box.x1)/2,y:(box.y0+box.y1)/2,dy:"0.36em","text-anchor":"middle",
@@ -554,6 +563,19 @@ export function render(layers: Layers, scene: Scene): Label[] {
     (note.layer === "back" ? back : marks).push(g);
     if (selection.has(note.id)) for (const [i,[x,y]] of noteHandles(note).entries())
       handles.push(svg("rect",{x:x-3*px,y:y-3*px,width:6*px,height:6*px,fill:"var(--sand)","data-note-handle":i}));
+  }
+  if (focus) for (const [id,exit] of focus.exits) {
+    const direction = scene.flow?.lines[id];
+    const way = direction === "forward" || direction === "backward"
+      ? (direction === "forward") === (exit.which === "from") ? "out" : "in"
+      : scene.ways.get(wayKey(focus.id,id));
+    const {arrow,x,y,anchor,text} = exitMark(exit,way);
+    const color = fluidColour(findFluid(scene.fluids ?? [],exit.line.fluid)) ?? "var(--ink)";
+    marks.push(pen.draw("polygon",{"data-exit-id":id,points:pointList(arrow),fill:way ? color : "var(--paper)",
+      stroke:color,"stroke-width":1.6,"stroke-linejoin":"round"}));
+    marks.push(pen.draw("text",{"data-exit-label":id,x,y,dy:"0.35em","text-anchor":anchor,
+      ...(textWidth(text,EXIT_FONT) > exit.width && {textLength:exit.width,lengthAdjust:"spacingAndGlyphs"}),
+      class:"name-label","font-size":EXIT_FONT,"stroke-width":3},text));
   }
   const pipes = layout && !scene.revision ? doc.lines.flatMap(l => {
     const route = lineRoute(doc,l);

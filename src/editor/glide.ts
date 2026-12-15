@@ -8,6 +8,7 @@ import { toPage } from "./view";
 import type { Document, Rect, Section, Vec } from "../core/model";
 import { partBounds, rectsOverlap } from "../core/geometry";
 import { sectionLayout, sectionSource, visibleFootprint } from "../core/section";
+import { focusSource } from "../core/section-focus";
 import type { Page } from "./actions";
 import type { Layers } from "./render";
 import { svg } from "./symbol";
@@ -131,6 +132,7 @@ export function installSectionGlide(app: App,layers: Layers,sheet: HTMLElement,p
   for (const event of ["pointerdown","wheel","keydown"]) window.addEventListener(event,stop,{capture:true,passive:true});
   app.sectionsChanged = before => {
     stop();
+    if (app.focus || focusSource(before)) return;
     const resting = restingView(app);
     cancelAnimationFrame(moves.get(app)?.frame ?? 0);
     moves.delete(app);
@@ -185,7 +187,7 @@ export function installSectionGlide(app: App,layers: Layers,sheet: HTMLElement,p
   };
   app.draw(() => {
     if (!drawing) return;
-    if (drawing !== app.doc || !animationFactor()) { stop(); return; }
+    if (app.focus || drawing !== app.doc || !animationFactor()) { stop(); return; }
     pending?.();
     pending = undefined;
   });

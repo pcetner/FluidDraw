@@ -135,7 +135,7 @@ export function startCopy(app: App): boolean {
 }
 export function copyTo(app: App, id: string): void {
   const run = app.copy;
-  if (!run || run.source.id === id || !findLine(app.doc, id) || run.targets.has(id)) return;
+  if (!run || run.source.id === id || !findLine(app.editDoc, id) || run.targets.has(id)) return;
   const doc = copyLineData(app.doc, run.source, id);
   let amend = run.amend;
   if (doc !== app.doc) {

@@ -9,6 +9,7 @@ import { joinValues, splitValues } from "./values";
 import { offersNormal } from "./part-types/fields";
 import { builtInType, findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
 import { hasLineBetween, linesAt, portIsFree, sameEnd } from "./connect";
+import { exitId } from "./section-end";
 import { ANGLES, STUB, add, distance, dot, endPosition, repairLine, inRect, nearestOnRoute, partPort, partPorts, rectOf, resolveEnd, rotate, same, sameRoute, scale, simplify, snapToGrid, sub, throughPairs, turn } from "./geometry";
 import { floatParts, lineRoute } from "./route";
 import type { RouteEnd } from "./geometry";
@@ -145,7 +146,7 @@ export function moveItems(doc: Document, sel: Selection, delta: Vec): Document {
   if (delta[0] === 0 && delta[1] === 0) return doc;
   const parts = new Set(sel.parts), junctions = new Set(sel.junctions), lines = new Set(sel.lines);
   const moves = (end: End, line: Line): boolean =>
-    isPortEnd(end) ? parts.has(end.part) : isJunctionEnd(end) ? junctions.has(end.junction) : lines.has(line.id);
+    isPortEnd(end) ? parts.has(end.part) : isJunctionEnd(end) ? junctions.has(end.junction) : !exitId(end) && lines.has(line.id);
   const shifted = (end: End): End => (isPointEnd(end) ? { ...end, point: add(end.point, delta) } : end);
   return normalise({
     ...doc,
@@ -176,7 +177,7 @@ export function addLine(doc: Document, id: string, from: End, to: End, bends: re
 }
 
 function boxPort(doc: Document, end: End): boolean {
-  return isPortEnd(end) && !!doc.sections?.some(s => s.collapsed && s.id === end.part);
+  return !!exitId(end) || isPortEnd(end) && !!doc.sections?.some(s => s.collapsed && s.id === end.part);
 }
 
 /** Put one end of a line at a port, a junction or a free point. */
@@ -185,6 +186,7 @@ export function setEnd(doc: Document, lineId: string, which: Which, end: End): E
   const line = findLine(doc, lineId);
   if (!line || !resolveEnd(doc, end)) return refuse("missing");
   const prior = line[which];
+  if (exitId(prior)) return refuse("section-port");
   if (isPointEnd(prior) && prior.use && isPointEnd(end) && !end.use) end = {...end, use: prior.use};
   if (isPointEnd(prior) && prior.parentPort && isPointEnd(end) && !end.parentPort) end={...end,parentPort:prior.parentPort};
   const far = line[other(which)];
@@ -223,13 +225,13 @@ export function moveSegment(doc: Document, lineId: string, index: number, offset
 
   const head: Vec[] = [];
   if (index > 0) head.push(...route.slice(0, index), add(p, shift));
-  else if (isPointEnd(from)) { from = { ...from, point: add(p, shift) }; head.push(add(p, shift)); }
+  else if (isPointEnd(from) && !exitId(from)) { from = { ...from, point: add(p, shift) }; head.push(add(p, shift)); }
   else if (stubA && a?.dir) { const c = add(p, scale(a.dir, stub)); head.push(p, c, add(c, shift)); }
   else head.push(p, add(p, shift));
 
   const tail: Vec[] = [];
   if (index < lastIndex) tail.push(add(q, shift), ...route.slice(index + 2));
-  else if (isPointEnd(to)) { to = { ...to, point: add(q, shift) }; tail.push(add(q, shift)); }
+  else if (isPointEnd(to) && !exitId(to)) { to = { ...to, point: add(q, shift) }; tail.push(add(q, shift)); }
   else if (stubB && b?.dir) { const c = add(q, scale(b.dir, stub)); tail.push(add(c, shift), c, q); }
   else tail.push(add(q, shift), q);
 
@@ -257,7 +259,7 @@ export function splitLine(
     const which: Which = same(point, first) ? "from" : "to";
     const end = line[which];
     if (isJunctionEnd(end)) return { doc, junction: end.junction };
-    if (isPortEnd(end)) return undefined;
+    if (isPortEnd(end) || exitId(end)) return undefined;
     const junction = ids("junction");
     const next = replaceLine(doc, withEnd(line, which, { junction }));
     return { doc: { ...next, junctions: [...doc.junctions, { id: junction, at: point }] }, junction };
@@ -405,7 +407,7 @@ export function joinLooseEnds(doc: Document, aId: string, aWhich: Which, bId: st
   const b = findLine(doc, bId);
   if (!b || aId === bId) return refuse("missing");
   const target = b[bWhich];
-  if (!isPointEnd(target)) return refuse("missing");
+  if (!isPointEnd(target) || exitId(target)) return refuse("missing");
   const moved = setEnd(doc, aId, aWhich, { point: target.point });
   if (!moved.ok) return moved;
   const a = findLine(moved.doc, aId), b2 = findLine(moved.doc, bId);

@@ -7,6 +7,7 @@ import { keyHint, options } from "./options";
 
 import { sectionLayout, visibleFootprint } from "../core/section";
 import { sectionPanel, sectionTools } from "./section-panel";
+import { focusSource } from "../core/section-focus";
 import { noteBounds } from "../core/notes";
 import { replaceLine } from "../core/edit";
 import { controls, partOptions } from "../core/part-types/fields";
@@ -317,6 +318,7 @@ export function installSide(app: App, host: SideHost): void {
         else links.append(rows(...model.links.map((link) => {
           const node = button("", "", `Go to ${link.label} and select it. A line joins it to the port "${link.port}" of this part.`);
           const id = link.part.id;
+          if (app.focus && !findPart(app.canvasDoc,id)) node.disabled = true;
           node.dataset.key = `link ${id}`;
           const end = element("span", "end muted");
           if (link.fluid) { const dot = fluidSwatch(fluidColour(link.fluid)); dot.title = link.fluid.name; end.append(dot); }
@@ -376,6 +378,8 @@ export function installSide(app: App, host: SideHost): void {
         scroll.append(section(label, choice, element("p", "note", "The parts on the line take the first letter of their names from the fluid.")));
         scroll.append(rateField(lineId),values.node, section(element("h4", "", "Ends"), rows(...model.ends.map(endRow))));
         for (const which of ["from","to"] as const) {
+          const exit = focusSource(app.canvasDoc)?.exits.get(lineId);
+          if (exit && which !== exit.which) continue;
           const end=model.line[which];
           if (!("point" in end)) continue;
           const label = element("label", "", which === "from" ? "From end" : "To end");
@@ -386,9 +390,9 @@ export function installSide(app: App, host: SideHost): void {
             select.add(new Option(text, value));
           select.value = end.use ?? "";
           select.addEventListener("change", () => {
-            const line = findLine(app.doc, lineId)!;
+            const line = findLine(app.editDoc, lineId)!;
             const use = select.value === "supply" || select.value === "drain" ? select.value : null;
-            app.commit(replaceLine(app.doc, withEndUse(line, which, use)));
+            app.commit(replaceLine(app.editDoc, withEndUse(line, which, use)));
           });
           scroll.append(section(label,select), parentPortField(app,lineId,which,end.parentPort));
         }

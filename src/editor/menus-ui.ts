@@ -22,7 +22,7 @@ import type { Pointer } from "./gesture";
 import type { Hit } from "./hit";
 import { freeCentre } from "./layout";
 import type { Target } from "./menu-model";
-import { contextMenu, mainMenu, selectFor, targetOf } from "./menu-model";
+import { contextMenu, mainMenu, sectionCommands, selectFor, targetOf } from "./menu-model";
 import { fillMenu, menuLine, openMenu } from "./overlay-ui";
 import { copyTo, endCopy } from "./value-actions";
 import { lineEnds, middleOf } from "./selection-actions";
@@ -47,8 +47,9 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
     fill(node, menu) {
       const run = app.copy;
       if (!run) return;
+      const visible = app.focus && new Set(app.canvasDoc.lines.map(l => l.id));
       for (const [i, line] of app.doc.lines.entries()) {
-        if (line.id === run.source.id) continue;
+        if (line.id === run.source.id || visible && !visible.has(line.id)) continue;
         const ends = lineEnds(app.doc, app.names, line).map((e) => e.text);
         const item = menuLine(`Line ${i + 1} · ${ends.join(" to ")}`);
         item.disabled = run.targets.has(line.id);
@@ -112,6 +113,8 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
         open.addEventListener("click",()=>{menu.close();enterChild(app,chrome.page,use);});
         display.addEventListener("click",()=>{menu.close();app.commit(displayChild(app.doc,use,block?"in-place":"block"),[use.id]);});
         node.append(open,display);
+        const owner = app.doc.sections?.find(s => s.members.includes(use.id));
+        if (owner) fillMenu(node,menu,sectionCommands(app,owner));
       }});
       return;
     }

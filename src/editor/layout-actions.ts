@@ -7,8 +7,9 @@ export function tidyLayout(app: App, chrome: Chrome, parts?: readonly string[], 
   if (app.revisionCompare) { app.readOnlyMessage(); return; }
   app.cancelPending();
   try {
-    const next = runLayout(app.doc,mode,parts && new Set(parts),app.names);
-    if (next.doc === app.doc) { app.message(next.message); return; }
+    const base = app.editDoc;
+    const next = runLayout(base,mode,parts && new Set(parts),app.names);
+    if (next.doc === base) { app.message(next.message); return; }
     app.commit(next.doc);
     const drawing = app.drawing;
     if (!parts) fit(app,chrome.page);

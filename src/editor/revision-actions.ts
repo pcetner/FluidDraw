@@ -117,7 +117,7 @@ export function finishComparison(app: App): void {
   app.select(review.originalSelection);
 }
 export function focusChange(app: App, page: Page, row: ChangeRow, panelWidth: number): void {
-  const view = app.revisionCompare;
+  const view = app.canvasReview;
   if (!view || !row.item) return;
   const doc = row.difference.kind === "removed" ? view.before.doc : view.after.doc;
   const at = middleOf(doc, row.item);

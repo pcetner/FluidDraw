@@ -204,7 +204,7 @@ export function partProperties(app: App, page: Page, part: Part, values: HTMLEle
     try {
       const live = current();
       if (!live) return;
-      const result = configurePart(app.doc,live,settings,renamed);
+      const result = configurePart(app.editDoc,live,settings,renamed);
       app.commit(result.doc);
       if (result.message) app.message(result.message);
     } catch (error) {

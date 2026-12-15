@@ -3,6 +3,7 @@
 // The same plan serves a part that moves and a new part from the library.
 
 import { fold, isSectionBox } from "../core/section";
+import { overExit } from "../core/section-focus";
 import type { Document, Part, PartTypeId, Selection, Vec } from "../core/model";
 import { findJunction, findPart, isPortEnd } from "../core/model";
 import { looseEnds, partIsFree, portIsFree } from "../core/connect";
@@ -95,6 +96,7 @@ const scratch = idSource(); // IDs for trial edits that are thrown away
 
 /** The nearest line to a point within `reach`, among lines that the part is not on. */
 function lineNear(doc: Document, p: Vec, reach: number, excludePart?: string): string | undefined {
+  if (overExit(doc,p)) return undefined;
   let best: string | undefined, bestD = reach;
   for (const line of doc.lines) {
     if ([line.from, line.to].some(end => isPortEnd(end) && end.part === excludePart)) continue;
@@ -251,9 +253,9 @@ export interface NewPart {
   plan(at: Vec, alt: boolean): Plan;
 }
 
-export function newPart(app: Planner & { readonly doc: Document }, type: PartTypeId, doc = app.doc): NewPart {
+export function newPart(app: Planner & { readonly doc: Document; viewOf?: App["viewOf"] }, type: PartTypeId, doc = app.doc): NewPart {
   const id = app.ids("part");
-  const base = addPart(fold(doc), { id, type, at: [0, 0], angle: 0 });
+  const base = addPart(app.viewOf?.(doc) ?? fold(doc), { id, type, at: [0, 0], angle: 0 });
   const drag = makeDrag(base, { parts: [id], junctions: [], lines: [] }, { kind: "part", id });
   return { id, type, doc, plan: (at, alt) => planDrag(app, drag, at, alt) };
 }

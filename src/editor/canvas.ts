@@ -3,6 +3,7 @@ import { dragPoint } from "./snap";
 // click selects or connects, hover marks, pan, zoom and the selection box.
 
 import { sectionLayout, visibleFootprint } from "../core/section";
+import { overExit } from "../core/section-focus";
 import { collapseSections, updateSection } from "./section-actions";
 import { legacyTank, nearestTankPort } from "../core/part-geometry";
 import { configurePart, stretchHose } from "../core/part-settings";
@@ -359,7 +360,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     const doc = app.canvasDoc;
     const hit = hitTest(doc, p.page, app.view.scale, app.labels, app.selection);
     const reach = PORT_HINT_REACH / app.view.scale;
-    const dots = app.copy ? [] : doc.parts
+    const dots = app.copy || overExit(doc,p.page) ? [] : doc.parts
       .filter((part) => inRect(p.page, grow(partBounds(part, doc), reach)))
       .flatMap((part) => partPorts(part, doc).map((port) => {
         const hot = hit.kind === "port" && hit.part === part.id && hit.port === port.name;
@@ -375,7 +376,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       : "default";
     // The item under the pointer has the colour of the selection. A port belongs to its part, and a loose end to its line.
     const under = hit.kind === "port" ? hit.part : hit.kind === "loose" ? hit.line : hit.kind === "empty" ? null : hit.id;
-    const section = app.doc.sections?.length ? [...sectionLayout(app.doc).sections.values()].find(info =>
+    const section = !app.focus && app.doc.sections?.length ? [...sectionLayout(app.doc).sections.values()].find(info =>
       !info.section.collapsed && !info.section.outline && inRect(p.page,visibleFootprint(doc,info))) : undefined;
     app.hoverSection = section?.section.id ?? null;
     hoverDoc = doc;

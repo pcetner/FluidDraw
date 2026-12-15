@@ -2,6 +2,7 @@
 // preview of the gesture in progress.
 
 import { cleanSections, collapsedChanged, fold, joinDroppedParts, prepareSections, sectionLayout, sectionSource, unfold } from "../core/section";
+import { focusSource, focusView, unfocus } from "../core/section-focus";
 import { childLink } from "../core/model";
 import { childState, followChildStates } from "../core/child";
 import type { DrawingNote } from "../core/model";
@@ -55,21 +56,47 @@ export interface Compare {
 const BLANK = newSchematic();
 
 type SavedDrawing = Drawing & Pick<Schematic, "revisions">;
+interface UndoState {
+  readonly history: History<SavedDrawing>;
+  readonly ids: CountedIds;
+}
 
 export class App {
   childFocus?: string;
-  readonly childPath: {file:Schematic; use:import("../core/child").Use; state:string; restore:()=>void}[] = [];
+  cancelChildPlacement?: () => void;
+  readonly childPath: {file:Schematic; use:import("../core/child").Use; state:string; view:View; restore:()=>void}[] = [];
   openChild(use: import("../core/child").Use): void {
-    const file=this.file(), state=this.stateId, history=this.history, ids=this.ids, view=this.view;
+    const file=this.file(), state=this.stateId, undo=this.undoState(), view=this.view, focus=this.focus;
     const previous=[...this.childPath], selected=this.selection;
     this.load(use[childLink].copy);
-    this.childPath.push(...previous,{file,use,state,restore:()=>{
-      this.load(file);
-      this.history=history; this.ids=ids; this.adopt();
+    this.childPath.push(...previous,{file,use,state,view,restore:()=>{
+      this.load(file,undo);
+      this.setFocus(focus);
       this.view=view; this.stateId=state; this.select(selected);
       this.childPath.push(...previous);
     }});
     this.showState(childState(use,state),false);
+  }
+  /** The ID of the sub-schematic that the open tab shows alone, or null when the tab shows the whole drawing. */
+  focus: string | null = null;
+  /** The focused section disappeared during an edit or history change. */
+  focusLost?: () => void;
+  /** Open a section in its own tab. Set by the tabs. */
+  editSection?: (id: string) => void;
+  /** Show only this sub-schematic, or the whole drawing. It is a choice of the view: no undo step, and not in the file. */
+  setFocus(id: string | null): void {
+    if (id !== null && !this.doc.sections?.some(s => s.id === id)) id = null;
+    if (id === this.focus) return;
+    this.focus = id;
+    this.pending = this.armed = this.preview = null;
+    this.hover = this.hoverSection = this.found = null;
+    this.overlay = noOverlay;
+    this.labels = [];
+    this.select([]);
+  }
+  /** Given a boundary pipe ID (data-exit-id), return the unique far part ID, if any. */
+  exitAt(id: string): string | undefined {
+    return focusSource(this.canvasDoc)?.exits.get(id)?.part;
   }
   revisionPanel = false;
   pendingNames?: Promise<void>;
@@ -141,14 +168,15 @@ export class App {
   private readonly beforeFrame: (() => void)[] = [];
   private readonly onFrame: (() => void)[] = [];
 
-  /**
-   * Open another drawing. The pending connection and the armed part end, the
-   * selection and the undo history are cleared, and new IDs start after the
-   * highest ID that the drawing ever had.
-   */
-  load(file: Schematic): void {
+  /** Keep the counter with the history, including IDs used by steps that were undone. */
+  undoState(): UndoState { return { history: this.history, ids: this.ids }; }
+
+  /** Open another drawing with a fresh history, or resume the same saved version. */
+  load(file: Schematic, undo?: UndoState): void {
+    this.hoverSection = null;
     this.childPath.length=0;
     this.childFocus=undefined;
+    this.focus = null;
     this.copy = null;
     this.pending = null;
     this.armed = null;
@@ -167,8 +195,9 @@ export class App {
     this.labels = [];
     this.stateId = defaultState(file.states).id;
     this.compare = null;
-    this.history = new History<SavedDrawing>({ revisions: file.revisions, doc: this.doc, states: file.states, style: file.style, fluids: file.fluids, naming: file.naming });
-    this.ids = idSource(file.lastId);
+    this.history = undo?.history ?? new History<SavedDrawing>({ revisions: file.revisions, doc: this.doc, states: file.states, style: file.style, fluids: file.fluids, naming: file.naming });
+    this.ids = undo?.ids ?? idSource(file.lastId);
+    if (undo) this.adopt();
     this.selection = new Set();
     this.hover = null;
     this.show(null);
@@ -206,11 +235,32 @@ export class App {
     return () => { const i = this.watchers.indexOf(fn); if (i >= 0) this.watchers.splice(i, 1); };
   }
 
-  /** The document on the screen. */
-  get canvasDoc(): Document { return fold(this.doc); }
-  get shown(): Document { return this.preview ? fold(this.preview) : this.canvasDoc; }
+  /** Use the same view for gestures, including a library type prepared for placement. */
+  viewOf(doc: Document): Document {
+    return this.focus ? focusView(doc,this.focus,this.names) : fold(doc);
+  }
+  get canvasDoc(): Document { return this.viewOf(this.doc); }
+  get shown(): Document { return this.viewOf(this.preview ?? this.doc); }
+  /** Limit both sides of a revision comparison, including removed items. */
+  get canvasReview(): RevisionComparison | null {
+    const review = this.revisionCompare, id = this.focus;
+    if (!review || !id) return review;
+    const project = (file: Schematic) => ({...file,doc:focusView(file.doc,id,file)});
+    return {...review,before:project(review.before),after:project(review.after)};
+  }
+  /** Commands on real items use raw coordinates, limited to the current section. */
+  get editDoc(): Document { return this.focus ? this.canvasDoc : this.doc; }
+
+  /** Resolve a canvas edit before validation, naming and state updates. */
+  fullDoc(view: Document): Document {
+    const source = sectionSource(view);
+    if (source) view = unfold(view,source);
+    const id = focusSource(view)?.id ?? this.focus;
+    return id ? unfocus(view,this.doc,id) : cleanSections(view,this.doc);
+  }
 
   commitDrop(view: Document, ids: readonly string[], select?: Iterable<string>): void {
+    if (this.focus) { this.commit(view,select); return; }
     const source = sectionSource(view);
     const doc = source ? unfold(view,source) : view;
     this.commit(joinDroppedParts(doc,this.doc,ids),select);
@@ -239,8 +289,6 @@ export class App {
    * State, and a part that is gone loses its entries.
    */
   commit(doc: Document, select?: Iterable<string>, joins: readonly LineJoin[] = [], messages: readonly string[] = []): void {
-    const source = sectionSource(doc);
-    if (source) doc = unfold(doc,source);
     const note = [...messages, joinMessage(joins), splitMessage(this.doc, doc)].filter(Boolean).join(" ");
     this.commitDrawing({ doc, states: this.states }, select);
     if (note) this.message(note);
@@ -275,8 +323,11 @@ export class App {
     if (this.revisionCompare || this.childPath.length || this.childFocus) { this.readOnlyMessage(); return; }
     this.cancelPending();
     const style = next.style ?? this.style, fluids = next.fluids ?? this.fluids;
-    const was = { doc: this.doc, names: this.names };
-    const { doc: renamed, naming } = usePresentLetters(cleanSections(next.doc,this.doc), next.naming ?? this.naming, was);
+    const editableLines = this.focus ? new Set(this.canvasDoc.lines.map(l => l.id)) : undefined;
+    const was = { doc: this.doc, names: this.names, editableLines };
+    // Migrating an old naming style would rewrite parts outside the section.
+    const full = this.fullDoc(next.doc), letters = next.naming ?? this.naming;
+    const { doc: renamed, naming } = this.focus ? {doc:full,naming:letters} : usePresentLetters(full,letters,was);
     const doc = settle(renamed, { fluids, naming }, was, {...next.states[0]?.set,...next.states.find(s => s.id === this.stateId)?.set},this.stateId);
     const before = this.history.present;
     const apply = (approved: Document) => {
@@ -328,6 +379,8 @@ export class App {
   private adopt(): void {
     const { doc, states, style, fluids, naming } = this.history.present;
     const previous = this.doc;
+    const changed = collapsedChanged(previous.sections,doc.sections);
+    const before = changed && this.canvasDoc;
     this.doc = doc;
     if (this.armed && (typeof this.armed !== "string" || !allTypes(doc).some((t) => t.type === this.armed))) this.armed = null;
     this.states = states;
@@ -337,12 +390,16 @@ export class App {
     const first = defaultState(states).id;
     if (!findState(states, this.stateId)) this.stateId = first;
     if (this.compare && !findState(states, this.compare.from)) this.compare = { ...this.compare, from: first };
-    if (collapsedChanged(previous.sections,doc.sections)) {
+    if (this.focus && !doc.sections?.some(s => s.id === this.focus)) {
+      this.setFocus(null);
+      this.focusLost?.();
+    }
+    if (before) {
       // Port hints and the hover target belong to the previous geometry.
       this.hover = this.hoverSection = null;
       this.preview = null;
       this.overlay = noOverlay;
-      this.sectionsChanged?.(fold(previous));
+      this.sectionsChanged?.(before);
     }
   }
 
@@ -372,7 +429,7 @@ export class App {
     const known = new Set<string>();
     const doc = this.canvasDoc;
     for (const list of [doc.parts, doc.junctions, doc.lines, doc.notes ?? [],doc.sections ?? []]) for (const item of list) known.add(item.id);
-    this.selection = new Set([...ids].map(id => known.has(id) ? id : this.doc.sections?.length ? sectionLayout(this.doc).owner.get(id) ?? id : id).filter(id => known.has(id)));
+    this.selection = new Set([...ids].map(id => known.has(id) || this.focus ? id : this.doc.sections?.length ? sectionLayout(this.doc).owner.get(id) ?? id : id).filter(id => known.has(id)));
     if (this.copy && (this.selection.size !== 1 || !this.selection.has(this.copy.source.id))) this.copy = null;
     this.invalidate();
   }

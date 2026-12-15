@@ -169,7 +169,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       await page.keyboard.press("F2");
       await field.fill("Service and recirculation through the filter skid");
       await field.press("Enter");
-      const current = page.getByRole("tab",{selected:true});
+      const current = page.locator("#states").getByRole("tab",{selected:true});
       assert.ok(await current.locator("span").evaluate(el => el.scrollWidth > el.clientWidth));
       await current.press("ArrowRight");
       await outlines.first().waitFor();

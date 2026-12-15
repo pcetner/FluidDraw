@@ -60,6 +60,9 @@ export function installFind(app: App, page: Page) {
     if (windowIsOpen() || menuIsOpen() || document.querySelector("dialog[open]") || app.revisionCompare ||
       document.body.classList.contains("loading")) return;
     const file = app.file(), state = app.stateId;
+    // Search the real names and values, but locate matches in the focused geometry.
+    const visible = app.focus ? {...file,doc:app.canvasDoc} : file;
+    const ids = app.focus && new Set([...visible.doc.parts,...visible.doc.lines,...visible.doc.notes ?? []].map(i => i.id));
     const parentPath = app.childPath.map(frame => frame.use.name).join(" / ");
     const field = element("input","field"), list = element("div","find-results"), hint = element("p","note find-hint");
     field.type = "search"; field.value = last; field.setAttribute("aria-label","Find parts");
@@ -82,7 +85,7 @@ export function installFind(app: App, page: Page) {
       const node = list.children[i];
       node?.setAttribute("aria-current","true");
       node?.scrollIntoView({block:"nearest"});
-      const at = rows[i] && placeOf(file,rows[i]!);
+      const at = rows[i] && placeOf(visible,rows[i]!);
       if (app.found) app.found = {...app.found,current:at ? at.id : null};
       if (at) move(at.at);
       app.invalidate();
@@ -96,7 +99,7 @@ export function installFind(app: App, page: Page) {
       app.revisionPanel = false;
       app.compare = null;
       const opened = revealItem(app,path[0] ?? entry.id);
-      const place = placeOf(app.file(),row);
+      const place = placeOf(opened ? app.file() : visible,row);
       // Only a part of a child that is drawn in place can be selected from here. Anything else opens the child.
       const inner = path.length && (entry.kind !== "part" || place?.id !== [...path,entry.id].join("/"));
       if (inner) for (const key of path) {
@@ -119,7 +122,8 @@ export function installFind(app: App, page: Page) {
     }
     function update() {
       last = field.value;
-      const all = last.trim() ? findResults(file,state,last,parentPath,Infinity).rows : [];
+      const matches = last.trim() ? findResults(file,state,last,parentPath,Infinity).rows : [];
+      const all = ids ? matches.filter(({entry,path}) => !path.length && entry.kind === "state" || ids.has(path[0] ?? entry.id)) : matches;
       rows = all.slice(0,RESULT_LIMIT);
       marked = -1;
       list.replaceChildren(...rows.map(({entry,parent}, i) => {
@@ -133,7 +137,7 @@ export function installFind(app: App, page: Page) {
       hint.textContent = !last.trim() ? "Type a name, a type, or text from a note." : !all.length ? "No matches." :
         count + (all.length > rows.length ? " The list shows the first " + rows.length + "." : "") +
         (all.length === 1 ? " Press the down arrow to go to it." : " Use the up and down arrows to move between them.");
-      const places = new Map(all.flatMap(row => { const at = placeOf(file,row); return at ? [[at.id,at] as const] : []; }));
+      const places = new Map(all.flatMap(row => { const at = placeOf(visible,row); return at ? [[at.id,at] as const] : []; }));
       app.found = places.size ? {marks:places,current:null} : null;
       app.invalidate();
     }

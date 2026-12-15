@@ -60,7 +60,7 @@ app.draw(() => {
   if (picture.move(app.view,[app.shown,app.states,app.stateId,app.style,app.fluids,app.names,app.loads,app.selection,app.hover,app.hoverSection,app.found,
     app.overlay,app.copy,app.compare,app.revisionCompare,app.revisionCompare?.state,app.childFocus,app.childPath,app.levelReplay,app.showNames,app.showFlow,
     options.get(),document.documentElement.dataset.theme])) return;
-  const review = app.revisionCompare, shown = review?.after;
+  const review = app.canvasReview, shown = app.revisionCompare?.after;
   const state = review ? review.state || shown!.states[0]!.id : app.stateId;
   const states = shown?.states ?? app.states;
   const sectionPosition = (id: string) => {
@@ -74,7 +74,7 @@ app.draw(() => {
     state,childFocus:app.childFocus,replay:app.levelReplay,
     levels:levelsIn(states,state),setLevels:state === states[0]!.id ? undefined : findState(states,state)?.levels,
     revision: review, states: review ? undefined : states,
-    doc: shown?.doc ?? app.shown, style: shown?.style ?? app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
+    doc: review?.after.doc ?? app.shown, style: shown?.style ?? app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
     hover: review ? null : app.hover, hoverSection:app.hoverSection, found: app.found, overlay: app.overlay, view: app.view,
     position: (part) => isSectionBox(part) ? sectionPosition(part.id) : shownPosition(states, state, part, shown?.doc ?? app.shown),
     differences: comparison(app, parts, whole)?.differences ?? null,
@@ -83,7 +83,7 @@ app.draw(() => {
     // The flow is that of the committed drawing, so a drag does not calculate it again.
     // Compare and Find make most of the drawing faint, so they show no flow.
     flow: app.showFlow && !review && !app.compare && !app.found ? visibleFlow(app) : null,
-    ways: shown ? portWays(shown) : pageWays(app),
+    ways: shown ? portWays(shown,undefined,!!app.focus) : pageWays(app,!!app.focus),
     rates: app.childPath.length ? undefined : pageRates(shown ?? app.file(),state),
     fluids: review ? [] : app.fluids, drawing: app.loads,
   });

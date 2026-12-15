@@ -134,7 +134,7 @@ export interface FluidChange extends Outcome {
 export function chooseFluid(app: App, lineId: string, fluidId: string): FluidChange | null {
   const fluid = findFluid(app.fluids, fluidId);
   if (!findLine(app.doc, lineId) || (fluidId !== "" && !fluid)) return null;
-  const { doc, changed } = setFluid(app.doc, lineId, fluid?.id, {...app.states[0]!.set,...app.state.set},app.stateId);
+  const { doc, changed } = setFluid(app.editDoc, lineId, fluid?.id, {...app.states[0]!.set,...app.state.set},app.stateId);
   const outcome = changed > 0 ? commit(app, { doc }) : null;
   if (!outcome) return null;
   const lines = `${changed} ${changed === 1 ? "line" : "lines"}`;

@@ -4,6 +4,7 @@
 import { hitsNote, noteHandles } from "../core/notes";
 import type { Document, Part, Vec } from "../core/model";
 import { looseEnds } from "../core/connect";
+import { overExit } from "../core/section-focus";
 import type { Which } from "../core/edit";
 import { distance, grow, inRect, nearestOnRoute, partBounds, partPorts } from "../core/geometry";
 import { lineRoute } from "../core/route";
@@ -94,6 +95,7 @@ const named = (doc: Document, id: string | undefined): PartHit | undefined =>
  * the drawing. A line under a name comes before the name.
  */
 export function hitTest(doc: Document, p: Vec, scale: number, labels: readonly Label[] = [], selected?: ReadonlySet<string>): Hit {
+  if (overExit(doc,p)) return {kind:"empty"};
   const px = 1 / scale;
   // A port zone never covers more than 8 units, so a small part can still be grabbed by its body.
   const portReach = Math.max(5, Math.min(PORT_REACH * px, 8));

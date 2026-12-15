@@ -4,6 +4,7 @@ import { glide, restingView } from "./glide";
 
 import { revealItem } from "./section-actions";
 import { sectionLayout } from "../core/section";
+import { focusSource } from "../core/section-focus";
 import { deleteItems, flipParts, turnParts } from "../core/edit";
 import { rectOf } from "../core/geometry";
 import type { LineJoin } from "../core/edit";
@@ -22,15 +23,16 @@ export interface Page {
 export function turnSelection(app: App, by: 90 | -90): void {
   app.cancelPending();
   const parts = app.selected().parts;
-  if (parts.length > 0) app.commit(turnParts(app.doc, parts, by));
+  if (parts.length > 0) app.commit(turnParts(app.editDoc, parts, by));
 }
 
 export function flipSelection(app: App, axis: "horizontal" | "vertical"): void {
   app.cancelPending();
   const parts = app.selected().parts;
   if (!parts.length) return;
-  const next = flipParts(app.doc, parts, axis);
-  if (next === app.doc) app.message("You cannot flip a child schematic or a sub-schematic. Flip the parts in it.");
+  const base = app.editDoc;
+  const next = flipParts(base, parts, axis);
+  if (next === base) app.message("You cannot flip a child schematic or a sub-schematic. Flip the parts in it.");
   else app.commit(next);
 }
 
@@ -41,7 +43,7 @@ export function deleteSelection(app: App): void {
   const messages: string[] = [];
   const ids = new Set(app.selection);
   if (app.doc.sections?.length) for (const [id,owner] of sectionLayout(app.doc).owner) if (app.selection.has(owner)) ids.add(id);
-  const doc = deleteItems(app.doc, app.selected(ids), (join) => joins.push(join), text => messages.push(text));
+  const doc = deleteItems(app.editDoc, app.selected(ids), (join) => joins.push(join), text => messages.push(text));
   app.commit(doc, [], joins, messages);
 }
 
@@ -53,8 +55,13 @@ export function selectAll(app: App): void {
 
 /** Show the whole drawing in the part of the window that the bars and panels leave free. */
 export function fit(app: App, page: Page, animate = true): void {
-  const review = app.revisionCompare;
-  const newer = documentBounds(review?.after.doc ?? app.canvasDoc), older = review && documentBounds(review.before.doc);
+  const review = app.canvasReview;
+  const doc = review?.after.doc ?? app.canvasDoc;
+  let newer = documentBounds(doc);
+  const older = review && documentBounds(review.before.doc);
+  for (const {box} of focusSource(doc)?.exits.values() ?? []) {
+    newer = newer ? rectOf([[newer.x0,newer.y0],[newer.x1,newer.y1],[box.x0,box.y0],[box.x1,box.y1]]) : box;
+  }
   const bounds = older && newer ? rectOf([[older.x0, older.y0], [older.x1, older.y1], [newer.x0, newer.y0], [newer.x1, newer.y1]]) : newer ?? older ?? undefined;
   const room = page.room(!!app.childPath.length);
   const to = fitView(bounds,page.size(),review ? {...room,right:Math.max(room.right,SIDE_WIDTH+20)} : room);

@@ -10,7 +10,6 @@ import type { Document, Vec } from "../core/model";
 import { checkChildAncestry, childState, contentCode, isUse, makeUse, parentPorts, sourceId, updateChild } from "../core/child";
 import type { Use } from "../core/child";
 import { partAtPath } from "../core/child-path";
-import { unfold } from "../core/section";
 import { lastReadable, revisions, revisionCopy, revisionDamaged } from "../core/revision";
 
 export function selectedUse(app: App) {
@@ -19,14 +18,14 @@ export function selectedUse(app: App) {
 }
 /** Check the combined file before placing a large or deeply nested revision in browser storage. */
 export function commitChildCopy(app:App, doc:Document, id:string) {
-  const result=read(write({...app.file(),doc}));
+  const result=read(write({...app.file(),doc:app.fullDoc(doc)}));
   if (!result.ok) throw new Error(result.problems.join(" "));
   app.commit(doc,[id]);
 }
 export function insertChild(app: App, source:Schematic, revision:string, at:Vec) {
   const use=makeUse(app.file(),source,revision,app.ids("part"),at);
   const view = app.canvasDoc;
-  commitChildCopy(app,unfold({...view,parts:[...view.parts,use]},app.doc),use.id);
+  commitChildCopy(app,{...view,parts:[...view.parts,use]},use.id);
 }
 export function acceptChildRevision(app:App,use:Use,source:Schematic,label:string) {
   checkChildAncestry(app.file(),sourceId(source),revisionCopy(source,label));

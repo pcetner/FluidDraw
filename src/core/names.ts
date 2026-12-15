@@ -402,11 +402,18 @@ export function partFluid(doc: Document, part: Pick<Part, "id" | "type">): strin
   return undefined;
 }
 
+interface BeforeEdit {
+  readonly doc: Document;
+  readonly names: Names;
+  /** Off-page connectors can reach existing lines outside the edited section. */
+  readonly editableLines?: ReadonlySet<string> | undefined;
+}
+
 /**
  * A line with no fluid that is new, or that has an end at another place than
  * in `before`, takes the fluid of the nearest line that it is connected to.
  */
-function takeFluids(doc: Document, before: Document, names: Names, positions?: Readonly<Record<string,string>>, state?:string): Document {
+function takeFluids(doc: Document, {doc:before, editableLines}: BeforeEdit, names: Names, positions?: Readonly<Record<string,string>>, state?:string): Document {
   const old = new Map(before.lines.map((line) => [line.id, line]));
   let next = doc;
   for (const line of doc.lines) {
@@ -426,7 +433,8 @@ function takeFluids(doc: Document, before: Document, names: Names, positions?: R
       const fluids = new Set(path.flatMap(line => line.fluid ? [line.fluid] : []));
       const fluid = fluids.size === 1 ? [...fluids][0] : undefined;
       if (fluid && findFluid(names.fluids,fluid) && path.some(l => !l.fluid)) {
-        const empty = new Set(path.filter(l => !l.fluid).map(l => l.id));
+        const empty = new Set(path.filter(l => !l.fluid && (!editableLines || !old.has(l.id) || editableLines.has(l.id))).map(l => l.id));
+        if (!empty.size) continue;
         next = {...next,lines:next.lines.map(l => empty.has(l.id) ? {...l,fluid} : l)};
       }
     }
@@ -536,9 +544,9 @@ function numberParts(doc: Document, names: Names, was?: ReadonlyMap<string, stri
  * `numberParts`. `before` is the drawing before the change. Without it,
  * no line takes a fluid, and of two parts with one name the first keeps it.
  */
-export function settle(doc: Document, names: Names, before?: { readonly doc: Document; readonly names: Names }, positions?: Readonly<Record<string,string>>, state?:string): Document {
+export function settle(doc: Document, names: Names, before?: BeforeEdit, positions?: Readonly<Record<string,string>>, state?:string): Document {
   if (before && before.doc === doc && before.names.fluids === names.fluids && before.names.naming === names.naming) return doc;
-  const flowing = before ? takeFluids(doc, before.doc, names, positions,state) : doc;
+  const flowing = before ? takeFluids(doc, before, names, positions,state) : doc;
   return numberParts(flowing, names, before && partNames(before.doc, before.names));
 }
 

@@ -17,6 +17,7 @@ function action(label: string, run: () => void) {
 
 export function sectionTools(app: App) {
   const node = element("section","section-controls");
+  if (app.focus) return node;
   const note = selectedOutline(app), parts = app.selected().parts;
   const sections = app.doc.sections ?? [];
   if (note) {
@@ -76,6 +77,7 @@ export function sectionPanel(app: App, section: Section) {
   }
   const change = (patch: Partial<Section>) => app.commit(updateSection(app.doc,section.id,patch),[section.id]);
   field("name","Name",section.name,name => change({name}));
+  if (app.focus === null) node.append(action("Edit in new tab",() => app.editSection?.(section.id)));
   node.append(action(section.collapsed ? "Open sub-schematic" : "Collapse sub-schematic",() => collapseSections(app,!section.collapsed,section.id)));
   const ports = portTexts(app,section);
   if (ports.length) node.append(element("h4","",ports.length === 1 ? "Port name" : "Port names"));

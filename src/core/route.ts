@@ -487,7 +487,7 @@ function resolver(doc: Document): (end: End) => RouteEnd | undefined {
       const part = parts.get(end.part), port = part && partPort(part, end.port, doc);
       return part && port ? { at: port.at, dir: port.direction, body: partBounds(part, doc) } : undefined;
     }
-    return isJunctionEnd(end) ? junctions.get(end.junction) : { at: end.point, dir: null, body: null };
+    return isJunctionEnd(end) ? junctions.get(end.junction) : resolveEnd(doc,end);
   };
 }
 

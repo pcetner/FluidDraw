@@ -45,7 +45,7 @@ export function offsetView(view: Document, offsets: CloseUp, original?: Document
 
 /** Extend the saved map only for new items. Work in the coordinates the user
  * saw when placing them. New items in a batch cannot affect one another. */
-export function extendOffsets(view: Document, before: Document, offsets: CloseUp): CloseUp {
+export function extendOffsets(view: Document, before: Document, offsets: CloseUp, boxRoutes?: ReadonlySet<string>): CloseUp {
   const items = [...before.parts,...before.junctions,...before.notes ?? []];
   const ids = new Set(items.map(i => i.id)), lines = new Map(before.lines.map(l => [l.id,l]));
   const at = {...offsets.at}, from = {...offsets.from}, to = {...offsets.to}, bends = {...offsets.bends};
@@ -69,7 +69,8 @@ export function extendOffsets(view: Document, before: Document, offsets: CloseUp
     const old = lines.get(l.id);
     if ("point" in l.from && (!old || !("point" in old.from))) assign(from,l.id,l.from.point);
     if ("point" in l.to && (!old || !("point" in old.to))) assign(to,l.id,l.to.point);
-    if (l.bends.length !== (old?.bends.length ?? 0)) {
+    // In focus the raw bends can change independently of a collapsed route.
+    if (!boxRoutes?.has(l.id) && l.bends.length !== (old?.bends.length ?? 0)) {
       const previous = get(bends,l.id);
       const path = l.bends.map(p => {
         const i = old?.bends.findIndex(q => same(p,q)) ?? -1;
@@ -95,14 +96,18 @@ export function cleanOffsets(doc: Document): Document {
   const offsets = doc.closeUp;
   if (!offsets) return doc;
   const items = new Set([...doc.parts,...doc.junctions,...doc.notes ?? [],...doc.sections ?? []].map(i => i.id));
-  const frames = new Set(doc.notes?.filter(n => n.kind === "rectangle").map(n => n.id));
+  const frames = new Map(doc.notes?.filter(n => n.kind === "rectangle").map(n => [n.id,n]));
   const lines = new Map(doc.lines.map(l => [l.id,l]));
   let changed = false;
   const kept: Record<string,Record<string,unknown>> = {};
   for (const [key,map] of Object.entries(offsets)) {
     const entries = Object.entries(map).filter(([id]) => {
       if (key === "at") return items.has(id);
-      if (key === "size") return frames.has(id);
+      if (key === "size") {
+        // A rectangle resized in raw coordinates can be smaller than the saved reduction.
+        const frame = frames.get(id), [dx,dy] = offsets.size![id]!;
+        return frame && frame.width+dx > 0 && frame.height+dy > 0;
+      }
       const l = lines.get(id);
       if (!l) return false;
       if (key === "bends") return matchingBends(l,offsets.bends![id]!.length,doc.sections);
