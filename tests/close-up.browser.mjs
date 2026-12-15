@@ -84,6 +84,20 @@ test("collapse and open with the section button at the same zoom, undo and redo"
   assert.deepEqual(await positions(page),original);
 });
 
+test("keep the button of an opened sub-schematic clear of the top bar",async t => {
+  const page = await open(t), scale = () => page.evaluate(() => window.fluiddraw.view().scale);
+  await page.getByRole("button",{name:"Collapse Bank"}).click(); await settled(page);
+  const box = await page.locator("[data-section-box]").first().boundingBox(), before = await scale();
+  // Move the drawing up until the box is just below the top bar.
+  await page.mouse.move(640,600); await page.mouse.down({button:"middle"});
+  await page.mouse.move(640,600-(box.y-80),{steps:8}); await page.mouse.up({button:"middle"});
+  await page.getByRole("button",{name:"Open Bank"}).click(); await settled(page);
+  assert.ok((await page.getByRole("button",{name:"Collapse Bank"}).boundingBox()).y >= 44);
+  await page.getByRole("button",{name:"Collapse Bank"}).click(); await settled(page);
+  assert.equal(await page.locator("[data-section-box]").count(),1);
+  assert.equal(await scale(),before);
+});
+
 test("reduced motion applies the new view without an animation",async t => {
   const page = await open(t,"reduce");
   await page.getByRole("button",{name:"Collapse Bank"}).click();

@@ -54,7 +54,7 @@ export function glide(app: App, to: View, size: Size): void {
 }
 
 /** The view after sub-schematics open or collapse. The zoom stays the same, and so does the place of the one
- *  that changed. When it is off the screen, or when several change, the item nearest to the middle stays. */
+ *  that changed, if it and its button then fit in the free part of the window. When it is off the screen, or when several change, the item nearest to the middle stays. */
 function steadyView(view: View, before: Document, after: Document, sections: readonly Section[], page: Page): View {
   const was = (sectionSource(before) ?? before).sections ?? [];
   const changed = sections.filter(s => was.some(old => old.id === s.id && old.collapsed !== s.collapsed)).map(s => s.id);
@@ -74,7 +74,11 @@ function steadyView(view: View, before: Document, after: Document, sections: rea
   else for (const [id,r] of old) if (next.has(id) && (!anchor || away(r) < away(old.get(anchor)!))) anchor = id;
   if (!anchor) return view;
   const a = old.get(anchor)!, b = next.get(anchor)!;
-  return {...view,x:view.x+(a.x0+a.x1-b.x0-b.x1)/2*view.scale,y:view.y+(a.y0+a.y1-b.y0-b.y1)/2*view.scale};
+  const x = view.x+(a.x0+a.x1-b.x0-b.x1)/2*view.scale, y = view.y+(a.y0+a.y1-b.y0-b.y1)/2*view.scale;
+  if (anchor !== changed[0] || changed.length > 1) return {...view,x,y};
+  // The button is above the top right corner. When there is no room for all of the box, that corner stays in view.
+  const button = 30, right = size.w-room.right-b.x1*view.scale, top = room.top+button-b.y0*view.scale;
+  return {...view,x:Math.min(Math.max(x,room.left-b.x0*view.scale),right),y:Math.max(Math.min(y,size.h-room.bottom-b.y1*view.scale),top)};
 }
 
 interface Item { node: SVGElement; at: Vec; box?: Rect; size?: Vec }
