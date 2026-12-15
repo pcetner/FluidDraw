@@ -1,13 +1,19 @@
 import type { Angle, Part, PartType, Port, Rect, Shape, Side, TankGeometry, TankPort, Vec } from "./model";
 import { line, text, transformShape } from "./shapes";
-import { array, choice, number, object, string } from "./schema";
+import { array, boolean, choice, number, object, optional, string } from "./schema";
+import { tankLooks, usesTankLook, vessel } from "./tank-looks";
 import { standardTank } from "./part-types/tank";
 
 export const sides = ["top", "bottom", "left", "right"] as const;
-export const tankSchema = object({ width: number, height: number, shape: choice(["vertical", "basin", "horizontal"]),
+export const tankSchema = object({ width: number, height: number, shape: choice(Object.keys(tankLooks) as TankGeometry["shape"][]),
+  useLook:optional(boolean), doubleWall:optional(boolean), capacity:optional(string), showCapacity:optional(boolean),
   use: choice(["holds-water", "washed"]), ports: array(object({ name: string, side: choice(sides), place: number })) });
 export const defaultTank: TankGeometry = { width: 6, height: 8, shape: "vertical", use: "holds-water",
   ports: sides.map(side => ({ name: side, side, place: 0 })) };
+
+/** The original symbol has its outlets two grid steps below its center. */
+export const legacyTank: TankGeometry = {...defaultTank, ports:defaultTank.ports.map(p =>
+  p.side === "left" || p.side === "right" ? {...p,place:2} : p)};
 
 export function tankBounds(t: TankGeometry): Rect {
   const x0 = -10 * Math.floor(t.width / 2), y0 = -10 * Math.floor(t.height / 2);
@@ -67,48 +73,6 @@ export function nearestTankPort(tank: TankGeometry, name: string, point: Vec): T
   }).sort((a,b) => a.distance - b.distance || Number(b.port.side === current) - Number(a.port.side === current))[0]!.port;
 }
 
-function vessel(t: TankGeometry, b: Rect, ports: readonly Port[]): Shape[] {
-  const { x0, y0, x1, y1 } = b, w = x1-x0, h = y1-y0;
-  const r = Math.min(w/2, h/2);
-  const shapes: Shape[] = [];
-  if (t.shape === "basin") {
-    shapes.push({kind:"path", start:[x0,y0], fill:"panel", steps:[[x0,y1],[x1,y1],[x1,y0]]});
-    for (const p of ports) {
-      const [x,y] = p.at;
-      if (p.direction[1] === -1 && x > x0 && x < x1) shapes.push(line(p.at,[x,y+Math.min(12,h/3)]));
-    }
-  } else if (t.shape === "vertical") {
-    const rise = Math.min(12,w/2,h/3), radius = (w*w/4+rise*rise)/(2*rise);
-    shapes.push({kind:"path",start:[x0,y1],closed:true,fill:"panel",steps:[
-      [x0,y0+rise],{to:[x1,y0+rise],radius,clockwise:true},[x1,y1]]});
-    for (const p of ports) {
-      const [x,y] = p.at;
-      if (p.direction[1] === -1) {
-        const dx = x-(x0+x1)/2, roof = y0+radius-Math.sqrt(Math.max(0,radius*radius-dx*dx));
-        if (roof-y > 0.001) shapes.push(line(p.at,[x,roof]));
-      } else if (p.direction[0] && y < y0+rise) {
-        const dy = y-y0-radius, dx = Math.sqrt(Math.max(0,radius*radius-dy*dy));
-        shapes.push(line(p.at,[(x0+x1)/2+p.direction[0]*dx,y]));
-      }
-    }
-  } else {
-    shapes.push({kind:"path", start:[x0,y0+r], fill:"panel", closed:true, steps:[
-      {to:[x0+r,y0], radius:r, clockwise:true}, [x1-r,y0], {to:[x1,y0+r], radius:r, clockwise:true},
-      [x1,y1-r], {to:[x1-r,y1], radius:r, clockwise:true},
-      [x0+r,y1], {to:[x0,y1-r], radius:r, clockwise:true}]});
-    // Bridge the rounded corners to ports on the rectangular connection grid.
-    for (const p of ports) {
-      const [x,y] = p.at, dx = Math.min(x-x0,x1-x), dy = Math.min(y-y0,y1-y);
-      if (dx >= r || dy >= r) continue;
-      const d = p.direction[0] ? dy : dx;
-      const inset = r-Math.sqrt(r*r-(r-d)*(r-d));
-      shapes.push(line(p.at, [x-inset*p.direction[0], y-inset*p.direction[1]]));
-    }
-  }
-  if (t.use === "holds-water") shapes.push(line([x0,(y0+y1)/2], [x1,(y0+y1)/2]));
-  return shapes;
-}
-
 export type Instance = Pick<Part,"type" | "mirrored" | "tank" | "symbolSize" | "connectorName"> & {angle?: Angle};
 
 function fitShape(s: Shape, from: Rect, to: Rect): Shape {
@@ -127,8 +91,9 @@ export function instanceType(base: PartType, part: Instance, original = base): P
     ports = t.ports.map(p => tankPort(body,p));
     const shapes = vessel(t,body,ports);
     draw = style => {
-      if (base.symbols[style] === original.symbols[style])
-        return style === "custom" ? shapes : standardTank(style,body,ports);
+      const replacement = base.symbols[style] !== original.symbols[style];
+      if (style === "custom" && usesTankLook(t,replacement)) return shapes;
+      if (style !== "custom" && !replacement) return standardTank(style,body,ports);
       // Keep the user's drawing at the new size. The original liquid line
       // follows the Use choice even in a symbol with additional detail.
       return base.symbols[style].shapes.filter(s => !(t.use === "washed" && style === "custom"

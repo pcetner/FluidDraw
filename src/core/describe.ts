@@ -1,6 +1,7 @@
 import type { Schematic } from "./file";
 import type { TypeContext } from "./model";
-import { findPart } from "./model";
+import { tankLooks } from "./tank-looks";
+import { builtInType, findPart } from "./model";
 import { linesAt, sameEnd } from "./connect";
 import { findFluid, partLabel } from "./names";
 import { endName } from "./references";
@@ -19,6 +20,7 @@ export function describe(file: Schematic): string {
   const {doc, states} = file;
   const name = (id: string) => partLabel(doc, file, findPart(doc, id)!);
   const out = [file.title, `Fluids: ${file.fluids.map((f) => `${f.name} (${f.id})`).join(", ")}.`];
+  for (const f of file.fluids) if (f.color) out.push(`The line color for ${f.name} is ${f.color}.`);
   out.push(`Atmospheric pressure is ${doc.atmosphericPressure ?? DEFAULT_ATMOSPHERE_PSIA + " psia"}.`);
   for (const type of doc.library?.types ?? []) {
     const paths = type.paths ?? [type.ports.map((p) => p.name)];
@@ -28,8 +30,15 @@ export function describe(file: Schematic): string {
   for (const s of doc.library?.symbols ?? []) out.push(`The drawing replaces the ${s.style} symbol for "${s.type}".`);
   for (const part of doc.parts) {
     out.push(`${name(part.id)} is a ${partType(part, doc).name.toLowerCase()} (${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, partFields(part.type,doc))}`);
-    if (part.tank) out.push("  The " + part.tank.shape + " tank is " + part.tank.width + " by " + part.tank.height
-      + " grid steps. " + (part.tank.use === "washed" ? "It has no standing water." : "It holds water."));
+    if (part.tank && builtInType(part.type,doc) === "tank") {
+      const t = part.tank;
+      out.push(`  It uses the ${tankLooks[t.shape].toLowerCase()} look and measures ${t.width} by ${t.height} grid steps.`,
+        t.use === "washed" ? "  It has no standing water." : "  It holds water.");
+      if (t.useLook) out.push("  This tank uses its own look in the FluidDraw style.");
+      if (t.doubleWall) out.push("  It has a double wall.");
+      if (t.capacity) out.push(`  Its capacity is ${t.capacity}. The capacity is ${t.showCapacity ? "shown" : "hidden"} on the drawing.`);
+      else if (t.showCapacity) out.push("  The drawing will show the capacity when a value is entered.");
+    }
     if (part.connectorName) out.push('  Its connector name is "' + part.connectorName + '".');
     for (const {name: port} of partType(part, doc).ports) {
       const end = {part: part.id, port};
@@ -41,7 +50,11 @@ export function describe(file: Schematic): string {
     out.push(`Line ${line.id} joins ${endName(file, line.from)} to ${endName(file, line.to)}. ${line.fluid ? "It carries " + findFluid(file.fluids, line.fluid)!.name : "Its fluid is unspecified"}.${values(line, LINE_FIELDS)}`);
   }
   for (const note of doc.notes ?? []) out.push("The " + note.kind + " note " + note.id + " is at (" + note.at.join(", ")
-    + ")" + (note.kind === "text" ? ' and reads "' + note.text + '"' : "") + ".");
+    + ")" + (note.kind === "text" ? ' and reads "' + note.text + '"' : "") + "."
+    + (note.textPosition && note.kind === "text" ? " The text position is "+note.textPosition.replace("-"," ")+"." : "")
+    + (note.noOutline ? " It has no outline." : " Its line color is "+note.stroke+".")
+    + (note.noOutline && note.kind === "text" ? " Its text color is "+note.stroke+"." : "")
+    + (note.fill === "none" ? " It has no fill." : " Its fill color is "+note.fill+"."));
   const base = defaultState(states);
   for (const state of states) {
     out.push(`State "${state.name}" (${state.id})${state === base ? " is the default" : ""}.`);

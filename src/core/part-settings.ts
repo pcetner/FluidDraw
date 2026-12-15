@@ -1,8 +1,10 @@
 import type { Document, End, Part } from "./model";
 import { builtInType } from "./model";
-import { checkTank, clampPlace, defaultTank, tankBounds, tankSchema } from "./part-geometry";
+import { checkTank, clampPlace, legacyTank, tankBounds, tankSchema } from "./part-geometry";
 import { normalise, replacePart } from "./edit";
+import { readCapacity, writeValue } from "./units";
 import { add, inRect, partBounds, partPorts, portPosition } from "./geometry";
+import { equalData } from "./json";
 import { matchPorts } from "./port-renames";
 
 export type PartSettings = Pick<Part, "mirrored" | "tank" | "connectorName" | "symbolSize">;
@@ -16,7 +18,9 @@ export function readPartSettings(type: string | undefined, raw: Record<string, u
   }
   if (tank !== undefined) {
     if (type !== "tank") throw new Error("Only a tank can have tank geometry.");
-    settings.tank = tankSchema.read(tank, "the tank");
+    const {useLook,doubleWall,capacity,showCapacity,...geometry} = tankSchema.read(tank, "the tank");
+    settings.tank = {...geometry, ...(useLook !== undefined && {useLook}), ...(doubleWall !== undefined && {doubleWall}),
+      ...(capacity !== undefined && {capacity:writeValue(readCapacity(capacity))}), ...(showCapacity !== undefined && {showCapacity})};
     checkTank(settings.tank);
   }
   if (symbolSize !== undefined) {
@@ -39,7 +43,7 @@ export function configurePart(doc: Document, part: Part, settings: PartSettings,
     if (Object.keys(renamed).length) throw new Error("Supply the changed tank ports when renaming a port.");
     return {doc:normalise(replacePart(doc,{...part,...readPartSettings(type,settings)})), message:""};
   }
-  const previous = part.tank ?? defaultTank, bounds = tankBounds(tank);
+  const previous = part.tank ?? legacyTank, bounds = tankBounds(tank);
   const oldForNew = matchPorts(previous.ports,tank.ports,renamed);
   const newForOld = new Map([...oldForNew].map(([to,from]) => [from,to]));
   const moved = new Set<string>();
@@ -49,8 +53,15 @@ export function configurePart(doc: Document, part: Part, settings: PartSettings,
     moved.add(port.name);
     return {...port,place};
   });
-  let updated = {...part,...readPartSettings(type,{...settings,tank:{...tank,ports}})};
-  if (tank.width !== previous.width || tank.height !== previous.height) {
+  const pickLook = tank.useLook === undefined && (tank.shape !== previous.shape || tank.doubleWall !== previous.doubleWall)
+    && doc.library?.symbols.some(s => s.type === part.type && s.style === "custom");
+  let updated = {...part,...readPartSettings(type,{...settings,tank:{...tank,...(pickLook && {useLook:true}),ports}})};
+  const resized = tank.width !== previous.width || tank.height !== previous.height;
+  if (!resized && !Object.keys(renamed).length && updated.mirrored === part.mirrored && equalData(ports,previous.ports)) {
+    // Appearance and volume do not move endpoints or change hand-routed bends.
+    return {doc:equalData(part,updated) ? doc : replacePart(doc,updated),message:""};
+  }
+  if (resized) {
     const before = partBounds(part,doc), after = partBounds(updated,doc);
     updated = {...updated,at:add(part.at,[before.x0-after.x0,before.y1-after.y1])};
     const anchored = partBounds(updated,doc);

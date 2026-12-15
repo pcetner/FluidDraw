@@ -28,7 +28,7 @@ export interface Wanted {
 export interface Label {
   /** The ID of the part. */
   readonly part: string;
-  readonly kind: LabelKind;
+  readonly kind: LabelKind | "capacity";
   readonly text: string;
   readonly side: LabelSide;
   /** The box of the text, in page units. */
@@ -84,7 +84,7 @@ interface Obstacle { readonly box: Rect; readonly cost: number; readonly part?: 
 // No side is clear: a text over a line or a port can still be read, and a text over a symbol or over another text cannot.
 const BODY_COST = 8, TEXT_COST = 8, LINE_COST = 3, PORT_COST = 2;
 
-function obstacles(doc: Document): Obstacle[] {
+export function obstacles(doc: Document): Obstacle[] {
   const out: Obstacle[] = [];
   for (const part of doc.parts) {
     out.push({ box: partBounds(part, doc), cost: BODY_COST, part: part.id });
@@ -104,9 +104,9 @@ function obstacles(doc: Document): Obstacle[] {
  * Place the texts, in their order. `memory` has the side that each text had
  * at the last call, and gets the sides of this call.
  */
-export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: LabelMemory = new Map()): Label[] {
+export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: LabelMemory = new Map(), fixed?: readonly Obstacle[]): Label[] {
   if (wanted.length === 0) { memory.clear(); return []; }
-  const fixed = obstacles(doc);
+  const barriers = fixed ?? obstacles(doc);
   const placed: Label[] = [];
   const next: LabelMemory = new Map();
   for (const want of wanted) {
@@ -116,7 +116,7 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
     const order = ORDER[want.kind];
     const cost = (box: Rect): number => {
       let sum = 0;
-      for (const item of fixed) if (item.part !== want.part.id && rectsOverlap(box, item.box)) sum += item.cost;
+      for (const item of barriers) if (item.part !== want.part.id && rectsOverlap(box, item.box)) sum += item.cost;
       for (const other of placed) if (rectsOverlap(box, grow(other.box, CLEAR))) sum += TEXT_COST;
       return sum;
     };
@@ -143,7 +143,7 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
 export function nameAt(labels: readonly Label[], p: Vec, reach: number): string | undefined {
   for (let i = labels.length - 1; i >= 0; i--) {
     const label = labels[i]!;
-    if (label.kind === "name" && inRect(p, grow(label.box, reach))) return label.part;
+    if (label.kind !== "change" && inRect(p, grow(label.box, reach))) return label.part;
   }
   return undefined;
 }

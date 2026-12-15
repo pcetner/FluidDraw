@@ -226,14 +226,12 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       const {text,textSize} = window.fluiddraw.document().notes[0];
       return [text,textSize];
     }),["Tank note",16]);
-    const color = field("Fill color");
-    await color.fill("#3978af");
-    await page.keyboard.press("End");
-    await page.keyboard.press("Shift+ArrowLeft");
-    await page.keyboard.press("Shift+ArrowLeft");
+    const trigger = side.getByRole("button",{name:"Choose fill color",exact:true});
+    await trigger.click();
+    await field("Fill color").fill("#3978af");
     await page.keyboard.press("Enter");
-    await focused(color);
-    assert.deepEqual(await color.evaluate(el => [el.selectionStart,el.selectionEnd,el.selectionDirection]),[5,7,"backward"]);
+    await focused(trigger);
+    assert.equal(await page.evaluate(() => window.fluiddraw.document().notes[0].fill),"#3978af");
     await field("Text").fill("Updated note");
     await side.getByRole("button",{name:"Copy note"}).click({delay:100});
     assert.deepEqual(await page.evaluate(() => window.fluiddraw.document().notes.map(n => n.text)),

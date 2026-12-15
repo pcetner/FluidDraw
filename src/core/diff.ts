@@ -1,5 +1,7 @@
 import type { Schematic } from "./file";
 import type { DrawingNote, End } from "./model";
+import { builtInType } from "./model";
+import { legacyTank } from "./part-geometry";
 import { partNames } from "./names";
 import { equalData } from "./json";
 import { revisions } from "./revision";
@@ -47,9 +49,15 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
     for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
       const old = first[key], next = last[key], field = prefix + key;
       if (equalData(old, next)) continue;
+      if ((item.entity === "note" && key === "noOutline" || prefix === "tank." && (key === "doubleWall" || key === "showCapacity"))
+        && !!old === !!next) continue;
       if (item.entity === "part" && key === "name" && oldNames.get(item.id) !== newNames.get(item.id)) continue;
       if (!prefix && key === "set" && item.entity === "state" && old && next) {
         fields(item, old, next, "position of ");
+        continue;
+      }
+      if (item.entity === "part" && key === "tank" && builtInType(String(first.type),before.doc) === "tank" && builtInType(String(last.type),after.doc) === "tank") {
+        fields(item,old ?? legacyTank,next ?? legacyTank,"tank.");
         continue;
       }
       const free = (end: unknown) => end && typeof end === "object" && "point" in (end as End);

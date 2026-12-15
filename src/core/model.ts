@@ -19,7 +19,11 @@ export interface TankPort { readonly name: string; readonly side: Side; readonly
 export interface TankGeometry {
   readonly width: number;
   readonly height: number;
-  readonly shape: "vertical" | "basin" | "horizontal";
+  readonly shape: "box" | "vertical" | "dished" | "cone" | "basin" | "horizontal" | "flat-ends";
+  readonly doubleWall?: boolean;
+  readonly useLook?: boolean;
+  readonly capacity?: string;
+  readonly showCapacity?: boolean;
   readonly use: "holds-water" | "washed";
   readonly ports: readonly TankPort[];
 }
@@ -59,6 +63,8 @@ export interface DrawingNote {
   readonly stroke: string;
   readonly weight: number;
   readonly dashed: boolean;
+  readonly noOutline?: boolean;
+  readonly textPosition?: `${"top" | "middle" | "bottom"}-${"left" | "middle" | "right"}`;
   readonly textSize: number;
   readonly text: string;
   readonly layer: "back" | "front";

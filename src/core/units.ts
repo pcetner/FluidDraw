@@ -1,6 +1,6 @@
 // A drawing keeps the typed number. Only a converted display uses a rounded number.
 
-export type ValueKind = "size" | "pressure" | "pressureRating" | "length";
+export type ValueKind = "size" | "pressure" | "pressureRating" | "length" | "capacity";
 export type UnitSystem = "metric" | "US";
 export type DisplayChoice = "as typed" | UnitSystem;
 export type PressureReference = "gauge" | "absolute" | "difference" | "not stated";
@@ -11,7 +11,9 @@ const references = { "": "not stated", g: "gauge", a: "absolute", d: "difference
 type LengthUnit = keyof typeof millimetres;
 type PressureBase = keyof typeof pascals;
 export type PressureUnit = `${PressureBase}${keyof typeof references}`;
-export type UnitId = LengthUnit | PressureUnit | "DN" | "NPS";
+const litres = {gal:3.785411784, L:1, "m³":1000, mL:.001, "ft³":28.316846592} as const;
+type VolumeUnit = keyof typeof litres;
+export type UnitId = LengthUnit | PressureUnit | VolumeUnit | "DN" | "NPS";
 
 export interface UnitValue {
   /** A length in feet and inches keeps both numbers and both unit signs here. */
@@ -44,10 +46,13 @@ const pressureUnits = (Object.keys(pascals) as PressureBase[]).flatMap((base) =>
     system: base === "psi" || base === "inHg" ? "US" : "metric",
     base, suffix, reference: references[suffix],
   } as const)));
-const allUnits = [...sizeUnits, ...pressureUnits];
+const volumeUnits = (Object.keys(litres) as VolumeUnit[]).map(id => ({id, label:id,
+  system:id === "gal" || id === "ft³" ? "US" : "metric"} as const));
+const allUnits = [...sizeUnits, ...pressureUnits, ...volumeUnits];
 const pressureUnit = (id: UnitId) => pressureUnits.find((unit) => unit.id === id);
 
 export function unitsFor(kind: ValueKind): readonly Unit[] {
+  if (kind === "capacity") return volumeUnits;
   if (kind === "size") return sizeUnits;
   if (kind === "length") return lengthUnits;
   return pressureUnits;
@@ -149,7 +154,7 @@ export function readValue(input: string, kind: ValueKind, currentUnit?: UnitId, 
   }
   if (!field) return problem("Enter a number.");
 
-  let text = field, id: string | undefined = currentUnit;
+  let text = field, id: string | undefined = currentUnit ?? (kind === "capacity" ? "gal" : undefined);
   const nominal = /^(DN|NPS)\s*/i.exec(field);
   const compound = feetAndInches.test(field);
   if (compound) {
@@ -159,14 +164,16 @@ export function readValue(input: string, kind: ValueKind, currentUnit?: UnitId, 
     id = nominal[1];
     text = field.slice(nominal[0].length);
   } else {
-    const suffix = /(?<=[\d\s.,])(?:[A-Za-z]+(?:\s*\([gad]\)|\s+[gad])?|['"])$/.exec(field);
+    const suffix = kind === "capacity" ? /(?:[a-z]+³?|(?:ft|m)3)$/i.exec(field)
+      : /(?<=[\d\s.,])(?:[A-Za-z]+(?:\s*\([gad]\)|\s+[gad])?|['"])$/.exec(field);
     if (suffix) {
       const label = suffix[0];
       id = label === '"' ? "in" : label === "'" ? "ft" : label.replace(/[\s()]/g, "");
+      if (kind === "capacity") id = id.replace(/3$/, "³").replace(/^gallons?$/i,"gal");
       text = field.slice(0, suffix.index).trimEnd();
     }
   }
-  const number = compound ? numericValue(text) : scalar(text);
+  const number = kind === "capacity" ? capacityNumber(text) : compound ? numericValue(text) : scalar(text);
   if (!number.ok) return number;
   // Small or capital letters make no difference, but mPa is a thousandth of a pascal and not MPa.
   const unit = id?.startsWith("mPa") ? undefined : unitsFor(kind).find((u) => u.id.toLowerCase() === id?.toLowerCase());
@@ -179,6 +186,21 @@ export function readValue(input: string, kind: ValueKind, currentUnit?: UnitId, 
     return problem(`Enter a ${kind} of zero or more.`);
   }
   return good({ value: text, unit: unit.id, marks });
+}
+
+// Capacity uses American thousands separators. Other value fields still accept decimal commas.
+function capacityNumber(text: string): UnitResult<number> {
+  if (!text.includes(",")) return scalar(text);
+  if (!/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(text))
+    return problem("Separate thousands with commas and decimals with a period.");
+  return scalar(text.replaceAll(",",""));
+}
+
+export function readCapacity(text: string): UnitValue {
+  const parsed = readValue(text,"capacity");
+  if (!parsed.ok) throw new Error(parsed.reason);
+  if (text.includes("[")) throw new Error("Enter the capacity as a number and a volume unit.");
+  return parsed.value;
 }
 
 function labelled(text: string, unit: Unit): string {
@@ -246,7 +268,7 @@ export function displayValue(kind: ValueKind, value: UnitValue, choice: DisplayC
   if (!source) return problem("Choose a unit for this kind of value.");
   const original = good({ text: labelled(value.value, source), unit: source.id, converted: false });
   if (choice === "as typed" || choice === source.system) return original;
-  const number = numericValue(value.value);
+  const number = kind === "capacity" ? capacityNumber(value.value) : numericValue(value.value);
   if (!number.ok) return number;
   const n = number.value;
   const id = value.unit;
@@ -263,7 +285,12 @@ export function displayValue(kind: ValueKind, value: UnitValue, choice: DisplayC
 
   let target: Unit, converted: number;
   const pressure = pressureUnit(id);
-  if (pressure) {
+  if (kind === "capacity") {
+    const scale = litres[id as VolumeUnit];
+    const unit = choice === "US" ? "gal" : n*scale >= 1000 ? "m³" : "L";
+    target = volumeUnits.find(u => u.id === unit)!;
+    converted = n*(scale/litres[unit]);
+  } else if (pressure) {
     const base = choice === "US" ? "psi" : Math.abs(n) < pascals.bar / pascals[pressure.base] ? "kPa" : "bar";
     target = pressureUnit(`${base}${pressure.suffix}`)!;
     converted = pressureIn(n, pressure.base, base);
@@ -277,6 +304,7 @@ export function displayValue(kind: ValueKind, value: UnitValue, choice: DisplayC
   }
   if (!Number.isFinite(converted)) return problem("The converted number is too large to display.");
   if (converted === 0 && n !== 0) return problem("The converted number is too small to display.");
-  const rounded = new Intl.NumberFormat("en-US", { useGrouping: false, maximumSignificantDigits: significantFigures(value.value, n) });
+  const digits = kind === "capacity" ? value.value.replaceAll(",","") : value.value;
+  const rounded = new Intl.NumberFormat("en-US", { useGrouping: kind === "capacity", maximumSignificantDigits: significantFigures(digits, n) });
   return good({ text: labelled(rounded.format(converted || 0), target), unit: target.id, converted: true });
 }

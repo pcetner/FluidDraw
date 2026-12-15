@@ -20,7 +20,7 @@ export interface ValueEntry extends JsonObject {
   readonly marks: readonly string[];
 }
 export type Values = Readonly<Partial<Record<Field, readonly ValueEntry[]>>>;
-export const unitField = (key: Field): key is ValueKind => key !== "material" && key !== "makerModel";
+export const unitField = (key: Field): key is Field & ValueKind => key !== "material" && key !== "makerModel";
 export const BUILT_IN_MARKS = ["design", "measured", "approximate"] as const;
 export const marksOf = (doc: Document): string[] => [...BUILT_IN_MARKS, ...(doc.extraMarks ?? [])];
 const fail = (reason: string) => ({ ok: false, reason }) as const;

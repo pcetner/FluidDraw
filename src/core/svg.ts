@@ -1,4 +1,4 @@
-import { drawNote } from "./notes";
+import { drawNote, drawingTextWidth } from "./notes";
 import type { Schematic } from "./file";
 import type { Vec } from "./model";
 import { partBounds, rectOf, grow } from "./geometry";
@@ -11,7 +11,9 @@ import { positionOf } from "./states";
 import { stateRef } from "./references";
 import { linesAt, looseEnds } from "./connect";
 import { falseConnections } from "./check";
-import { nameSize, placeLabels, wantedNames } from "./labels";
+import { nameSize, wantedNames } from "./labels";
+import { drawingLabels } from "./capacity-labels";
+import type { DisplayChoice } from "./units";
 import tokens from "../shared/tokens.css?raw";
 
 function escape(text: string): string {
@@ -39,9 +41,9 @@ export function palette(theme: "dark" | "light") {
   };
 }
 
-export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme: "light" | "dark" = "light"): string {
+export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme: "light" | "dark" = "light", units: DisplayChoice = "as typed"): string {
   const state = stateRef(file, stateName), {doc} = file, color = palette(theme);
-  const wire = (id?: string) => fluidColor(findFluid(file.fluids, id), color("water"), color("air")) ?? color("ink");
+  const wire = (id?: string) => fluidColor(findFluid(file.fluids, id), color("water"), color("air"),color) ?? color("ink");
   const nodes: string[] = [], marks: string[] = [], points: Vec[] = [];
   const dot = (at: Vec, r: number, fill: string, stroke: string, width: number) =>
     element("circle", {cx: at[0], cy: at[1], r, fill, stroke, "stroke-width": width});
@@ -51,7 +53,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     nodes.push(element("polyline", {points: pointList(route), fill: "none", stroke: wire(line.fluid), "stroke-width": 2}));
   }
   const names = partNames(doc, file), size = nameSize(1);
-  const wanted = wantedNames(doc, names, size);
+  const wanted = wantedNames(doc, names, size, drawingTextWidth);
   for (const part of doc.parts) {
     const b = partBounds(part, doc), type = partType(part, doc);
     points.push([b.x0, b.y0], [b.x1, b.y1]);
@@ -66,9 +68,10 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     nodes.push(element("g", {transform: `translate(${part.at.join(" ")}) rotate(${part.angle})`, stroke: color("ink"), "stroke-width": 1.8}, shapes.join("")));
     if (placed?.set && state !== file.states[0]) marks.push(dot([b.x1+3, b.y0-3], 3, color("ink-2"), color("paper"), 1.5));
   }
-  for (const {text, box} of placeLabels(doc, wanted)) {
+  for (const {text, box, kind} of drawingLabels(doc,wanted,file.style,size,units)) {
     points.push([box.x0, box.y0], [box.x1, box.y1]);
     marks.push(element("text", {x: (box.x0+box.x1)/2, y: (box.y0+box.y1)/2, dy: "0.36em", "text-anchor": "middle",
+      ...(kind === "capacity" && {textLength:box.x1-box.x0,lengthAdjust:"spacingAndGlyphs"}),
       "font-size": size, fill: color("ink-2"), stroke: color("paper"), "stroke-width": 3, "paint-order": "stroke"}, escape(text)));
   }
   for (const j of doc.junctions) {
@@ -80,7 +83,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
   const back: string[] = [], front: string[] = [];
   for (const note of doc.notes ?? []) {
     points.push(note.at,[note.at[0]+note.width,note.at[1]+note.height]);
-    (note.layer === "back" ? back : front).push(...drawNote(note,color("ink")).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))));
+    (note.layer === "back" ? back : front).push(...drawNote(note,color("ink"),color).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))));
   }
   const b = grow(rectOf(points.length ? points : [[0, 0], [120, 80]]), 24);
   const width = b.x1-b.x0, height = b.y1-b.y0;

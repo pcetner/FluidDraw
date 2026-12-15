@@ -39,6 +39,12 @@ export function object<P extends Properties>(props: P): Schema<Fields<P>> {
     return Object.fromEntries(Object.entries(props).map(([k, s]) => [k, s.read(v[k], w + "." + k)])) as Fields<P>;
   }};
 }
+/** A closed record of required strings. The count rules out extra keys. */
+export function requiredText<const K extends string>(...keys: K[]): Schema<Record<K,string>> {
+  const fields = Object.fromEntries(keys.map(k => [k,string])) as Record<K,Schema<string>>;
+  const schema = object(fields);
+  return {...schema,json:{type:"object",properties:schema.json.properties,required:keys,maxProperties:keys.length}};
+}
 export function oneOf<const S extends readonly Schema<unknown>[]>(...schemas: S): Schema<Input<S[number]>> {
   return {json: {oneOf: schemas.map((s) => s.json)}, read: (v, w) => {
     const messages: string[] = [];

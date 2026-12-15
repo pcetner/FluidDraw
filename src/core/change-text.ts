@@ -1,3 +1,5 @@
+import { tankLooks } from "./tank-looks";
+import { readCapacity } from "./units";
 import { diff } from "./diff";
 import type { Difference } from "./diff";
 import type { Schematic } from "./file";
@@ -93,6 +95,29 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
     return row(verb + " " + subject + (part ? neighbors(file, d.id) : "") + ".");
   }
   const field = d.field;
+  if (part && field.startsWith("tank.") && !Object.hasOwn(part,field) && !Object.hasOwn(findPart(before.doc,d.id) ?? {},field)) {
+    const key = field.slice(5);
+    if (key === "capacity") {
+      const capacity = (v: unknown) => {
+        if (typeof v !== "string") return "no value";
+        const {value,unit} = readCapacity(v);
+        return value.replace(/^\d+(?=\.|$)/,s => s.replace(/\B(?=(\d{3})+(?!\d))/g,","))+" "+unit;
+      };
+      return row(`Changed the capacity of ${d.name} from ${capacity(d.before)} to ${capacity(d.after)}.`);
+    }
+    if (key === "useLook") return row(`Changed ${d.name} to use ${d.after ? "its own tank look" : "the library tank symbol"}.`);
+    if (key === "doubleWall") return row(`${d.after ? "Added a second wall to" : "Removed the second wall from"} ${d.name}.`);
+    if (key === "showCapacity") return row(`${d.after ? "Showed" : "Hid"} the capacity of ${d.name} on the drawing.`);
+    if (key === "shape") {
+      const look = (v: unknown) => tankLooks[v as keyof typeof tankLooks].toLowerCase();
+      return row(`Changed the shape of ${d.name} from ${look(d.before)} to ${look(d.after)}.`);
+    }
+    return row(`Changed the ${key} of ${d.name} from ${value(d.before)} to ${value(d.after)}.`);
+  }
+  if (d.entity === "note" && field === "textPosition")
+    return row(`Moved the text in ${subject} from ${words(String(d.before ?? "top-left"))} to ${words(String(d.after ?? "top-left"))}.`);
+  if (d.entity === "note" && field === "noOutline")
+    return row(d.after ? `Removed the outline from ${subject}.` : `Restored the outline of ${subject}.`);
   if (d.entity === "state" && field.startsWith("position of ")) {
     const id = field.slice("position of ".length);
     const name = partLabel(after.doc, after, findPart(after.doc, id)!);

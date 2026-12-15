@@ -1,4 +1,5 @@
 import { tankSchema } from "./part-geometry";
+import { textPositions } from "./notes";
 import { ANGLES } from "./geometry";
 import { FILE_ID, MAX_COORDINATE, MAX_TITLE } from "./file";
 import { COLOR, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_NAME } from "./names";
@@ -7,7 +8,7 @@ import { MAX_STATE_NAME } from "./states";
 import type { Shape, Vec } from "./model";
 import { readOwnType } from "./read-library";
 import { LINE_FIELDS, HOSE_FIELDS } from "./values";
-import { array, boolean, choice, fail, nil, number, object, oneOf, optional, record, string } from "./schema";
+import { array, boolean, choice, fail, nil, number, object, oneOf, optional, record, requiredText, string } from "./schema";
 import type { Input, Schema } from "./schema";
 
 const ref = string, angle = choice(ANGLES);
@@ -38,9 +39,11 @@ const relations = directions.map((key) => object({[key]: ref, gap}));
 const relative = {type:"object", properties:{...Object.fromEntries(directions.map(key => [key, ref.json])), gap:gap.json},
   oneOf:directions.map(key => ({required:[key]})), additionalProperties:false};
 const at = defined("placement", {...oneOf(point, ...relations), json:{oneOf:[point.json, relative]}});
-const portEnd = defined("port", object({part: ref, port: string}));
+const portEnd = defined("port", requiredText("part","port"));
 const tee = defined("tee", object({line: ref, at: optional(point)}));
-const end = defined("end", oneOf(portEnd, object({junction: ref}), object({point}), tee));
+const endVariants = oneOf(portEnd, object({junction: ref}), object({point}), tee);
+const end = defined("end", {...endVariants,json:{oneOf:[portEnd.json,tee.json,
+  {type:"object",properties:{junction:ref.json,point:point.json},minProperties:1,maxProperties:1,additionalProperties:false}]}});
 const entry = defined("entry", oneOf(string, object({value: string, marks: optional(array(string))})));
 const values = defined("value", oneOf(entry, array(entry), nil));
 export type PropertyInput = Input<typeof values>;
@@ -59,7 +62,10 @@ function commonFields(name: string, fields: Record<string, Schema<unknown>>) {
   editDefinitions[name] = {$anchor: name, properties: object(fields).json.properties};
   return {$ref: "#" + name};
 }
-const pipeProperties = commonFields("pipe", lineFields);
+// A single pattern describes all differently named fields with the same value grammar.
+const valueProperties = (keys: readonly string[]) => ({["^("+keys.join("|")+")$"]:values.json});
+editDefinitions.pipe = {$anchor:"pipe",properties:{fluid:lineFields.fluid.json},patternProperties:valueProperties(LINE_FIELDS)};
+const pipeProperties = {$ref:"#pipe"};
 const partSettings = commonFields("settings", settings);
 const link = {port: optional(string), gap, line: optional({...object(lineFields),
   json: {type: "object", ...pipeProperties, unevaluatedProperties: false}})};
@@ -117,13 +123,20 @@ const renamedPorts = defined<Record<string,string>>("renames", {
     return Object.fromEntries(Object.entries(value).map(([from,to])=>[from,string.read(to,where+"."+from)]));
   }
 });
-const note = object({id:string, kind:choice(["text","rectangle","ellipse","line"]), at:point,
+const noteFields = object({id:string, kind:choice(["text","rectangle","ellipse","line"]), at:point,
   width:optional(number),height:optional(number),fill:optional(string),stroke:optional(string),weight:optional(number),
-  dashed:optional(boolean),textSize:optional(number),text:optional(string),layer:optional(choice(["front","back"]))});
+  dashed:optional(boolean),noOutline:optional(boolean),textPosition:optional(choice(textPositions)),
+  textSize:optional(number),text:optional(string),layer:optional(choice(["front","back"]))});
+const {id,kind,at:noteAt,layer} = (noteFields.json.properties as Record<string,unknown>);
+const note = {...noteFields,json:{...noteFields.json,properties:{id,kind,at:noteAt,layer,
+  textPosition:{type:"string",pattern:"^(top|middle|bottom)-(left|middle|right)$"}},
+  patternProperties:{"^(width|height|weight|textSize)$":number.json,"^(fill|stroke|text)$":string.json,"^(dashed|noOutline)$":boolean.json}}};
+const partValues = op("set_part",{part:ref,...partFields});
+const fluidColorField = textField({pattern:COLOR.source});
 const turnBy = choice([90,-90]);
 const turnPart = {...oneOf(op("turn_part", {part:ref, by:turnBy}), op("turn_part", {part:ref, angle})),
   json:{...op("turn_part",{part:ref, by:optional(turnBy), angle:optional(angle)}).json,
-    oneOf:[{required:["by"]},{required:["angle"]}]}};
+    minProperties:3,maxProperties:3}};
 const specs = {
   layout: op("layout", {parts: optional(array(ref))}),
   put_note: op("put_note",{note}),
@@ -151,9 +164,10 @@ const specs = {
   rename_part: op("rename_part", {part: ref, name: nullableText(partName)}),
   set_line: sharedOperation("set_line", {line: oneOf(ref, {...lineList, json: {...lineList.json, minItems: 1}})}, lineFields, pipeProperties),
   configure_part: sharedOperation("configure_part", {part:ref, renamedPorts:optional(renamedPorts)}, settings, partSettings),
-  set_part: op("set_part", {part: ref, ...partFields}),
+  set_part: {...partValues,json:{...op("set_part",{part:ref}).json,patternProperties:valueProperties(HOSE_FIELDS)}},
+  set_fluid_color: op("set_fluid_color",{fluid:ref,color:fluidColorField}),
   add_fluid: op("add_fluid", {name: nameField(MAX_FLUID_NAME), letter: nameField(MAX_FLUID_LETTER),
-    id: optional(textField({pattern: FILE_ID.source, not: {enum: [...FORBIDDEN_NAMES]}})), color: optional(textField({pattern: COLOR.source}))}),
+    id: optional(textField({pattern: "^(?!("+[...FORBIDDEN_NAMES].join("|")+")$)"+FILE_ID.source.slice(1)})), color: optional(fluidColorField)}),
   add_state: op("add_state", {name: stateName}),
   rename_state: op("rename_state", {state: ref, name: stateName}),
   delete_state: op("delete_state", {state: ref}),
@@ -166,7 +180,14 @@ export type Operation = Input<Spec[keyof Spec]>;
 export type Connection = Input<typeof end>;
 export type Placement = Input<typeof at>;
 export const operationSchema: Schema<Operation> = {
-  json: {type: "object", required:["op"], unevaluatedProperties: false, oneOf: Object.entries(specs).map(([key, s]) => {
+  json: {type: "object", required:["op"], unevaluatedProperties: false, oneOf: Object.entries(specs).filter(([key]) => key !== "set_fluid_color").map(([key, s]) => {
+    if (key === "add_fluid") {
+      const variants = [specs.add_fluid,specs.set_fluid_color].map(variant => {
+        const {color: _color,...properties} = variant.json.properties as Record<string,unknown>;
+        return {...variant.json,properties};
+      });
+      return {properties:{color:fluidColorField.json},oneOf:variants};
+    }
     // Both setters require op, a target, and at least one property to set.
     return key === "set_line" || key === "set_part" ? {...s.json, minProperties: 3} : s.json;
   })},

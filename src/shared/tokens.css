@@ -21,6 +21,10 @@
   /* A line has the colour of its fluid: --water and --air for the built-in fluids. A line with no fluid has
      the colour of the symbols. Green and red stay for the positions of parts. */
   --wire:var(--ink); --water:#84a9c4; --air:#ad8cd8;
+  --tint-gray:#252524; --tint-blue:#192a36; --tint-teal:#142d2d; --tint-green:#1f2c20;
+  --tint-amber:#302819; --tint-red:#332322; --tint-purple:#2c2433;
+  --line-gray:#afaaa2; --line-blue:#84b5dc; --line-teal:#75c3bb; --line-green:#8cc697;
+  --line-amber:#e1bd78; --line-red:#eaa09b; --line-purple:#bda6e6;
   --sans:"FluidDraw Sans","IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
   color-scheme:dark;
 }
@@ -31,6 +35,10 @@
   --sand:#7c6230; --sand-soft:rgba(150,120,60,.14);
   --go:#2b7a4e; --go-fill:#6dbb8d; --stop:#b01b1b; --stop-fill:#e05555; --change:#9a6a10;
   --dot:rgba(20,18,12,.13); --water:#376d93; --air:#7956a4;
+  --tint-gray:#efeeec; --tint-blue:#e6f0f8; --tint-teal:#e4f3ef; --tint-green:#eaf3e5;
+  --tint-amber:#faf1df; --tint-red:#f8eae8; --tint-purple:#f1eaf7;
+  --line-gray:#57544e; --line-blue:#376d93; --line-teal:#296e69; --line-green:#456f43;
+  --line-amber:#895e21; --line-red:#944a47; --line-purple:#76558e;
   --shadow:0 10px 30px rgba(30,25,15,.12),0 1px 3px rgba(30,25,15,.1);
   --shade:rgba(60,56,48,.32);
   color-scheme:light;

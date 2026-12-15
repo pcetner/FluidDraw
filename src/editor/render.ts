@@ -17,7 +17,9 @@ import { partNames } from "../core/names";
 import { positionOf } from "../core/states";
 import type { Overlay } from "./app";
 import type { Label, LabelMemory, Wanted } from "../core/labels";
-import { LINE_HEIGHT, nameSize, placeLabels, wantedNames } from "../core/labels";
+import { LINE_HEIGHT, nameSize, wantedNames } from "../core/labels";
+import { drawingLabels } from "../core/capacity-labels";
+import type { DisplayChoice } from "../core/units";
 import { textWidth } from "./dom";
 export { nameSize } from "../core/labels";
 import type { Difference, Shown } from "./state-actions";
@@ -34,6 +36,7 @@ export interface Layers {
 }
 
 export interface Scene {
+  readonly displayUnits?: DisplayChoice;
   revision?: RevisionComparison | null;
   readonly doc: Document;
   /** The symbol style of the drawing. */
@@ -164,7 +167,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
     const route = lineRoute(doc, line);
     if (route.length < 2) return [];
     const node = svg("polyline", {
-      points: pointList(route),
+      points: pointList(route), ...(line.fluid && {"data-fluid":line.fluid}),
       class: classes("line", scene.revision?.colors.get(line.id), selection.has(line.id) && "selected", scene.hover === line.id && "hover", targetLines.has(line.id) && "target"),
     });
     const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid));
@@ -208,11 +211,12 @@ export function render(layers: Layers, scene: Scene): Label[] {
   }
   let memory = memories.get(layers.marks);
   if (!memory || memory.drawing !== scene.drawing) { memory = { drawing: scene.drawing, sides: new Map() }; memories.set(layers.marks, memory); }
-  const labels = placeLabels(doc, wanted, memory.sides);
+  const labels = drawingLabels(doc,wanted,scene.style,nameFont,scene.displayUnits,memory.sides,textWidth);
   for (const label of labels) {
     const change = label.kind === "change";
     const node = svg("text", {
       x: (label.box.x0 + label.box.x1) / 2, y: (label.box.y0 + label.box.y1) / 2, dy: "0.36em", "text-anchor": "middle",
+      ...(label.kind === "capacity" && {textLength:label.box.x1-label.box.x0,lengthAdjust:"spacingAndGlyphs"}),
       "font-size": change ? changeFont : nameFont, "stroke-width": (change ? 4 : 3) * px,
       class: change ? "differ-label" : classes("name-label", scene.revision?.colors.get(label.part), selection.has(label.part) && "selected", scene.hover === label.part && "hover", differing.has(label.part) && "differs"),
     });
@@ -227,7 +231,9 @@ export function render(layers: Layers, scene: Scene): Label[] {
       class: classes("junction", scene.revision?.colors.get(junction.id), !solid && "open", selection.has(junction.id) && "selected", scene.hover === junction.id && "hover"),
     });
     // A junction has the colour of the fluid of its lines.
-    const colour = fluidColour(findFluid(scene.fluids ?? [], lines.find((line) => line.fluid !== undefined)?.fluid));
+    const fluid = lines.find((line) => line.fluid !== undefined)?.fluid;
+    if (fluid) node.dataset.fluid = fluid;
+    const colour = fluidColour(findFluid(scene.fluids ?? [], fluid));
     if (colour) node.style.setProperty("--wire", colour);
     marks.push(node);
   }

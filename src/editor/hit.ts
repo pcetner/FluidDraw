@@ -103,8 +103,13 @@ export function hitTest(doc: Document, p: Vec, scale: number, labels: readonly L
     ?? nearestJunction(doc, p, JUNCTION_REACH * px)
     ?? (part ? { kind: "part" as const, id: part.id } : undefined)
     ?? nearestLine(doc, p, LINE_REACH * px);
-  if (equipment) return equipment;
   const notes = [...doc.notes ?? []].reverse();
+  if (equipment) {
+    // An unframed caption in front of a symbol can be grabbed by its letters.
+    const caption = notes.find(n => n.kind === "text" && n.layer === "front" && n.noOutline && n.fill === "none"
+      && hitsNote(n,p,0,textWidth));
+    return caption ? {kind:"note",id:caption.id} : equipment;
+  }
   for (const note of notes) if (selected?.has(note.id)) {
     const handle = noteHandles(note).findIndex(at => distance(at,p) <= 6*px);
     if (handle >= 0) return {kind:"note",id:note.id,handle};

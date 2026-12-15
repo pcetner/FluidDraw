@@ -1,7 +1,7 @@
 // Pointer and wheel input on the drawing area: what a press starts, what a
 // click selects or connects, hover marks, pan, zoom and the selection box.
 
-import { defaultTank, nearestTankPort } from "../core/part-geometry";
+import { legacyTank, nearestTankPort } from "../core/part-geometry";
 import { configurePart } from "../core/part-settings";
 import { noteBounds, replaceNote, resizeNote } from "../core/notes";
 import { rotate, snapPoint, sub, turn } from "../core/geometry";
@@ -134,7 +134,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
         // A one-port part keeps one line: a drag from its port moves that line.
         const base = app.doc, part = base.parts.find(p => p.id === hit.part);
         if (part && builtInType(part.type,base) === "tank" && app.selection.has(part.id)) {
-          const tank = part.tank ?? defaultTank;
+      const tank = part.tank ?? legacyTank;
           let next = base;
           return {cursor:"crosshair", update(pointer) {
             const local = rotate(sub(pointer.page,part.at), turn(0,-part.angle));

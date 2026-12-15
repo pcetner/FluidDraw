@@ -111,7 +111,7 @@ const END = ["part", "port", "junction", "point"];
 /** Field lists used by the writer and the pasteable format reference. */
 export const fileFields = {
   Drawing: TOP, "Last identifiers": LAST_ID, Fluid: FLUID, Part: PART,
-  Note: ["id","kind","at","width","height","fill","stroke","weight","dashed","textSize","text","layer"], Junction: JUNCTION, Line: LINE,
+  Note: ["id","kind","at","width","height","fill","stroke","weight","dashed","noOutline","textPosition","textSize","text","layer"], Junction: JUNCTION, Line: LINE,
   "End alternatives": END, State: STATE, Library: Object.keys(defaultLibrary()), Naming: NAMING,
   "Value entry": ["value", "marks"] satisfies (keyof ValueEntry)[],
   Revision: ["label", "date", "author", "changes", "content", "snapshot"],
@@ -748,7 +748,7 @@ export function decodeDrawing(top: Json): ReadResult {
     const id = reader.id(raw,"note",place), at = reader.position(raw.at,place,"at");
     if (!id || !at) continue;
     const kind = raw.kind as DrawingNote["kind"];
-    const item = {...newNote(kind,at,id), ...raw, id, kind, at};
+    const item = {...newNote(kind,at,id,false), ...raw, id, kind, at};
     try { validateNote(item); notes.push(item); } catch (error) { problems.push(place + ": " + (error as Error).message); }
   }
   reader.duplicates();

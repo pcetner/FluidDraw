@@ -12,6 +12,7 @@
 // changes its input, and each returns its input when there is nothing to change.
 
 import { instruments, fittings, reverseOsmosisUnit } from "./part-types/water-system";
+import { fluidPaint, resolveColor } from "./drawing-colors";
 import { connectorPartners } from "./part-settings";
 import type { TypeContext, Document, End, Line, Part, PartType, PartTypeId } from "./model";
 import { builtInType, findLine, findPart, isJunctionEnd, isPortEnd } from "./model";
@@ -65,14 +66,14 @@ export function removeFluid(doc: Document, fluids: readonly Fluid[], id: string)
 
 export function setFluidColor(fluids: readonly Fluid[], id: string, color: string): readonly Fluid[] {
   const old = findFluid(fluids, id);
-  if (!old || old.color === color || !FLUID_PALETTE.some((entry) => entry.color === color)) return fluids;
+  if (!old || old.color === color || !COLOR.test(color)) return fluids;
   return fluids.map((fluid) => fluid === old ? { ...fluid, color } : fluid);
 }
 
 export const MAX_FLUID_NAME = 60;
 /** The letter of a fluid has at most this many characters. */
 export const MAX_FLUID_LETTER = 3;
-export const COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+export const COLOR = fluidPaint;
 
 /** The fluids of a drawing: its own, and then each built-in fluid that it does not have. */
 export function withBuiltInFluids(fluids: readonly Fluid[]): readonly Fluid[] {
@@ -83,9 +84,10 @@ export function withBuiltInFluids(fluids: readonly Fluid[]): readonly Fluid[] {
 export const findFluid = (fluids: readonly Fluid[], id: string | undefined): Fluid | undefined =>
   (id === undefined ? undefined : fluids.find((fluid) => fluid.id === id));
 
-export function fluidColor(fluid: Fluid | undefined, water: string, air: string): string | null {
+export function fluidColor(fluid: Fluid | undefined, water: string, air: string, token?: (key:string) => string): string | null {
   if (!fluid) return null;
-  if (fluid.color !== undefined && COLOR.test(fluid.color)) return fluid.color;
+  if (fluid.color === "ink") return null;
+  if (fluid.color !== undefined && COLOR.test(fluid.color)) return resolveColor(fluid.color,token);
   return fluid.id === "water" ? water : fluid.id === "air" ? air : null;
 }
 

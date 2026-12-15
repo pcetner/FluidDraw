@@ -7,7 +7,7 @@ import type { Part } from "./model";
 import { builtInType, findJunction, findLine } from "./model";
 import { addPart, deleteItems, idSource, insertPart, placePart, turnParts } from "./edit";
 import type { IdSource, LineJoin } from "./edit";
-import { addFluid, MAX_NAME, partNameProblem, setPartName, settle } from "./names";
+import { addFluid, COLOR, setFluidColor, MAX_NAME, partNameProblem, setPartName, settle } from "./names";
 import { addState, deleteState, followDefault, followParts, isDefaultState, MAX_STATE_NAME, nameProblem, renameState, setPosition } from "./states";
 import { addType, changeType, deleteType, setSymbol, restoreSymbol } from "./library";
 import { partType, positionsOf } from "./parts";
@@ -53,8 +53,9 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
     case "put_note": {
       const {id,kind,at} = op.note, old = doc.notes?.find(n => n.id === id);
       const supplied = Object.fromEntries(Object.entries(op.note).filter(([,v]) => v !== undefined));
-      const defaults = newNote(kind,at,id);
-      const size = old && old.kind !== kind ? {width:defaults.width,height:defaults.height} : {};
+      const defaults = newNote(kind,at,id,!old || old.kind !== kind);
+      const size = old && old.kind !== kind ? {width:defaults.width,height:defaults.height,
+        ...(kind === "line" && {noOutline:false})} : {};
       const note = {...defaults,...old,...size,...supplied,id,kind,at};
       validateNote(note);
       const edited = old ? replaceNote(doc,note) : {...doc, notes:[...doc.notes ?? [],note]};
@@ -101,6 +102,11 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
     case "rename_part": return rename(file, partRef(file, op.part).id, op.name);
     case "set_line":
     case "set_part": return editValues(file, op);
+    case "set_fluid_color": {
+      if (!file.fluids.some(f => f.id === op.fluid)) throw new Error("Choose a fluid in the drawing.");
+      if (!COLOR.test(op.color)) throw new Error("Choose a named theme color or a hex color.");
+      return {...file,fluids:setFluidColor(file.fluids,op.fluid,op.color)};
+    }
     case "add_fluid": {
       if (file.fluids.some((f) => f.name.toLowerCase() === op.name.toLowerCase())) throw new Error("Choose a fluid name that the drawing does not already use.");
       const fresh = addFluid(file.fluids).at(-1)!;

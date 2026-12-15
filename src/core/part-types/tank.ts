@@ -3,8 +3,8 @@ import { verticalRadius } from "../model";
 import { line } from "../shapes";
 import { abdex, fluidPower, hydraulicsOnline, isaText, process, tubesInternational } from "./sources";
 
-// The radius of an arc across the 60 units of the tank that rises 12 units (the roof) or 7 units (a dished end).
-const ROOF = 43.5, DISH = 67.79, INLET_TIP = 26;
+// The roof and the standard dished end rise seven units across the 60-unit vessel.
+const ROOF = (30*30+7*7)/14, DISH = 67.79, INLET_TIP = 26;
 
 export const tank: PartType = {
   type: "tank",
@@ -27,7 +27,7 @@ export const tank: PartType = {
       status: "own design",
       sources: [],
       shapes: [
-        { kind: "path", start: [-30, 40], closed: true, fill: "panel", steps: [[-30, -28], { to: [30, -28], radius: ROOF, clockwise: true }, [30, 40]] },
+        { kind: "path", start: [-30, 40], closed: true, fill: "panel", steps: [[-30, -33], { to: [30, -33], radius: ROOF, clockwise: true }, [30, 40]] },
         line([-30, -8], [30, -8]),
       ],
     },

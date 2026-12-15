@@ -6,7 +6,8 @@
 // page as text, never as markup.
 
 import type { PartType } from "../core/model";
-import { FLUID_PALETTE, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS } from "../core/names";
+import { colorControl } from "./color-control";
+import { MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS } from "../core/names";
 import { markInUse, marksOf } from "../core/values";
 import { deleteType, restoreSymbol } from "../core/library";
 import { allTypes, partType, findStyle } from "../core/parts";
@@ -237,23 +238,12 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
   function fluids(): Section {
     const list = table(["Color", "Fluid", "Letter", "Lines", ""]);
     function makeRow(id: string) {
-      const dot = element("i", "sw");
-      const colors = element("select", "field"), palette = element("div", "fluid-color");
-      const current = element("option", "", "Current");
-      current.value = "";
-      current.disabled = true;
-      colors.append(current);
-      for (const entry of FLUID_PALETTE) {
-        const option = element("option", "", entry.name);
-        option.value = entry.color;
-        colors.append(option);
-      }
-      colors.addEventListener("change", () => {
-        const outcome = chooseFluidColor(app, id, colors.value);
-        say("The line color changed.", outcome);
-        update();
+      const fluid = () => app.fluids.find(f => f.id === id);
+      const colors = colorControl("Line color",{read:() => fluid()?.color ?? "",
+        automatic:() => fluidColour(fluid()) ?? "var(--wire)",
+        rule:css => '#world [data-fluid="'+CSS.escape(id)+'"]{--wire:'+css+' !important}',
+        save:v => { say("The line color changed.",chooseFluidColor(app,id,v)); update(); },
       });
-      palette.append(dot, colors);
       const name = field("Name of the fluid", `fluid-name ${id}`, MAX_FLUID_NAME, (text) => {
         const result = setFluidName(app, id, text);
         if (typeof result === "string") return FLUID_NAME_MESSAGES[result](text.trim());
@@ -271,7 +261,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
       const remove = button("link", "Delete");
       const reason = element("span", "muted", "In use"), action = element("div", "fluid-action");
       action.append(remove, reason);
-      const row = list.row(palette, name, letter, count, action);
+      const row = list.row(colors.node, name, letter, count, action);
       row.dataset.fluid = id;
       remove.addEventListener("click", () => {
         const outcome = deleteFluid(app, id);
@@ -279,7 +269,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
         update();
         add.focus();
       });
-      return { name, letter, count, colors, current, dot, remove, reason, row };
+      return { name, letter, count, colors, remove, reason, row };
     }
     const rows = new Map<string, ReturnType<typeof makeRow>>();
     const add = button("btn", "Add a fluid");
@@ -307,10 +297,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
           sync(row.name, now.fluid.name);
           sync(row.letter, now.fluid.letter);
           row.count.textContent = String(now.lines);
-          row.colors.setAttribute("aria-label", `Line color for ${now.fluid.name}`);
-          row.dot.style.background = fluidColour(now.fluid) ?? "var(--wire)";
-          row.current.textContent = now.fluid.color ?? "Automatic";
-          row.colors.value = FLUID_PALETTE.some((c) => c.color === now.fluid.color) ? now.fluid.color! : "";
+          row.colors.sync("Line color for "+now.fluid.name);
           const last = model.length === 1;
           row.remove.hidden = now.lines > 0 || last;
           row.reason.hidden = !row.remove.hidden;

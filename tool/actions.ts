@@ -9,7 +9,7 @@ import { endName, stateRef } from "../src/core/references";
 import { findJunction, findLine, findPart } from "../src/core/model";
 import { changeRows } from "../src/core/change-text";
 import { damageMessage, revisions, revisionCopy, revisionDamaged, saveRevision } from "../src/core/revision";
-import { array, choice, object, optional, string } from "../src/core/schema";
+import { array, choice, object, optional, requiredText, string } from "../src/core/schema";
 import type { Schema } from "../src/core/schema";
 import { checkedText, editing, Files, save, Usage } from "./files";
 import { exchange, exchangeOptions } from "./exchange";
@@ -22,7 +22,7 @@ function tool<T>(description: string, schema: Schema<T>, run: (files: Files, arg
     return run(files, args);
   }};
 }
-const path = string, source = object({path});
+const path = string, source = requiredText("path");
 const ops: Schema<unknown> = {json: operationsInput, read: (v) => v}; // Each operation reports its own number.
 const edit = object({path, operations: ops});
 export const tools = {
@@ -80,7 +80,7 @@ export const tools = {
       let state;
       try { state = args.state === undefined ? file.states[0]! : stateRef(file, args.state); }
       catch (e) { throw new Usage((e as Error).message); }
-      const svg = renderSvg(file, state.id, args.theme), errors = problems(file).some((p) => p.severity === "error");
+      const svg = renderSvg(file, state.id, args.theme,args.units), errors = problems(file).some((p) => p.severity === "error");
       if (args.out === undefined) return {text: svg, errors};
       const dest = await files.path(args.out, ".svg");
       await save(dest, svg);
@@ -102,11 +102,11 @@ export const tools = {
       return {text: [`Saved revision ${saved.label}.`, ...saved.changes].join("\n")};
     });
   }),
-  compare: tool("Compare labels or now for the open drawing.", object({path, from: string, to: string}), async (files, args) => {
+  compare: tool("Compare labels or now for the open drawing.", requiredText("path","from","to"), async (files, args) => {
     const {file} = await files.load(args.path);
     return {text: changeRows(revisionCopy(file, args.from), revisionCopy(file, args.to)).map(r => r.text).join("\n") || "No changes."};
   }),
-  compare_schematics: tool("Compare drawings, older first.", object({path, other: path}), async (files, args) => {
+  compare_schematics: tool("Compare drawings, older first.", requiredText("path","other"), async (files, args) => {
     const first = await files.load(args.path), second = await files.load(args.other);
     return {text: diffText(diff(first.file, second.file)), errors: [first, second].some(({file}) => problems(file).some((p) => p.severity === "error"))};
   }),

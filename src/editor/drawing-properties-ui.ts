@@ -1,9 +1,14 @@
 import { builtInType, findPart } from "../core/model";
 import type { DrawingNote, Part, TankGeometry, TankPort } from "../core/model";
-import { defaultTank, nextTankPort, sides } from "../core/part-geometry";
+import { defaultTank, legacyTank, nextTankPort, sides } from "../core/part-geometry";
+import { tankLooks, usesTankLook } from "../core/tank-looks";
+import { partType } from "../core/parts";
+import { displayValue, readCapacity } from "../core/units";
+import { svg, symbol } from "./symbol";
+import { colorControl } from "./color-control";
 import { configurePart, connectorPartners } from "../core/part-settings";
 import type { PartSettings } from "../core/part-settings";
-import { duplicateNote, orderNote, replaceNote } from "../core/notes";
+import { duplicateNote, orderNote, replaceNote, textPositions } from "../core/notes";
 import { showItem } from "./actions";
 import type { Page } from "./actions";
 import type { App } from "./app";
@@ -16,6 +21,7 @@ export function keepPropertyControl(previous: HTMLElement, updated: HTMLElement)
   const details = updated.querySelector("details"), oldDetails = previous.querySelector("details");
   if (details && oldDetails) details.open = oldDetails.open;
   const active = document.activeElement;
+  if (active?.closest(".drawing-color")) return;
   if (!previous.contains(active) || !(active instanceof HTMLInputElement ||
       active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement)) return;
   const fields = (box: HTMLElement) => [...box.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input,textarea,select")]
@@ -64,6 +70,45 @@ const action = (label: string, run: () => void) => {
 };
 const sideChoices = sides.map(side => [side,side[0]!.toUpperCase()+side.slice(1)] as const);
 
+function check(title: string, checked: boolean, save: (v:boolean) => void) {
+  const row = element("label","property-check"), node = element("input");
+  node.type = "checkbox";
+  node.checked = checked;
+  node.addEventListener("change",() => save(node.checked));
+  row.append(node,title);
+  return row;
+}
+
+function tankChoices(current: () => TankGeometry, inherited: boolean, pick: (shape:TankGeometry["shape"]) => void) {
+  const t = current();
+  const group = element("div","tank-looks"), keys = Object.keys(tankLooks) as TankGeometry["shape"][];
+  group.tabIndex = 0;
+  group.setAttribute("role","radiogroup");
+  group.setAttribute("aria-label","Shape");
+  if (!inherited) group.setAttribute("aria-activedescendant","tank-look-"+t.shape);
+  group.addEventListener("keydown",e => {
+    const delta = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-3,ArrowDown:3}[e.key];
+    if (delta === undefined && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault(); e.stopPropagation();
+    pick(keys[e.key === "Home" ? 0 : e.key === "End" ? keys.length-1 : (keys.indexOf(current().shape)+delta!+keys.length)%keys.length]!);
+  });
+  for (const shape of keys) {
+    const b = button(""), horizontal = shape === "horizontal" || shape === "flat-ends";
+    const type = partType({type:"tank",tank:{...defaultTank,shape,doubleWall:t.doubleWall,
+      width:horizontal ? 9 : 6,height:horizontal ? 5 : 8,ports:[],use:t.use}});
+    b.tabIndex = -1;
+    b.id = "tank-look-"+shape;
+    b.setAttribute("role","radio");
+    b.setAttribute("aria-checked",String(!inherited && t.shape === shape));
+    b.append(svg("svg",{viewBox:"-52 -44 108 91","aria-hidden":"true"},[symbol(type,"custom")]),tankLooks[shape]);
+    b.addEventListener("click",() => { group.focus(); if (inherited || shape !== current().shape) pick(shape); });
+    group.append(b);
+  }
+  const wrap = element("div","property-field");
+  wrap.append(element("span","lab","Shape"),group);
+  return wrap;
+}
+
 export function partProperties(app: App, page: Page, part: Part): HTMLElement[] {
   const box = element("section","drawing-properties");
   const current = () => findPart(app.doc,part.id);
@@ -92,12 +137,22 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
   } else if (builtin === "ball-valve") {
     box.append(select("Symbol size",[["normal","Normal"],["small","Small"],["smallest","Smallest"]],part.symbolSize ?? "normal",symbolSize => save({symbolSize})));
   } else if (builtin === "tank") {
-    const tank = () => current()?.tank ?? defaultTank;
-    const t = part.tank ?? defaultTank;
+    const tank = () => current()?.tank ?? legacyTank;
+    const t = part.tank ?? legacyTank;
     const edit = (changes: Partial<TankGeometry>) => save({tank:{...tank(),...changes}});
+    const replacement = !!app.doc.library?.symbols.some(s => s.type === part.type && s.style === "custom");
+    const chooseLook = (properties: Partial<TankGeometry>) => edit({...properties,...(replacement && {useLook:true})});
+    const inherited = !usesTankLook(t,replacement);
+    const converted = t.capacity && displayValue("capacity",readCapacity(t.capacity),app.displayUnits);
     box.append(input("Width in grid steps",t.width,v => edit({width:Number(v)})),
       input("Height in grid steps",t.height,v => edit({height:Number(v)})),
-      select("Shape",[["vertical","Vertical tank"],["basin","Open basin"],["horizontal","Horizontal tank"]],t.shape,shape => edit({shape})),
+      tankChoices(tank,inherited,shape => chooseLook({shape})),check("Double wall",!!t.doubleWall,doubleWall => chooseLook({doubleWall})),
+      ...(app.style !== "custom" ? [element("p","note","These looks apply in the FluidDraw symbol style.")]
+        : inherited ? [element("p","note","This tank uses the library symbol. Choose a look to change this tank.")] : []),
+      input("Capacity",t.capacity ?? "",v => edit({capacity:v.trim() || undefined})),
+      element("p","note",converted && converted.ok && converted.value.converted ? "The displayed capacity is "+converted.value.text+"."
+        : "Use gal, L, m³, mL, or ft³. A number alone uses US gallons."),
+      check("Show the capacity on the drawing",!!t.showCapacity,showCapacity => edit({showCapacity})),
       select("Use",[["holds-water","Holds water"],["washed","Washed, no standing water"]],t.use,use => edit({use})));
     if (t.use === "washed") box.append(element("p","note","This tank ends a fluid path. It has no standing water."));
     const details = element("details");
@@ -136,6 +191,16 @@ export function noteProperties(app: App, n: DrawingNote): HTMLElement {
     try {app.commit(replaceNote(app.doc,{...current(),...properties}));}
     catch (error) {app.message((error as Error).message);}
   };
+  function color(key: "fill"|"stroke", title: string) {
+    const target = '[data-note-id="'+CSS.escape(n.id)+'"] > ';
+    const control = colorControl(title,{fill:key === "fill",read:() => current()[key],save:v => save({[key]:v}),
+      rule:css => key === "fill" ? target+':not(text){fill:'+css+'}' : target+'text{fill:'+css+'}'+
+        (current().noOutline ? "" : target+':not(text){stroke:'+css+'}'),
+    });
+    const wrap = element("div","property-field");
+    wrap.append(element("span","lab",title),control.node);
+    return wrap;
+  }
   if (n.kind === "text") {
     const node = element("textarea","field");
     node.id = "note-text";
@@ -144,10 +209,11 @@ export function noteProperties(app: App, n: DrawingNote): HTMLElement {
     box.append(field("Text",node),input("Text size",n.textSize,v => save({textSize:Number(v)})));
   }
   box.append(input("Width",n.width,v => save({width:Number(v)})),input("Height",n.height,v => save({height:Number(v)})),
-    input("Fill color",n.fill,v => save({fill:v.trim()})),input("Line color",n.stroke,v => save({stroke:v.trim()})),
-    element("p","note","Enter a hex color such as #3978af. Use none for an empty fill or ink for the theme line color."),
+    ...(n.kind === "text" ? [positions()] : []),
+    ...(n.kind === "line" ? [] : [color("fill","Fill color")]),color("stroke","Line color"),
     input("Line weight",n.weight,v => save({weight:Number(v)})),
-    select("Line style",[["solid","Solid"],["dashed","Dashed"]],n.dashed ? "dashed" : "solid",v => save({dashed:v === "dashed"})),
+    select("Line style",[["solid","Solid"],["dashed","Dashed"],...(n.kind === "line" ? [] : [["none","No outline"]] as const)],
+      n.noOutline ? "none" : n.dashed ? "dashed" : "solid",v => save({noOutline:v === "none",dashed:v === "dashed"})),
     action("Bring to front",() => app.commit(orderNote(app.doc,current(),"front"))),
     action("Send to back",() => app.commit(orderNote(app.doc,current(),"back"))),
     action("Copy note",() => {
@@ -155,4 +221,18 @@ export function noteProperties(app: App, n: DrawingNote): HTMLElement {
       app.commit({...app.doc,notes:[...app.doc.notes ?? [],copy]},[copy.id]);
     }));
   return box;
+
+  function positions() {
+    const wrap = element("div","property-field"), grid = element("div","text-positions");
+    grid.setAttribute("role","group");
+    grid.setAttribute("aria-label","Text position");
+    for (const pos of textPositions) {
+      const title = pos[0]!.toUpperCase()+pos.slice(1).replace("-"," ");
+      const b = action(title,() => { if (current().textPosition !== pos) save({textPosition:pos}); });
+      b.setAttribute("aria-pressed",String((n.textPosition ?? "top-left") === pos));
+      grid.append(b);
+    }
+    wrap.append(element("span","lab","Text position"),grid);
+    return wrap;
+  }
 }
