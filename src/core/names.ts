@@ -132,11 +132,11 @@ export const nameStyles: readonly NameStyle[] = [
   {
     id: "fluiddraw",
     name: "FluidDraw",
-    about: "The first letter comes from the fluid of the line. Water gives W, so a water flow meter is WFM. A part on a line with no fluid has no first letter.",
+    about: "The first letter comes from the fluid of the line. Water gives W, so a water flow meter is WFM. A part on a line with no fluid has no first letter. A muffler always uses its own letters.",
     fluid: true,
     letters: {
       ...waterLetters,
-      "aodd-pump": "DP", "three-way-ball-valve": "TV", orifice: "OR", muffler: "MF",
+      "aodd-pump": "DP", "three-way-ball-valve": "TV", orifice: "OR", muffler: "MUF",
       "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
       "pressure-reducing-valve": "PRV", "automated-ball-valve": "ABV", "last-chance-filter": "LCF", "water-softener": "SF",
       "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
@@ -155,7 +155,7 @@ export const nameStyles: readonly NameStyle[] = [
     letters: {
       ...waterLetters,
       // Not instruments, so ISA-5.1 has no letters for them. P, TK and F are common equipment letters.
-      "aodd-pump": "P", orifice: "OR", muffler: "MF",
+      "aodd-pump": "P", orifice: "OR", muffler: "MUF",
       "pump": "P", "tank": "TK", "filter": "F", "last-chance-filter": "LCF", "water-softener": "SF",
       // Table 4.1: H is hand, V is valve. Table A.3.2 allows HV. Clause 3.1.21: a hand block valve is not a control valve, so a tag is the choice of the user.
       "ball-valve": "HV",
@@ -173,8 +173,8 @@ export const nameStyles: readonly NameStyle[] = [
       "flow-meter": "FI",
     },
     notes: {
-      ...Object.fromEntries([...fittings,reverseOsmosisUnit,instruments[0]!].map(t => [t.type,NOT_ISA])),
-      orifice: NOT_ISA, muffler: NOT_ISA, "aodd-pump": NOT_ISA, "pump": NOT_ISA, "tank": NOT_ISA,
+      ...Object.fromEntries([...fittings,reverseOsmosisUnit].map(t => [t.type,NOT_ISA])),
+      "conductivity-sensor": NOT_ISA, orifice: NOT_ISA, muffler: NOT_ISA, "aodd-pump": NOT_ISA, "pump": NOT_ISA, "tank": NOT_ISA,
       "filter": NOT_ISA, "last-chance-filter": NOT_ISA, "water-softener": NOT_ISA, "check-valve": NOT_ISA,
     },
     form: hyphenForm,
@@ -192,12 +192,12 @@ export const nameStyles: readonly NameStyle[] = [
     fluid: false,
     letters: {
       ...Object.fromEntries(waterParts.map(t => [t.type,"Z"])),
-      "aodd-pump": "P", "three-way-ball-valve": "V", orifice: "Z", muffler: "Z",
+      "aodd-pump": "P", "three-way-ball-valve": "V", orifice: "Z", muffler: "MUF",
       "pump": "P", "tank": "Z", "ball-valve": "V", "solenoid-valve": "V", "check-valve": "V", "relief-valve": "V",
       "pressure-reducing-valve": "V", "automated-ball-valve": "V", "last-chance-filter": "Z", "water-softener": "Z",
       "pressure-gauge": "Z", "temperature-gauge": "Z", "flow-meter": "Z", "filter": "Z",
     },
-    notes: { "aodd-pump": "The letter for a pump", "water-softener": ISO_OTHER, orifice: ISO_OTHER, muffler: ISO_OTHER, "tank": ISO_OTHER, "pressure-gauge": ISO_OTHER, "temperature-gauge": ISO_OTHER, "flow-meter": ISO_OTHER, "filter": ISO_OTHER, "last-chance-filter": ISO_OTHER },
+    notes: { "aodd-pump": "The letter for a pump", "water-softener": ISO_OTHER, orifice: ISO_OTHER, muffler: "FluidDraw letters for a muffler", "tank": ISO_OTHER, "pressure-gauge": ISO_OTHER, "temperature-gauge": ISO_OTHER, "flow-meter": ISO_OTHER, "filter": ISO_OTHER, "last-chance-filter": ISO_OTHER },
     form: (prefix, area, number) => `${area}${prefix}${number}`,
   },
 ];
@@ -409,7 +409,7 @@ export const nameKey = (name: string): string => name.toUpperCase();
 /** The prefix of a part: the letter of its fluid, if the style has one, and the letters of its type. */
 export function prefixOf(doc: Document, part: Pick<Part, "id" | "type">, names: Names): string {
   const letters = lettersOf(names.naming, part.type, doc);
-  if (!styleOf(names.naming).fluid) return letters;
+  if (!styleOf(names.naming).fluid || builtInType(part.type,doc) === "muffler") return letters;
   return `${findFluid(names.fluids, partFluid(doc, part))?.letter ?? ""}${letters}`;
 }
 
@@ -424,7 +424,7 @@ export function suggestionFor(doc: Document, part: Part, names: Names): string {
 /** What the settings show as an example for a part type: the name of its first part on a line of the first fluid. */
 export function exampleName(names: Names, type: PartTypeId, doc?: TypeContext): string {
   const style = styleOf(names.naming);
-  return style.form(`${style.fluid ? names.fluids[0]?.letter ?? "" : ""}${lettersOf(names.naming, type, doc)}`, names.naming.area, 1);
+  return style.form(`${style.fluid && builtInType(type,doc) !== "muffler" ? names.fluids[0]?.letter ?? "" : ""}${lettersOf(names.naming, type, doc)}`, names.naming.area, 1);
 }
 
 const nameCache = new WeakMap<Document, { readonly fluids: readonly Fluid[]; readonly naming: Naming; readonly map: ReadonlyMap<string, string> }>();

@@ -19,8 +19,6 @@ const enumeration = (property: string, key: string) => data(property, xml("DataR
 const stroke = (ink: string, dash = false) => data("Stroke", aggregate(diagramType("Stroke"), data("Color", color(ink)) +
   enumeration("DashStyle", dash ? "DashStyle.Dash" : "DashStyle.Solid") + value("Width", 1, "Double")));
 const outline = stroke(light("ink"));
-const multilingual = (s: string) => aggregate("Core/DataTypes.MultiLanguageString", data("SingleLanguageStrings",
-  aggregate("Core/DataTypes.SingleLanguageString", value("Language", "en") + value("Value", s))));
 
 function drawing(title: string, plant: Plant) {
   const {x0, x1, y0, y1} = plant.bounds;
@@ -49,15 +47,13 @@ function drawing(title: string, plant: Plant) {
 }
 
 export function dexpi(title: string, plant: Plant) {
-  const notes: string[] = [];
+  const properties = new Set<string>();
   function fields(fields: Fields) {
-    const refs: string[] = [];
-    for (const [name, text] of Object.entries(fields)) {
-      const id = "Note" + (notes.length + 1);
-      notes.push(object("Core/Note", id, value("LocalNoteIdentifier", name) + data("NoteText", multilingual(text))));
-      refs.push("#" + id);
-    }
-    return refs.length ? xml("References", {property: "ReferencedNotes", objects: refs.join(" ")}) : "";
+    return Object.entries(fields).map(([name, entries]) => {
+      properties.add(name);
+      const list = typeof entries === "string" ? [entries] : entries;
+      return data("/FluidDraw."+name,list.map(text => xml("String",{},escaped(text))).join(""));
+    }).join("");
   }
   const node = (p: Port) => object("Plant/Piping.PipingNode", p.id, fields({port: p.name}) +
     (p.size ? value("NominalDiameterRepresentation", p.size) : ""));
@@ -100,9 +96,11 @@ export function dexpi(title: string, plant: Plant) {
   const model = object("Core/EngineeringModel", undefined, value("OriginatingSystemName", "FluidDraw") +
     data("OriginatingSystemVersion", xml("Undefined", {})) + data("OriginatingSystemVendorName", xml("Undefined", {})) +
     value("ExportDateTime", new Date().toISOString(), "DateTime") +
-    components("ConceptualModel", object("Plant/PlantModel", "PlantModel", content + components("Notes", notes.join("")))) +
+    components("ConceptualModel", object("Plant/PlantModel", "PlantModel", content)) +
     components("Diagram", drawing(title, plant)));
+  const extension = xml("ClassExtension",{name:"FluidDraw",baseType:"Core/ConceptualObject"}, [...properties].map(name =>
+    xml("DataProperty",{name,lower:0,isOrdered:"true",isUnique:"false"},xml("DataTypeReference",{type:"Builtin/String"}))).join(""));
   const imports = ["Core", "Plant"].map(prefix => xml("Import", {prefix, source: "https://data.dexpi.org/models/2.0.1/" + prefix + ".xml"}));
-  return declaration + xml("Model", {name: "Drawing", uri: "urn:fluiddraw:" + Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8,"0")).join("")}, imports.join("") + model) + "\n";
+  return declaration + xml("Model", {name: "Drawing", uri: "urn:fluiddraw:" + Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8,"0")).join("")}, imports.join("") + extension + model) + "\n";
 }
 

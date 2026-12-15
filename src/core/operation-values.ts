@@ -3,7 +3,7 @@ import type { Operation, PropertyInput } from "./operation-schema";
 import type { Field } from "./values";
 import { lineRef, partRef } from "./references";
 import { setFluid, findFluid } from "./names";
-import { atmospherePsia, HOSE_FIELDS, LINE_FIELDS, marksOf, partFields, setEntries, valueEntry, withEndUse } from "./values";
+import { atmospherePsia, PART_FIELDS, LINE_FIELDS, marksOf, partFields, setEntries, valueEntry, withEndUse } from "./values";
 
 export function editValues(file: Schematic, op: Extract<Operation, {op: "set_line" | "set_part"}>) {
   let doc = file.doc;
@@ -32,8 +32,12 @@ export function editValues(file: Schematic, op: Extract<Operation, {op: "set_lin
   }
   const atm = atmospherePsia(doc.atmosphericPressure);
   if (!atm.ok) throw new Error(atm.reason);
-  const fields = op.op === "set_line" ? LINE_FIELDS : partFields(partRef(file,op.part).type,doc);
-  if (op.op === "set_part" && op.length !== undefined && fields !== HOSE_FIELDS) throw new Error("Choose a flexible hose to set its length.");
+  const part = op.op === "set_part" ? partRef(file,op.part) : undefined;
+  const fields: readonly Field[] = part ? partFields(part.type,doc,part) : LINE_FIELDS;
+  if (part && op.op === "set_part") for (const key of PART_FIELDS) {
+    if (op[key] !== undefined && !fields.includes(key))
+      throw new Error(`The ${part.type} does not offer the ${key} field.`);
+  }
   const properties: Partial<Record<Field, PropertyInput>> = op;
   for (const key of fields) {
     const input = properties[key];

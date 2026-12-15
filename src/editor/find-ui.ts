@@ -70,7 +70,7 @@ export function installFind(app: App, page: Page) {
     const narrow = () => page.size().w < 700;
     /** The view with the result in the middle of the free part of the window, at the same zoom. */
     function move(at: Vec) {
-      const room = page.room(true), left = win.node.getBoundingClientRect().right - canvas.getBoundingClientRect().left + 8;
+      const room = page.room(true), left = win.node.getBoundingClientRect().right - byId("stage").getBoundingClientRect().left + 8;
       // A narrow window has no room for two panels. The properties are hidden while Find is open there.
       const right = narrow() ? 10 : room.right;
       glide(app,centreView(restingView(app),at,page.size(),{...room,left:Math.max(room.left,left),right}),page.size());
@@ -167,6 +167,8 @@ export function installFind(app: App, page: Page) {
     },true);
     update();
     field.focus(); field.select();
+    // Makes the search list now, so that the first letter does not wait for it.
+    setTimeout(() => findResults(file,state,"",parentPath,0));
   }
 
   byId("find-button").addEventListener("click",open);

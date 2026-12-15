@@ -24,7 +24,7 @@
 .symbol-board>footer{height:64px;line-height:1.25}
 .symbol-board output{white-space:nowrap;font-variant-numeric:tabular-nums}
 .symbol-board .axes,.symbol-board .grid-line,.body-border,.connection-mark,.vertex,.midpoint,.symbol-marquee{vector-effect:non-scaling-stroke;stroke-width:1}
-.symbol-board .axes{stroke:var(--line-2);fill:none}
+.symbol-board .axes{stroke:var(--control);fill:none}
 .symbol-board .grid-line{stroke:var(--line);fill:none}
 .body-border{fill:none;stroke:var(--ink-3);stroke-dasharray:5 4}
 .connection-mark,.vertex,.midpoint{fill:var(--paper);stroke:var(--ink-2)}
@@ -51,6 +51,8 @@
 .symbol-edit-grid{display:grid;grid-template-columns:repeat(auto-fill,30px);gap:3px}
 .symbol-error,.symbol-warning{display:block;width:100%;padding:5px 0}
 .symbol-error{color:var(--stop)}
+.symbol-error::before{content:"\00d7  " / ""}
+.symbol-warning::before{content:"\25b3  " / ""}
 .symbol-error:hover,.symbol-warning:hover{color:var(--sand)}
 .symbol-real{background:var(--paper);color:var(--ink);border:1px solid var(--line-2);border-radius:6px;padding:6px;margin-top:6px}
 .symbol-turns{display:flex;flex-wrap:wrap;gap:6px;overflow:auto;max-height:260px}

@@ -97,7 +97,7 @@ export function installChildren(app:App,chrome:Chrome,drawings:Drawings) {
   function place(e:MouseEvent) {
     if (!armed || armed.load!==app.loads || app.childPath.length || app.revisionCompare) return;
     const {source,label}=armed; armed=undefined;
-    const r=canvas.getBoundingClientRect();
+    const r=byId("stage").getBoundingClientRect();
     safe(()=>{insertChild(app,source,label,dragPoint(toPage(app.view,[e.clientX-r.left,e.clientY-r.top]),e.altKey));
       canvas.focus({preventScroll:true});
       app.message("Inserted "+source.title+", revision "+label+".");});

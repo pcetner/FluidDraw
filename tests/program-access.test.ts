@@ -63,10 +63,10 @@ it("renders every style and uses the effective state, theme and escaped user tex
     {op: "set_title", title: "<script>test</script>"}], drainMode);
   for (const style of ["custom", "iso1219", "isa"] as const) {
     const svg = renderSvg({...hostile, style}, "Drain mode", "dark");
-    for (const value of ["&lt;script&gt;&amp;&quot;&apos;", "#131312", "#84a9c4", "#b02323", "#2f7d52", "rotate(90)", "font-family="]) expect(svg).toContain(value);
+    for (const value of ["&lt;script&gt;&amp;&quot;&apos;", "#131312", "#84a9c4", "#c23737", "#2f7d52", "rotate(90)", "font-family="]) expect(svg).toContain(value);
     expect(svg).not.toMatch(/<script|undefined|NaN|Infinity|url\(/);
   }
-  expect(renderSvg(newSchematic())).toContain("#fafaf9");
+  expect(renderSvg(newSchematic())).toContain("#ffffff");
   expect(() => renderSvg(hostile, "missing")).toThrow(/Choose one/);
 });
 
@@ -103,7 +103,7 @@ it("uses the shared page colors in both themes and keeps core imports independen
     for (const key of ["paper", "ink", "water", "go-fill", "stop-fill"]) {
       const color = new RegExp("--" + key + ":\\s*(#[a-f0-9]+)").exec(themes[index]!)?.[1];
       expect(color).toBeDefined();
-      expect(svg).toContain(color);
+      expect(svg).toContain(theme === "light" && key === "paper" ? "#ffffff" : color);
     }
   }
   const core = import.meta.glob<string>("../src/core/**/*.ts", {eager:true, query:"?raw", import:"default"});

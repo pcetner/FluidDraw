@@ -12,13 +12,14 @@ import { endName } from "./references";
 import { allTypes, partType } from "./parts";
 import { compareStates, defaultState, levelsIn, positionOf } from "./states";
 import { duration } from "./levels";
-import { LABELS, LINE_FIELDS, partFields } from "./values";
+import { controls, partOptions } from "./part-types/fields";
+import { fieldLabel, LINE_FIELDS, partFields } from "./values";
 import type { Field, Values } from "./values";
 import { DEFAULT_ATMOSPHERE_PSIA } from "./units";
 
-function values(item: Values, fields: readonly Field[]): string {
+function values(item: Values, fields: readonly Field[], part = false): string {
   return fields.flatMap((key) => item[key]?.map(({value, marks}) =>
-    ` ${LABELS[key]} is ${value}${marks.length ? " (" + marks.join(", ") + ")" : ""}.`) ?? []).join("");
+    ` ${fieldLabel(key,part)} is ${value}${marks.length ? " (" + marks.join(", ") + ")" : ""}.`) ?? []).join("");
 }
 
 function flowLabels(file: Schematic, prefix="", title=""): {id:string; from:string; to:string}[] {
@@ -57,7 +58,7 @@ export function describe(file: Schematic, scope=""): string {
     }
     const type = partType(part, doc);
     const title = type.type === "aodd-pump" ? type.name : type.name.toLowerCase();
-    out.push(`${name(part.id)} is ${/^[aeiou]/i.test(title) ? "an" : "a"} ${title} (${scope}${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, partFields(part.type,doc))}`);
+    out.push(`${name(part.id)} is ${/^[aeiou]/i.test(title) ? "an" : "a"} ${title} (${scope}${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its " + (partOptions(part.type,doc).includes("normal") ? controls.normal.toLowerCase() : "normal position") + " is " + part.normal + "." : ""}${values(part, partFields(part.type,doc,part),true)}`);
     if (part.tank && builtInType(part.type,doc) === "tank") {
       const t = part.tank;
       out.push(`  It uses the ${tankLooks[t.shape].toLowerCase()} look and measures ${t.width} by ${t.height} grid steps.`,
@@ -72,6 +73,7 @@ export function describe(file: Schematic, scope=""): string {
       const paths = position.paths.filter(path => path.length > 1).map(path => path.join(" and "));
       out.push(`  In ${position.name}, ${paths.length ? "flow connects " + paths.join(", ") : "all ports are closed"}.`);
     }
+    if (part.parentPort) out.push("  Its parent port is "+part.parentPort.name+".");
     if (part.connectorName) out.push('  Its connector name is "' + part.connectorName + '".');
     for (const {name: port} of type.ports) {
       const end = {part: part.id, port};

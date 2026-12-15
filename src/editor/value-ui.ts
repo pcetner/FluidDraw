@@ -1,5 +1,5 @@
 import { writeValue } from "../core/units";
-import { LABELS, marksOf, unitField } from "../core/values";
+import { fields, marksOf } from "../core/values";
 import type { App } from "./app";
 import { button, element } from "./dom";
 import type { Draft, ValueRow } from "./value-actions";
@@ -19,7 +19,7 @@ export function valueSection(app: App) {
 
   function edit(row: ValueRow, opener: HTMLButtonElement): void {
     cancel();
-    const selected = app.selected(), key = row.key, label = LABELS[key];
+    const selected = app.selected(), key = row.key, label = row.label, kind = fields[key].kind;
     const box = element("div", "edit-box value-edit");
     const drafts = row.entries?.length ? row.entries.map((e, i) => draftFor(app.doc, key, e, i)) : [draftFor(app.doc, key)];
     const loads = app.loads;
@@ -75,9 +75,9 @@ export function valueSection(app: App) {
       group.setAttribute("role", "group");
       group.setAttribute("aria-label", `${label}, value ${index + 1}`);
       const name = `${label}, value ${index + 1}`, reason = element("p", "note problem");
-      if (unitField(key)) {
+      if (kind) {
         const initial = draft.text && draft.unit ? {value:draft.text, unit:draft.unit, marks:[]} : undefined;
-        const control = unitControl(key, name, initial, pressureOf(app.doc), value => {
+        const control = unitControl(kind, name, initial, pressureOf(app.doc), value => {
           draft.text = value ? writeValue(value) : "";
           draft.unit = value?.unit;
           dirty = true;
@@ -108,7 +108,7 @@ export function valueSection(app: App) {
           if (!validControls()) { input.checked = draft.marks.includes(mark); return; }
           draft.marks = input.checked ? [...draft.marks, mark] : draft.marks.filter((m) => m !== mark);
           dirty = true;
-          if (unitField(key)) persist();
+          if (kind) persist();
         });
         check.append(input, app.doc.extraMarks?.includes(mark) ? mark : mark[0]!.toUpperCase() + mark.slice(1));
         checks.append(check);
@@ -121,7 +121,7 @@ export function valueSection(app: App) {
         if (!validControls()) return;
         drafts.splice(index, 1);
         dirty = true;
-        if (unitField(key)) persist();
+        if (kind) persist();
         if (drafts.length) fill(Math.min(index, drafts.length - 1)); else { controls.length = 0; finish(true); }
       });
       group.append(remove);
@@ -137,7 +137,7 @@ export function valueSection(app: App) {
         fill(drafts.length - 1);
       });
       box.replaceChildren(...drafts.map(entry), add);
-      const field = box.querySelectorAll<HTMLInputElement>(".value-pair input")[index]!;
+      const field = box.querySelectorAll<HTMLElement>(".value-entry")[index]!.querySelector<HTMLInputElement>(".value-pair input")!;
       field.focus();
       field.select();
       rebuilding = false;
@@ -202,7 +202,7 @@ export function valueSection(app: App) {
         summary.append(line);
         if (value.note) summary.append(element("small", "muted", value.note));
       }
-      b.replaceChildren(element("span", "value-label", LABELS[row.key]), summary);
+      b.replaceChildren(element("span", "value-label", row.label), summary);
       b.onclick = () => {
         update();
         const current = valueRows(app).find((r) => r.key === row.key);

@@ -78,7 +78,7 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navig
   }
   await canvas.focus(); await page.keyboard.press("p");
   const tile=page.locator(".child-library").getByRole("button",{name:"Filter skid",exact:true});
-  await tile.dragTo(canvas,{targetPosition:{x:width*0.65,y:height*0.65}});
+  await tile.dragTo(page.locator("#stage"),{targetPosition:{x:width*0.65,y:height*0.65}});
   await page.waitForFunction(()=>window.fluiddraw.document().parts.length===4);
   await side.getByLabel("Use name").fill("Filter skid B");await side.getByLabel("Use name").press("Enter");
   // Commit a state and click Show as before the next animation frame.
@@ -310,8 +310,8 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     await page.locator(".found-mark").first().waitFor();
     const opacity=selector=>page.locator(selector).first().evaluate(n=>Number(getComputedStyle(n).opacity));
     assert.equal(await opacity("#parts>.part.found"),1);
-    assert.ok(await opacity("#parts>.part:not(.found,.holds-found)")<0.5);
-    assert.ok(await opacity("#lines>.line:not(.found)")<0.5);
+    assert.ok(await opacity("#parts>.part:not(.found,.holds-found)")<1);
+    assert.ok(await opacity("#lines>.line:not(.found)")<1);
     await shot(page,"find-typed-"+width);
     // Find has the place of the parts library.
     const popup=await dialog.boundingBox(), top=await page.locator("#top").boundingBox();

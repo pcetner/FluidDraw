@@ -20,6 +20,7 @@ interface Options {
   save(value: string): void;
   /** Scoped rule for the drawing item. A preview never enters the undo history. */
   rule(cssColor: string): string;
+  displayPaint?(value: string): string;
   automatic?(): string;
 }
 
@@ -39,7 +40,7 @@ export function colorControl(label: string, options: Options) {
   trigger.append(sample,name);
   node.append(trigger,pop,preview);
 
-  const css = (v: string) => v ? paint(v) : options.automatic?.() ?? cssToken("ink");
+  const css = (v: string) => v ? paint(options.displayPaint?.(v) ?? v) : options.automatic?.() ?? cssToken("ink");
   const show = (v: string) => { preview.textContent = options.rule(css(v)); sample.style.background = css(v); };
   function sync(title = label) {
     label = title;
@@ -86,7 +87,7 @@ export function colorControl(label: string, options: Options) {
     function swatch(v: string, title: string) {
       const b = button("color-swatch","",title);
       b.setAttribute("aria-label",title);
-      b.style.background = paint(v);
+      b.style.background = css(v);
       b.addEventListener("focus",() => show(v));
       b.addEventListener("blur",restore);
       b.addEventListener("pointerenter",() => show(v));

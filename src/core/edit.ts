@@ -5,6 +5,7 @@ import { cleanSections, sectionSource } from "./section";
 import { GRID } from "./geometry";
 import type { Angle, Document, End, Line, Part, Selection, Vec } from "./model";
 import { joinValues, splitValues } from "./values";
+import { offersNormal } from "./part-types/fields";
 import { builtInType, findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
 import { hasLineBetween, linesAt, portIsFree, sameEnd } from "./connect";
 import { ANGLES, STUB, add, distance, dot, endPosition, repairLine, inRect, nearestOnRoute, partPort, partPorts, rectOf, resolveEnd, rotate, same, sameRoute, scale, simplify, snapToGrid, sub, throughPairs, turn } from "./geometry";
@@ -112,6 +113,7 @@ export function setNormal(doc: Document, ids: readonly string[], normal: string 
   let changed = false;
   const parts = doc.parts.map((p) => {
     if (!chosen.has(p.id) || p.normal === normal) return p;
+    if (!offersNormal(p,doc)) return p;
     if (normal !== undefined && findPosition(p.type, normal, doc)?.normal === undefined) return p;
     changed = true;
     const { normal: _old, ...rest } = p;

@@ -7,7 +7,7 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, drawingNotes, sections, parts, junctions, lines, states, revisions, children, library |
 | Last identifiers | part, junction, line, state |
 | Fluid | id, name, letter, color |
-| Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, parentPort, size, pressureRating, makerModel, length |
+| Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, parentPort, size, pressureRating, length, makerModel, ratedFlow, ratedHead, dischargePressure, setPressure, pressureRange, temperatureRange, flowRange, levelRange, conductivityRange, filterRating, bore, largeEndSize, smallEndSize |
 | Section | id, name, members, outline, collapsed, box, portNames, bends |
 | Note | id, kind, at, width, height, fill, stroke, weight, dashed, noOutline, textPosition, textSize, text, layer |
 | Junction | id, at |
@@ -46,6 +46,10 @@ Set a mark with `{"op":"set_line","line":"l3","toUse":"supply"}`. Use `fromUse` 
 | pump | in, out | running, stopped |
 | aodd-pump | in, out, air | running, stopped |
 | tank | top, bottom, left, right | none |
+| filter | in, out | none |
+| last-chance-filter | in, out, inlet gauge, outlet gauge | none |
+| water-softener | in, out | none |
+| reverse-osmosis-unit | RO in, RO out, Reject, Flush | none |
 | ball-valve | a, b | open, closed |
 | automated-ball-valve | a, b | open, closed |
 | three-way-ball-valve | a, b, common | a, b |
@@ -56,19 +60,15 @@ Set a mark with `{"op":"set_line","line":"l3","toUse":"supply"}`. Use `fromUse` 
 | pressure-gauge | process | none |
 | temperature-gauge | process | none |
 | flow-meter | in, out | none |
-| conductivity-sensor | process | none |
 | flow-sensor | in, out | none |
+| conductivity-sensor | process | none |
 | level-transmitter | process | none |
 | pressure-transducer | process | none |
-| filter | in, out | none |
-| last-chance-filter | in, out, inlet gauge, outlet gauge | none |
-| water-softener | in, out | none |
-| reverse-osmosis-unit | RO in, RO out, Reject, Flush | none |
 | flexible-hose | in, out | none |
+| hose-reel | in, out | none |
 | pipe-cap | in | none |
 | reducer | in, out | none |
 | off-page-connector | port | none |
-| hose-reel | in, out | none |
 | qd-coupling | in, out | connected, disconnected |
 | orifice | in, out | none |
 | muffler | in | none |

@@ -24,7 +24,7 @@ const help = `FluidDraw reads and writes local schematic files. Each command acc
   fluiddraw flow loop.fluid.json [--state "Drain mode"]
   fluiddraw render loop.fluid.json --state "Drain mode" --theme dark --units metric --flow show --sections open --out drawing.svg
   fluiddraw export loop.fluid.json --format dexpi|proteus|epanet [--state name] [--system line-id] [--units metric|US] [--out file]
-  fluiddraw export loop.fluid.json --format pdf [--paper letter|tabloid] [--state name | --states json-list] [--flow show|hide] [--out file.pdf]
+  fluiddraw export loop.fluid.json --format pdf [--paper letter|tabloid] [--state name | --states json-list] [--flow show|hide] [--sections open|saved] [--out file.pdf]
   fluiddraw diff old.fluid.json loop.fluid.json
   fluiddraw list_children loop.fluid.json
   fluiddraw add_child loop.fluid.json skid.fluid.json 3 --name "Filter skid A" --x 200 --y 100
@@ -58,7 +58,7 @@ async function main(args: string[]) {
   if (!args.length) throw new Usage(help);
   if (args.includes("--help") || args[0] === "help") { console.log(help); return 0; }
   const [cmd, ...rest] = args;
-  const flags = cmd === "add_child" ? ["name","x","y"] : cmd === "export" ? ["format", "state", "states", "paper", "flow", "system", "units", "out"] : cmd === "render" ? ["state", "theme", "units", "flow", "sections", "out"] : cmd === "new" ? ["title"] : cmd === "save_revision" ? ["label", "author", "changes"] : [];
+  const flags = cmd === "add_child" ? ["name","x","y"] : cmd === "export" ? ["format", "state", "states", "paper", "flow", "sections", "system", "units", "out"] : cmd === "render" ? ["state", "theme", "units", "flow", "sections", "out"] : cmd === "new" ? ["title"] : cmd === "save_revision" ? ["label", "author", "changes"] : [];
   const {options, positional} = argumentsOf(rest, [...flags, ...(cmd==="layout" ? ["mode"] : cmd==="flow" ? ["state"] : []), "root"]);
   const count = cmd === "set_child_state" ? 4 : ["set_child_display","add_child","compare"].includes(cmd!) ? 3 : cmd === "edit" || cmd === "diff" ? 2 : cmd === "types" ? Math.min(1, positional.length) : ["format", "mcp"].includes(cmd!) ? 0 : 1;
   if (cmd === "layout" && !positional.length) throw new Usage("Give the drawing path followed by any part names.");

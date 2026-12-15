@@ -2,6 +2,8 @@
 // in which a symbol is drawn. Nothing here knows the markup of the page.
 
 import type { TypeContext, PartType } from "../core/model";
+import { DEFAULT_NAMING, lettersOf } from "../core/names";
+import { builtInType } from "../core/model";
 import type { Group } from "../core/parts";
 import { groupsOf, libraryWords, typesIn } from "../core/parts";
 
@@ -23,14 +25,15 @@ export const viewBox = (frame: Frame): string => `${frame.x} ${frame.y} ${frame.
 
 export interface LibraryGroup { readonly group: Group; readonly types: readonly PartType[] }
 
-/**
- * The groups of the library with the part types whose name has the text of
- * the search. Capital letters and spaces at the ends do not count. A group
- * with no such type is left out. An empty search gives every type.
- */
+export function matchesWords(query: string, ...terms: (string | undefined)[]): boolean {
+  const words = query.toLowerCase().trim().split(/[\s-]+/);
+  const names = terms.map(term => (term ?? "").toLowerCase().replace(/[-\s]/g,""));
+  return words.every(word => names.some(name => name.includes(word)));
+}
 export function findTypes(query: string, doc?: TypeContext): LibraryGroup[] {
-  const text = query.trim().toLowerCase();
   return groupsOf(doc)
-    .map((group) => ({ group, types: typesIn(group.id, doc).filter((type) => [type.name, type.letters, libraryWords(type.type)].some(word => word?.toLowerCase().includes(text))) }))
+    .map((group) => ({ group, types: typesIn(group.id, doc).filter(type => {
+      return matchesWords(query,type.name,type.type,lettersOf(DEFAULT_NAMING,type.type,doc),builtInType(type.type,doc) && libraryWords(type.type));
+    }) }))
     .filter((entry) => entry.types.length > 0);
 }

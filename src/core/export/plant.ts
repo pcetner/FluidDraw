@@ -1,9 +1,10 @@
 import type { Schematic } from "../file";
 import { partBounds, partPorts, rectOf, routeBetween } from "../geometry";
-import { builtInType, findPart, type End, type Part, type Rect, type Vec } from "../model";
+import { builtInType, findPart, type End, type Line, type Part, type Rect, type Vec } from "../model";
 import { fluidColor, partNames } from "../names";
 import { partType } from "../parts";
 import { positionOf } from "../states";
+import { readCapacity, writeValue } from "../units";
 import { LINE_FIELDS, partFields, type Values, type Field } from "../values";
 import { light, symbolGraphics, type Graphic } from "./graphics";
 import { drawingPrefix, exportView, hasDrawingNotes } from "./drawing";
@@ -30,19 +31,19 @@ export const classifications: Readonly<Record<string, Mapping>> = {
   "reverse-osmosis-unit": fitting("PipeFitting", true), "qd-coupling": fitting("PipeCoupling"), "off-page-connector": {kind: "connector", cls: "FlowInPipeOffPageConnector"},
 };
 
-export type Fields = Record<string, string>;
+export type Fields = Record<string, string | readonly string[]>;
 function values(source: Values, keys: readonly Field[]): Fields {
   const result: Fields = {};
   for (const key of keys) {
     const entries = source[key];
-    if (entries?.length) result[key] = entries.map(e => e.value + (e.marks.length ? " [" + e.marks.join(", ") + "]" : "")).join(" | ");
+    if (entries?.length) result[key] = entries.map(e => e.value + (e.marks.length ? " [" + e.marks.join(", ") + "]" : ""));
   }
   return result;
 }
 
 export interface Port {id: string; name: string; at: Vec; owner: string; index: number; size?: string}
 export interface Item extends Mapping {
-  id: string; name: string; at: Vec; ports: Port[]; fields: Fields; graphics: Graphic[];
+  id: string; name: string; at: Vec; ports: Port[]; fields: Fields & {sourceId?:string}; graphics: Graphic[];
   partners: string[]; connectorName?: string;
 }
 export interface Segment {
@@ -72,12 +73,15 @@ export function plantGraph(source: Schematic, state: string): Plant {
     const prefix = drawingPrefix(p.id), local = view.sources.get(prefix);
     const original = local ? findPart(local.file.doc, p.id.slice(prefix.length))! : p;
     const graphics = local ? symbolGraphics(local.file, {...original, at: p.at, angle: p.angle}, local.state, true) : symbolGraphics(file, p, state);
-    const item: Item = {...mapping, id, name, at: p.at, fields: {sourceId: p.id, partType: original.type, tag: name, ...values(p, partFields(p.type, doc))},
+    const item: Item = {...mapping, id, name, at: p.at, fields: {sourceId: p.id, partType: original.type, tag: name, ...values(p, partFields(p.type, doc,p))},
       ports: [], graphics, partners: []};
     const box = partBounds(p, doc);
     const shown = positionOf(file.states, state, p, doc)?.position;
     if (shown) item.fields.position = shown;
     if (p.normal) item.fields.normal = p.normal;
+    if (p.parentPort) item.fields.parentPort = p.parentPort.name;
+    if (type === "tank" && p.tank?.capacity) item.fields.capacity = writeValue(readCapacity(p.tank.capacity));
+    if (type === "tank" && p.tank) item.fields.use = p.tank.use;
     item.graphics.push({text: name, size: 8, at: [(box.x0 + box.x1) / 2, box.y1 + 8]});
     if (mapping.general) notes.push("The " + partType(p, doc).name.toLowerCase() + " " + name + " was exported as a general item.");
     if (mapping.kind === "connector") {
@@ -93,7 +97,7 @@ export function plantGraph(source: Schematic, state: string): Plant {
       const node = id + "N" + (j + 1);
       const owner = mapping.kind === "equipment" ? node + "Z" : mapping.kind === "instrument" ? id + "Tap" : id;
       const point = {id: node, name: port.name, at: port.at, owner, index: mapping.kind === "equipment" ? 1 : j + 1,
-        size: portSizes.get(portKey(p.id, port.name)) ?? p.size?.[0]?.value};
+        size: (type === "reducer" ? (port.name === "in" ? p.largeEndSize : p.smallEndSize)?.[0]?.value : undefined) ?? portSizes.get(portKey(p.id, port.name)) ?? p.size?.[0]?.value};
       ports.set(portKey(p.id, port.name), point);
       item.ports.push(point);
     }
@@ -114,6 +118,10 @@ export function plantGraph(source: Schematic, state: string): Plant {
       fields: {}, ports: [], graphics: [], partners: []};
     return [j.id, item];
   }));
+  const originalLines = new Map<string,Line>();
+  for (const [prefix,source] of view.sources) for (const line of source.file.doc.lines) {
+    if ([line.from,line.to].some(end => "point" in end && end.parentPort)) originalLines.set(prefix+line.id,line);
+  }
   const segmentByLine = new Map<string, Segment>();
   function endpoint(end: End, segment: Segment): Port | undefined {
     if ("part" in end) return ports.get(portKey(end.part, end.port));
@@ -129,6 +137,11 @@ export function plantGraph(source: Schematic, state: string): Plant {
     const fluid = file.fluids.find(f => f.id === line.fluid);
     const segment: Segment = {id: "S" + ++count, name: line.id, fluid: fluid?.name, ink: fluidColor(fluid, light("water"), light("air")) ?? light("ink"),
       size: line.size?.[0]?.value, fields: values(line, LINE_FIELDS), route: routeBetween(doc, line.from, line.to, line.bends), items: []};
+    const original = originalLines.get(line.id) ?? line;
+    for (const side of ["from","to"] as const) {
+      const end = original[side];
+      if ("point" in end && end.parentPort) segment.fields[side+"ParentPort"] = end.parentPort.name;
+    }
     segment.from = endpoint(line.from, segment);
     segment.to = endpoint(line.to, segment);
     segmentByLine.set(line.id, segment);

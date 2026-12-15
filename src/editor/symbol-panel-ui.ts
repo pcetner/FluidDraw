@@ -343,6 +343,7 @@ export function symbolPanel(edit: SymbolTools, drawing: Drawing, refresh: (field
     for (const item of items) {
       const row = action(item.text,() => selectCause(item.cause));
       row.className = item.error ? "symbol-error" : "symbol-warning";
+      row.setAttribute("aria-description",item.error ? "Error" : "Warning");
       checks.append(row);
     }
     if (!items.length) checks.append(element("p","note","The symbol is ready to save."));

@@ -315,6 +315,6 @@ test("Compare makes text boxes and outlines faint, and only the changed part sta
   await page.getByRole("button",{name:"Compare",exact:true}).click();
   await page.locator(".differ-label").first().waitFor();
   const opacity = selector => page.locator(selector).evaluateAll(list => list.map(n => getComputedStyle(n).opacity));
-  assert.deepEqual(await opacity(".drawing-note"),["0.2","0.2"]);
-  assert.deepEqual(await opacity("#parts > .part"),["0.2","1"]);
+  assert.deepEqual(await opacity(".drawing-note"),["0.95","0.95"]);
+  assert.deepEqual(await opacity("#parts > .part"),["0.95","1"]);
 });

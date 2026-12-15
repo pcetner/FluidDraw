@@ -1,6 +1,6 @@
 import { commands, isMac, keysFor, refusedKey } from "./commands";
 import type { Bindings, CommandId } from "./commands";
-import { unitsFor } from "../core/units";
+import { commonUnits, unitGroup, unitsFor } from "../core/units";
 import type { UnitId, ValueKind } from "../core/units";
 
 export const OPTIONS_KEY = "fluiddraw-options";
@@ -49,7 +49,7 @@ export function validateOptions(input: unknown, mac = isMac): Options {
       } else taken.set(token,c.id);
     }
   } while (changed);
-  for (const kind of ["size","length","capacity","pressure"] as const) {
+  for (const kind of new Set((Object.keys(commonUnits) as ValueKind[]).map(unitGroup))) {
     const unit = unitsFor(kind).find(u => u.id === units[kind]);
     if (unit) lastUnits[kind] = unit.id;
   }
@@ -105,11 +105,10 @@ export function keyHint(id: CommandId, label: string) {
   return keys ? label+" ("+keys+")" : label;
 }
 export function defaultUnit(kind: ValueKind): UnitId {
-  const {units,lastUnits} = options.get();
-  const group = kind === "pressureRating" ? "pressure" : kind;
-  const us = {capacity:"gal", size:"in", length:"ft", pressure:"psig"} as const;
-  const metric = {capacity:"L", size:"mm", length:"m", pressure:"barg"} as const;
-  return units === "metric" ? metric[group] : units === "last" ? lastUnits[group] ?? us[group] : us[group];
+  const {units,lastUnits} = options.get(), group = unitGroup(kind), common = commonUnits[group];
+  if (units === "last") return lastUnits[group] ?? common[0]!;
+  // The rating of a filter is in micrometers in both systems.
+  return group !== "filterRating" && common.find(id => unitsFor(group).some(u => u.id === id && u.system === units)) || common[0]!;
 }
 export const labelFactor = () => ({small:.8, normal:1, large:1.3})[options.get().labels];
 export function animationFactor(speed = options.get().animation,

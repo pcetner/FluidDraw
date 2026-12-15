@@ -51,7 +51,8 @@ test("the Flow button shows the pipes that carry flow in the open state", async 
   await page.waitForTimeout(150);
   assert.notEqual(await offset(),first);
   const faint = await page.locator("#lines .line").evaluateAll(l => l.map(n => getComputedStyle(n).opacity));
-  assert.deepEqual(faint,["1","1","0.3"]);
+  assert.deepEqual(faint,["1","1","0.94"]);
+  assert.equal(await page.locator("#lines .line").last().evaluate(n=>getComputedStyle(n).strokeWidth),"1.5px");
   await page.getByRole("button",{name:"Compare",exact:true}).click();
   await page.locator(".differ-label").waitFor();
   assert.deepEqual(await counts(page),[0,0]);

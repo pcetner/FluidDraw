@@ -2,6 +2,7 @@ import type { Document, End, Part } from "./model";
 import { builtInType } from "./model";
 import { checkTank, clampPlace, legacyTank, tankBounds, tankSchema } from "./part-geometry";
 import { normalise, replacePart } from "./edit";
+import { partOptions } from "./part-types/fields";
 import { readCapacity, writeValue } from "./units";
 import { add, inRect, partBounds, partPorts, portPosition } from "./geometry";
 import { equalData } from "./json";
@@ -25,7 +26,7 @@ export function readPartSettings(type: string | undefined, raw: Record<string, u
     checkTank(settings.tank);
   }
   if (symbolSize !== undefined) {
-    if (type !== "ball-valve" && type !== "automated-ball-valve" && type !== "pressure-gauge")
+    if (!type || !partOptions(type).includes("symbolSize"))
       throw new Error("Only ball valves and pressure gauges have a symbol size setting.");
     if (symbolSize !== "normal" && symbolSize !== "small" && !(type !== "pressure-gauge" && symbolSize === "smallest"))
       throw new Error(type === "pressure-gauge" ? "Choose Normal or Small for a pressure gauge." : "Choose Normal, Small, or Smallest for a ball valve.");

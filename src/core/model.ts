@@ -33,7 +33,7 @@ export const permanentId = () => globalThis.crypto?.randomUUID?.() ??
   Date.now().toString(36) + Math.random().toString(36).slice(2);
 export const childLink = Symbol("child revision");
 export interface ParentPort { readonly id: string; readonly name: string }
-export interface Part extends Pick<Values, "size" | "pressureRating" | "makerModel" | "length"> {
+export interface Part extends Pick<Values, Exclude<keyof Values,"material" | "pressure">> {
   readonly [childLink]?: import("./child").ChildLink;
   readonly parentPort?: ParentPort;
   readonly id: string;

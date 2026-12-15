@@ -341,6 +341,7 @@ describe("step 3: positions on the page", () => {
 
   it("sets and clears the normal position, which does not depend on the state", () => {
     const app = plant();
+    app.commit({...app.doc,parts:app.doc.parts.map(p => p.id === "p2" ? {...p,type:"automated-ball-valve"} : p)});
     addNewState(app);
     setNormalPosition(app, [part(app, "p2"), part(app, "p1")], "closed");
     expect(app.doc.parts.map((p) => p.normal)).toEqual([undefined, "closed", undefined, undefined]);
@@ -362,7 +363,7 @@ describe("step 3: the position card", () => {
     expect(card(app)).toBeNull();
   });
 
-  it("shows one valve in the Default State: its name, its position and its normal position", () => {
+  it("shows the state position of a new manual valve", () => {
     const app = plant();
     app.select(["p2"]);
     expect(card(app)).toMatchObject({
@@ -371,10 +372,10 @@ describe("step 3: the position card", () => {
       positions: [{ id: "open", label: "Open", role: "go", current: true }, { id: "closed", label: "Closed", role: "stop", current: false }],
       follow: "default",
       followText: "",
-      normal: [{ id: null, label: "Not set", current: true }, { id: "open", label: "Open (NO)", current: false }, { id: "closed", label: "Closed (NC)", current: false }],
+      normal: null,
     });
     setNormalPosition(app, selectedParts(app), "open");
-    expect(card(app)!.normal!.map((c) => c.current)).toEqual([false, true, false]);
+    expect(card(app)!.normal).toBeNull();
   });
 
   it("says whether the state on the screen sets the position or follows the Default State", () => {
@@ -404,7 +405,7 @@ describe("step 3: the position card", () => {
     expect(card(app)!.positions.map((c) => c.current)).toEqual([false, true]);
     expect(card(app)!.follow).toBe("set");
     setNormalPosition(app, [part(app, "p3")], "closed");
-    expect(card(app)!.normal!.map((c) => c.current)).toEqual([false, false, false]);
+    expect(card(app)!.normal).toBeNull();
   });
 
   it("shows nothing for parts of several types, and the key still switches each part", () => {

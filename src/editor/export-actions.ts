@@ -1,10 +1,16 @@
 import { exportDrawing, formats, fluidSystems, type Format } from "../core/export";
+import { uses } from "../core/child";
+import { childLink } from "../core/model";
 import type { Schematic } from "../core/file";
 import { pdfExport } from "../core/export/pdf";
 import type { App } from "./app";
 import { button, element } from "./dom";
 import { fileName } from "./drawings";
 import { menuLine, openWindow, type Menu } from "./overlay-ui";
+
+/** True if the drawing, or a drawing in it, has a collapsed section. */
+const hasCollapsed = (file: Schematic): boolean => !!file.doc.sections?.some(s => s.collapsed)
+  || uses(file).some(use => use[childLink].display === "in-place" && hasCollapsed(use[childLink].copy));
 
 type Download = (name: string, content: BlobPart, mime: string) => void;
 
@@ -96,11 +102,12 @@ function pdfWindow(file: Schematic, showFlow: boolean, save: Download) {
   const checks = file.states.map(s => check(states, s.name, true));
   states.addEventListener("change", () => { download.disabled = !checks.some(c => c.checked); });
   const flow = check(body, "Show flow arrows", showFlow);
+  const sections = hasCollapsed(file) ? check(body, "Show the parts of collapsed sections", false) : undefined;
   const win = openWindow({title: "PDF", width: 420, body: [body], footer: [download]});
   download.addEventListener("click", () => {
     try {
       const result = pdfExport(file, {date: new Date(), paper: paper.value === "tabloid" ? "tabloid" : "letter",
-        states: file.states.filter((_,i) => checks[i]!.checked).map(s => s.id), flow: flow.checked});
+        states: file.states.filter((_,i) => checks[i]!.checked).map(s => s.id), flow: flow.checked, sections: sections?.checked ? "open" : "saved"});
       const name = fileName(file.title, ".pdf");
       save(name, result.bytes, "application/pdf");
       try { localStorage.setItem(key, paper.value); } catch { /* Storage can be unavailable. */ }

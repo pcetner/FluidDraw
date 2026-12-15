@@ -1,5 +1,5 @@
 import { defaultUnit, options } from "./options";
-import { commonUnits, convertValue, isFeetAndInches, readValue, unitsFor, writeValue } from "../core/units";
+import { commonUnits, convertValue, isFeetAndInches, isRange, readValue, unitGroup, unitsFor, writeValue } from "../core/units";
 import type { UnitId, UnitValue, ValueKind } from "../core/units";
 import { button, element } from "./dom";
 
@@ -15,13 +15,23 @@ export function unitControl(kind: ValueKind, label: string, initial: UnitValue |
   message.id = `unit-message-${++nextId}`;
   message.setAttribute("role", "status");
   field.id = `unit-number-${nextId}`;
-  field.setAttribute("aria-label", label);
+  const upper = isRange(kind) ? element("input","field") : undefined;
+  field.setAttribute("aria-label", upper ? label+" from" : label);
+  if (upper) {
+    upper.setAttribute("aria-label",label+" to");
+    field.placeholder = "From";
+    upper.placeholder = "To";
+  }
+  const inputs = upper ? [field,upper] : [field];
+  const typed = () => upper && (field.value || upper.value) ? field.value+" to "+upper.value : field.value;
   select.setAttribute("aria-label", "Unit for " + label.toLowerCase());
-  for (const control of [field, select]) control.setAttribute("aria-describedby", message.id);
-  pair.append(field, select);
+  for (const control of [...inputs, select]) control.setAttribute("aria-describedby", message.id);
+  pair.append(field);
+  if (upper) pair.append(element("span","range-to","to"),upper);
+  pair.append(select);
   node.append(pair, message);
   const units = unitsFor(kind), common = commonUnits[kind];
-  const memory = kind === "pressureRating" ? "pressure" : kind;
+  const memory = unitGroup(kind);
   let saved = initial, savedUnit = initial?.unit ?? defaultUnit(kind);
   let dirty = false;
 
@@ -33,17 +43,19 @@ export function unitControl(kind: ValueKind, label: string, initial: UnitValue |
       return option;
     }));
     select.value = id;
-    select.disabled = kind === "length" && isFeetAndInches(field.value);
+    select.disabled = isFeetAndInches(field.value) && (kind === "length" || kind === "head" || kind === "bore");
   }
   function feedback(reason = ""): void {
     message.textContent = reason;
     pair.classList.toggle("invalid", !!reason);
-    field.setAttribute("aria-invalid", String(!!reason));
+    for (const input of inputs) input.setAttribute("aria-invalid", String(!!reason));
     select.setAttribute("aria-invalid", String(!!reason));
   }
   function restore(): void {
     dirty = false;
-    field.value = saved?.value ?? "";
+    const text = saved?.value ?? "";
+    field.value = upper ? text.split(" to ")[0]! : text;
+    if (upper) upper.value = text.split(" to ")[1] ?? "";
     showUnit(savedUnit);
     feedback();
     node.dataset.saved = saved ? writeValue(saved) : "";
@@ -60,24 +72,25 @@ export function unitControl(kind: ValueKind, label: string, initial: UnitValue |
   function finish(): boolean {
     if (!dirty) return true;
     const id = select.value as UnitId;
-    if (!field.value.trim()) return accept(undefined, id);
-    const parsed = readValue(field.value, kind, id, atmosphere);
+    if (!typed().trim()) return accept(undefined, id);
+    const parsed = readValue(typed(), kind, id, atmosphere);
     if (!parsed.ok) { feedback(parsed.reason); return false; }
-    if (field.value.includes("[")) { feedback("Enter only the number and its unit here."); return false; }
+    if (typed().includes("[")) { feedback("Enter only the number and its unit here."); return false; }
     return accept(parsed.value, parsed.value.unit);
   }
   restore();
-  field.addEventListener("input", () => {
+  for (const input of inputs) input.addEventListener("input", () => {
     dirty = true;
-    select.disabled = kind === "length" && isFeetAndInches(field.value);
+    select.disabled = isFeetAndInches(field.value) && (kind === "length" || kind === "head" || kind === "bore");
     feedback();
   });
-  field.addEventListener("blur", event => {
+  for (const input of inputs) input.addEventListener("blur", event => {
+    if (upper && inputs.includes(event.relatedTarget as HTMLInputElement)) return;
     if (!(event.relatedTarget instanceof Node && message.contains(event.relatedTarget))) finish();
   });
   select.addEventListener("change", () => {
     const id = select.value as UnitId;
-    const from = saved && saved.value === field.value ? saved : undefined;
+    const from = saved && saved.value === typed() ? saved : undefined;
     const converted = from && convertValue(kind, from, id, atmosphere);
     dirty = true;
     const valid = finish();
@@ -93,7 +106,7 @@ export function unitControl(kind: ValueKind, label: string, initial: UnitValue |
   node.addEventListener("keydown", e => {
     if (e.key === "Escape" && (dirty || message.textContent)) {
       e.preventDefault(); e.stopPropagation(); restore(); field.focus();
-    } else if (e.key === "Enter" && e.target === field) {
+    } else if (e.key === "Enter" && inputs.includes(e.target as HTMLInputElement)) {
       e.preventDefault(); e.stopPropagation(); finish();
     } else if (e.target === select && e.key === "Enter") e.stopPropagation();
   });

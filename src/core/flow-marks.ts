@@ -36,4 +36,4 @@ export function flowArrows(straights: readonly Straight[], direction: FlowDirect
 
 /** A pipe without flow is faint. A pipe whose flow is not certain has dashes. */
 export const flowLine = (direction: FlowDirection | undefined): Record<string,string | number> =>
-  direction === "none" ? {opacity:0.3} : direction === "uncertain" ? {"stroke-dasharray":"7 6"} : {};
+  direction === "none" ? {opacity:0.94,"stroke-width":1.5} : direction === "uncertain" ? {"stroke-dasharray":"7 6"} : {};

@@ -28,6 +28,8 @@ import { installRevisions } from "./revisions-ui";
 import { installStates } from "./states-ui";
 import { browserStore } from "./store";
 import { toScreen } from "./view";
+import { panLayer } from "./pan-layer";
+import { options } from "./options";
 
 function need<T extends Element>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -49,7 +51,12 @@ const layers: Layers = {
 const app = new App();
 const runner = new GestureRunner(app, stage);
 
+const picture = panLayer(need<HTMLElement>("#sheet"), () => chrome.page.size(), () => app.invalidate());
 app.draw(() => {
+  // Everything that the picture shows, except the view.
+  if (picture.move(app.view,[app.shown,app.states,app.stateId,app.style,app.fluids,app.names,app.loads,app.selection,app.hover,app.hoverSection,app.found,
+    app.overlay,app.copy,app.compare,app.revisionCompare,app.revisionCompare?.state,app.childFocus,app.childPath,app.levelReplay,app.showNames,app.showFlow,
+    options.get(),document.documentElement.dataset.theme])) return;
   const review = app.revisionCompare, shown = review?.after;
   const state = review ? review.state || shown!.states[0]!.id : app.stateId;
   const states = shown?.states ?? app.states;

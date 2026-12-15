@@ -27,8 +27,8 @@ export const threeWayBallValve: PartType = {
   bounds:{x0:-20,y0:-30,x1:20,y1:20},
   ports:[{name:"a",at:[-20,0],direction:[-1,0]}, {name:"b",at:[20,0],direction:[1,0]},
     {name:"common",at:[0,20],direction:[0,1]}],
-  positions:[{id:"a",name:"A open",role:"none",paths:[["a","common"]]},
-    {id:"b",name:"B open",role:"none",paths:[["b","common"]]}],
+  positions:[{id:"a",name:"A open",normal:"A open",role:"none",paths:[["a","common"]]},
+    {id:"b",name:"B open",normal:"B open",role:"none",paths:[["b","common"]]}],
   symbols:symbols([
     line([0,0],[0,-14]), box(-8,-30,8,-14,"panel"),
     {kind:"polygon",points:[[-20,-10],[0,0],[-20,10]],fill:"go",fillIn:{b:"stop"}},
@@ -48,7 +48,7 @@ export const orifice: PartType = {
 };
 
 export const muffler: PartType = {
-  type:"muffler", name:"Muffler", letters:"MF", group:"fittings", endsPath:true,
+  type:"muffler", name:"Muffler", letters:"MUF", group:"fittings", endsPath:true,
   bounds:{x0:-10,y0:-7,x1:20,y1:7}, ports:[{name:"in",at:[-10,0],direction:[-1,0]}],
   symbols:symbols([line([-10,0],[-5,0]), box(-5,-7,9,7,"panel"),
     line([0,-7],[0,1]), line([4,-1],[4,7]), line([9,0],[20,0]), line([16,-4],[20,0],[16,4])]),

@@ -35,13 +35,14 @@ body.loading #stage,body.loading #library{pointer-events:none}
 .btn{height:30px;padding:0 12px;border-radius:7px;background:var(--raise);display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;flex:none}
 .btn:hover{box-shadow:inset 0 0 0 1px var(--line-2)}
 .btn.main{background:var(--ink);color:var(--panel);font-weight:600}
+.btn.main kbd{color:inherit}
 .btn.main:hover{box-shadow:none;opacity:.9}
 .btn.wide{width:100%}
 .btn:disabled{opacity:.4;cursor:default;box-shadow:none}
-.field{height:30px;width:100%;border-radius:7px;background:var(--well);border:1px solid var(--line);padding:0 9px}
+.field{height:30px;width:100%;border-radius:7px;background:var(--well);border:1px solid var(--control);padding:0 9px}
 input.field,select.field{appearance:none}
-.field:hover{border-color:var(--line-2)}
-input:focus,textarea:focus,select:focus{outline:none;border-color:var(--sand)}
+.field:hover{border-color:var(--ink-2)}
+input:focus,textarea:focus,select:focus{border-color:var(--sand)}
 input::placeholder{color:var(--ink-3);opacity:1}
 select.field{background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(-45deg,transparent 50%,var(--ink-3) 50%);
   background-size:4px 4px;background-position:calc(100% - 14px) 13px,calc(100% - 10px) 13px;background-repeat:no-repeat;padding-right:24px;text-overflow:ellipsis}
@@ -49,15 +50,16 @@ select.field{background-image:linear-gradient(45deg,transparent 50%,var(--ink-3)
 .seg button{flex:1 1 auto;height:25px;border-radius:5px;text-align:center;color:var(--ink-2);padding:0 7px;white-space:nowrap}
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed=true]{background:var(--raise);color:var(--ink)}
+button:is([aria-pressed=true],[aria-selected=true]),.settings nav button[aria-current]{box-shadow:inset 0 -2px var(--sand)}
 .sw{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
-.sw.go{background:var(--go)} .sw.stop{background:var(--stop)}
+.sw.go{background:var(--go)} .sw.stop{background:var(--stop);border-radius:1px}
 .seg .sw{margin-right:6px}
-.warn-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--stop);flex:none}
+.warn-dot{display:inline-block;width:7px;height:7px;border-radius:1px;background:var(--stop);flex:none}
 .muted{color:var(--ink-3)}
 .second{color:var(--ink-2)}
 .grow{flex:1}
 .lab{display:block;color:var(--ink-3);font-size:12px;margin-bottom:3px}
-.link{color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px;border-radius:3px}
+.link{min-height:24px;color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px;border-radius:3px}
 .link:hover{color:var(--ink);text-decoration-color:currentColor}
 .note{font-size:12px;color:var(--ink-3);line-height:1.4;margin-top:7px}
 .note.above{margin:0 0 7px}
@@ -67,7 +69,7 @@ select.field{background-image:linear-gradient(45deg,transparent 50%,var(--ink-3)
 kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 
 /* menus */
-.menu:focus{outline:none}
+.menu:focus-visible{outline-offset:-3px}
 .menu{padding:5px;z-index:30;min-width:200px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);overflow-y:auto}
 .menu button:is([role=menuitem],[role=menuitemradio]):not(.btn){display:flex;width:100%;align-items:center;gap:10px;min-height:29px;padding:4px 9px;border-radius:6px;color:var(--ink)}
 .menu button:is([role=menuitem],[role=menuitemradio]):not(.btn):is(:hover,:focus-visible){background:var(--raise)}
@@ -98,7 +100,7 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 .drawing .acts{position:absolute;right:3px;top:3px;display:flex;border-radius:6px;background:var(--raise);
                box-shadow:-10px 0 8px -2px var(--raise);opacity:0;pointer-events:none}
 .drawing:hover .acts,.drawing:focus-within .acts{opacity:1;pointer-events:auto}
-.menu .drawing .acts button{width:26px;height:22px;min-height:0;padding:0;display:inline-grid;place-items:center;color:var(--ink-2)}
+.menu .drawing .acts button{width:26px;height:24px;min-height:0;padding:0;display:inline-grid;place-items:center;color:var(--ink-2)}
 .menu .drawing .acts button:hover,.menu .drawing .acts button:focus-visible{background:var(--line-2);color:var(--ink)}
 .drawing>.field{display:block;margin:6px 4px;width:calc(100% - 8px)}
 .drawing:has(>.field) .acts{display:none}
@@ -119,7 +121,7 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 @supports not (field-sizing:content){#title{width:190px}}
 #title:hover{background:var(--raise)}
 #title:focus{background:var(--well);border-color:var(--sand)}
-#drawings-button{width:22px}
+#drawings-button{width:24px}
 #drawings-button svg{width:12px}
 #save-status{font-size:12px;color:var(--ink-3);margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #save-status[data-status="unsaved"]{color:var(--stop);font-weight:600}
@@ -149,6 +151,7 @@ body.bare .child-problems{display:none}
 @media (max-width:699px){.find-open #side{display:none}}
 .find-results{overflow-y:auto;min-height:0;margin-top:6px}
 .find-result{display:block;width:100%;text-align:left;padding:5px 8px}
+.find-result:focus-visible{outline-offset:-3px}
 .find-result>span,.find-result>small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .find-result[aria-current=true]{background:var(--raise);box-shadow:inset 3px 0 var(--sand)}
 .child-port-row{display:flex;align-items:baseline;gap:12px;margin:4px 0}
@@ -175,8 +178,8 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 .tile svg text[font-size="10"]{display:none}
 /* a symbol in a list has the same line width whatever its scale */
 .tile .symbol *,.style-preview .symbol *,.settings td .symbol *{stroke-width:1.6px;vector-effect:non-scaling-stroke}
-.tile:hover,.tile[aria-pressed=true]{background:var(--sand-soft);color:var(--ink)}
-.tile:hover svg,.tile[aria-pressed=true] svg{color:var(--sand)}
+.tile:hover,.tile[aria-pressed=true]{background:var(--well);color:var(--ink);box-shadow:inset 0 0 0 1px var(--sand)}
+.tile:hover svg,.tile[aria-pressed=true] svg{color:var(--symbol-sand,var(--sand))}
 #library-show{left:10px;top:54px;z-index:10;border-color:var(--line)}
 
 /* right panel */
@@ -194,13 +197,13 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 .revision-field .field{width:100%}
 .revision-field textarea.field{field-sizing:content;height:auto;min-height:calc(1lh + 2px);max-height:calc(12lh + 2px);
   overflow-y:auto;resize:none;font:inherit;line-height:1.45}
-.revision-moves{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+.revision-moves{min-height:24px;display:flex;gap:6px;align-items:center;margin-bottom:10px}
 .revision-notes{padding-left:18px;margin:6px 0 9px;overflow-wrap:anywhere}
 .revision-text .added{color:var(--go)}
 .revision-text .removed{color:var(--stop)}
 .revision-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 .revision-changes li>button,.revision-changes li>span{height:auto;white-space:normal;text-align:left;padding:6px 2px;display:flex;gap:7px;align-items:baseline}
-.sw.change{background:var(--change)}
+.sw.change,.sw.loose-end-dot{background:var(--change);border-radius:1px;transform:rotate(45deg)}
 .revision-view .part,.revision-view .line,.revision-view .junction{--revision-color:var(--ink)}
 .revision-view .added{--revision-color:var(--go)}
 .revision-view .removed{--revision-color:var(--stop);stroke-dasharray:5 4}
@@ -227,25 +230,27 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 .rows .end.muted{color:var(--ink-3)}
 .loose-end-dot{background:var(--change)}
 .rows .warn-dot{margin-right:7px;vertical-align:1px}
-.value-label{width:92px;flex:none;color:var(--ink-2)}
+.value-label{width:min(128px,54%);flex:none;color:var(--ink-2)}
 .value-summary{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
 .value-display{display:flex;align-items:baseline;justify-content:space-between;gap:7px;flex-wrap:wrap}
 .value-edit{margin:2px 7px 8px}
 .value-pair{display:flex;min-width:0}
 .value-pair .field{min-width:0}
-.unit-pair{align-items:stretch;border:1px solid var(--line);border-radius:7px;background:var(--well);overflow:hidden}
-.unit-pair:hover{border-color:var(--line-2)}
+.unit-pair{align-items:stretch;border:1px solid var(--control);border-radius:7px;background:var(--well);overflow:hidden}
+.unit-pair:hover{border-color:var(--ink-2)}
 .unit-pair:focus-within{border-color:var(--sand)}
 .unit-pair.invalid{border-color:var(--stop)}
 .unit-pair .field{height:28px;border:0;border-radius:0;background-color:transparent}
 .unit-pair input{flex:1}
-.unit-pair select.field{width:auto;flex:none;max-width:65%;border-left:1px solid var(--line);color:var(--ink);cursor:pointer}
+.range-to{align-self:center;padding:0 3px;color:var(--ink-3);font-size:12px}
+.unit-pair select.field{width:auto;flex:none;max-width:65%;border-left:1px solid var(--control);color:var(--ink);cursor:pointer}
 .unit-pair select option{color:var(--ink);background:var(--panel)}
-.unit-pair .field:focus-visible{outline:1px solid var(--sand);outline-offset:-2px}
+.unit-pair .field:focus-visible{outline:2px solid var(--sand);outline-offset:-3px}
 .unit-message:empty{display:none}
 .unit-message{margin-top:4px;overflow-wrap:anywhere}
 .unit-message .link{display:inline;white-space:normal;text-align:left;text-decoration:underline}
 .unit-pair.invalid+.unit-message{color:var(--stop)}
+.unit-pair.invalid+.unit-message:not(:empty)::before,.level-error:not(:empty)::before{content:"Error. "}
 .value-entry+.value-entry{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
 .value-entry .problem:empty{display:none}
 .value-marks{display:flex;flex-wrap:wrap;gap:2px 12px;margin:5px 0}
@@ -270,7 +275,7 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 .tab:hover{color:var(--ink);background:var(--raise)}
 .tab.on{background:var(--sand-soft);color:var(--sand);font-weight:600}
 #states .bar{width:1px;height:20px;background:var(--line);margin:0 4px;flex:none}
-#states select.field{width:150px;border:0;background-color:var(--raise)}
+#states select.field{width:150px;border:1px solid var(--control);background-color:var(--raise)}
 #states .second{flex:none;padding:0 7px;white-space:nowrap}
 #states .state-name{flex:none;width:150px;height:32px}
 
@@ -293,10 +298,11 @@ body.no-library{--message-left:104px}
 #copy-message>span{flex:1 1 130px}
 .toast.notice>span{margin-right:4px}
 .toast.warn{border-color:var(--stop)}
+.toast.warn .warn-dot{width:10px;height:10px;clip-path:polygon(50% 0,100% 100%,0 100%)}
 
 /* windows */
 .shade{position:absolute;inset:0;z-index:40;background:var(--shade);display:grid;place-items:center;padding:14px}
-.window:focus{outline:none}
+.window:focus-visible{outline-offset:-3px}
 .window{position:relative;width:min(100%,var(--w,440px));max-height:100%;display:flex;flex-direction:column}
 .window>header{display:flex;align-items:center;justify-content:space-between;padding:13px 10px 11px 18px}
 .window h3{font-size:16px;font-weight:600}
@@ -324,8 +330,8 @@ body.no-library{--message-left:104px}
 .settings table{border-collapse:collapse;width:100%}
 .settings th{font-weight:400;color:var(--ink-3);text-align:left;font-size:12px;padding:4px 8px 5px 0}
 .settings td{border-top:1px solid var(--line);height:34px;padding:2px 8px 2px 0}
-.settings td input{background:transparent;border:1px solid transparent;border-radius:5px;height:26px;width:100%;padding:0 6px;margin-left:-7px}
-.settings td input:hover{border-color:var(--line-2)}
+.settings td input{background:var(--well);border:1px solid var(--control);border-radius:5px;height:26px;width:100%;padding:0 6px;margin-left:-7px}
+.settings td input:hover{border-color:var(--control)}
 .settings td input:focus{background:var(--well)}
 .settings td svg{width:34px;height:26px;display:block;overflow:visible;color:var(--ink)}
 .settings td small{font-size:12px;margin-left:9px}
@@ -348,7 +354,7 @@ body.no-library{--message-left:104px}
 .options-window,.shortcut-window{height:min(630px,100%);min-height:0}
 .options-window{height:min(570px,100%)}
 .shortcut-list>.field,.shortcut-tools,.shortcut-feedback{flex:none}
-.shortcut-results:focus-visible{outline-offset:-2px}
+.shortcut-results:focus-visible{outline-offset:0}
 .options-window>.body,.shortcut-window>.body{display:flex;flex-direction:column;overflow:hidden;min-height:0}
 .option-nav{display:flex;gap:4px;border-bottom:1px solid var(--line);padding-bottom:9px;margin-bottom:8px}
 .option-nav [aria-pressed=true]{background:var(--raise);color:var(--ink);font-weight:600}
@@ -388,7 +394,15 @@ ol.problems+p{margin-top:10px}
 
 /* the drawing area */
 #stage{position:absolute;inset:0;overflow:hidden;background:var(--paper);touch-action:none;user-select:none;-webkit-user-select:none}
+/* The picture of the drawing is larger than the window, so a pan shows its other parts at once. It has a
+   background, because the browser needs much more time to put text on a transparent layer. */
+#sheet{--margin:1500px;position:absolute;inset:calc(-1*var(--margin));background:var(--paper);will-change:transform;transform-origin:var(--margin) var(--margin)}
+#sheet.moving :is(.flow-beads,#state-outlines .symbol){animation-play-state:paused}
 #canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
+#origin{transform:translate(var(--margin),var(--margin))}
+#paper{x:calc(-1*var(--margin));y:calc(-1*var(--margin))}
+/* The picture is larger than the window, so the outline goes inward to the edge of the window. */
+#canvas:focus-visible{outline:2px solid var(--sand);outline-offset:calc(-3px - var(--margin))}
 #stage.armed #canvas{cursor:crosshair}
 #grid circle{fill:var(--dot)}
 body[data-cursor="grabbing"] *{cursor:grabbing !important}
@@ -398,8 +412,8 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 
 /* the drawing: a symbol has stroke 1.8 (symbol.css), a line has stroke 2 */
 .part{color:var(--ink)}
-.part.hover,.part.selected{color:var(--sand)}
-.line{stroke:var(--wire);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.part.hover,.part.selected{color:var(--symbol-sand,var(--sand))}
+.line{stroke:var(--wire);stroke-linejoin:round;stroke-linecap:round;fill:none}
 .line.hover,.line.selected{stroke:var(--sand)}
 .line.selected{stroke-width:3}
 .line.target{stroke:var(--sand);stroke-width:3.4}
@@ -408,48 +422,55 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .flow-arrow{fill:var(--wire);stroke:var(--paper);stroke-width:.8;stroke-linejoin:round}
 @keyframes flow{to{stroke-dashoffset:-24}}
 :root[data-motion=off] .flow-beads{display:none}
-.junction{fill:var(--wire)}
+.junction{fill:var(--wire);stroke:var(--paper);stroke-width:1px;paint-order:stroke}
 .junction.hover,.junction.selected{fill:var(--sand)}
 .junction.open{fill:var(--paper);stroke:var(--wire);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .junction.open.hover,.junction.open.selected{fill:var(--paper);stroke:var(--sand)}
-.halo{fill:none;stroke:var(--sand);stroke-width:1px;opacity:.55;vector-effect:non-scaling-stroke}
+.halo{fill:none;stroke:var(--sand);stroke-width:1px;opacity:.9;vector-effect:non-scaling-stroke}
 
 /* marks over the drawing: the same size on the screen at every zoom */
 .loose{fill:var(--change);stroke:var(--paper);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.mark-backing{stroke:var(--paper);stroke-width:4px;vector-effect:non-scaling-stroke}
 .false-ring{fill:none;stroke:var(--stop);stroke-width:2px;vector-effect:non-scaling-stroke}
 .port-dot{fill:var(--paper);stroke:var(--sand);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .port-dot.hot{fill:var(--sand)}
 .target-ring{fill:var(--sand);fill-opacity:.18;stroke:var(--sand);stroke-width:2px;vector-effect:non-scaling-stroke}
-.guide{stroke:var(--sand);stroke-opacity:.65;stroke-width:1px;stroke-dasharray:3 4;vector-effect:non-scaling-stroke}
+.guide{stroke:var(--sand);stroke-opacity:.9;stroke-width:1px;stroke-dasharray:3 4;vector-effect:non-scaling-stroke}
 .marquee{fill:var(--sand);fill-opacity:.08;stroke:var(--sand);stroke-width:1px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
 /* a part whose position is set in the state on the screen */
 .set-mark{fill:var(--ink-2);stroke:var(--paper);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 /* two states compared: the parts that differ keep full strength and have a label. The rest is faint. */
 .comparing .line,.comparing .part:not(.differs),.comparing .junction,.comparing .loose,.comparing .set-mark,
-.comparing .drawing-note,.comparing .false-ring{opacity:.2}
+.comparing .drawing-note,.comparing .false-ring{opacity:.95}
 /* the name of a part beside its symbol */
 .name-label{fill:var(--ink-2);stroke:var(--paper);paint-order:stroke;stroke-linejoin:round;font-family:var(--sans)}
 .name-label.hover,.name-label.selected{fill:var(--sand)}
-.comparing .name-label:not(.differs){opacity:.2}
+.comparing .name-label:not(.differs){opacity:.95}
+.comparing .line,.finding .line:not(.found){stroke-width:1.5}
 .differ-label{fill:var(--sand);stroke:var(--paper);paint-order:stroke;stroke-linejoin:round;font-family:var(--sans);font-weight:600}
 /* Find: the matches keep full strength and have a mark. The rest is faint. */
 .finding .line:not(.found),.finding .part:not(.found,.holds-found),.finding .junction,.finding .loose,.finding .set-mark,.finding .port-dot,
-.finding .false-ring,.finding .drawing-note:not(.found),.finding .name-label:not(.found){opacity:.28}
-.finding .holds-found:not(.found) [data-child-caption] :not(g,.found *){opacity:.28}
+.finding .false-ring,.finding .drawing-note:not(.found),.finding .name-label:not(.found){opacity:.95}
+.finding .holds-found:not(.found) [data-child-caption] :not(g,.found *){opacity:.95}
+.finding .name-label:not(.found){fill:var(--ink-3)}
 .finding .name-label.found{fill:var(--ink)}
 .finding .line.found{stroke-width:4px}
 .found-mark{fill:var(--sand);fill-opacity:.16;stroke:var(--sand);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .found-mark.current{fill-opacity:.3;stroke-width:3.5px}
 .find-hint{margin:8px 4px 0}
 /* A state change briefly outlines each part that moved to a new position. */
-#state-outlines .symbol{opacity:0;animation:state-outline calc(.75s * var(--animation-factor,1)) linear}
+/* The animation changes a variable and not the opacity. For an animated opacity the browser makes a separate
+   picture of each outline and of all that lies over it, and that takes more than 100 ms on a large drawing. */
+@property --outline{syntax:"<number>";inherits:false;initial-value:0}
+#state-outlines .symbol{opacity:var(--outline);animation:state-outline calc(.75s * var(--animation-factor,1)) linear}
 #state-outlines .symbol>*{fill:none;stroke:var(--sand);stroke-width:13px;vector-effect:non-scaling-stroke}
-@keyframes state-outline{0%,100%{opacity:0}8%,66.6667%{opacity:.55}}
+@keyframes state-outline{0%,66.6667%{--outline:.55}100%{--outline:0}}
 @media (prefers-reduced-motion:reduce){
   #state-outlines .symbol{animation:steady-outline .5s}
-  @keyframes steady-outline{from,to{opacity:.55}}
+  @keyframes steady-outline{from,to{--outline:.55}}
 }
-#world{pointer-events:none}
+/* The pointer shape changes often. Without its own value here, each change would update the style of all items. */
+#world{pointer-events:none;cursor:auto}
 .section-outline{opacity:.28}
 .section-outline.hover,.section-outline.selected,.section-outline:hover{opacity:1}
 .section-outline rect{pointer-events:stroke;cursor:pointer}

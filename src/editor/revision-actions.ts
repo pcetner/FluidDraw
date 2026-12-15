@@ -74,7 +74,7 @@ export function confirmNames(file: Schematic, proposed: Document, names: Names, 
 export interface RevisionComparison {
   from: string; to: string; state: string; moved: boolean;
   before: Schematic; after: Schematic; rows: ChangeRow[]; hiddenMoves: number;
-  colors: ReadonlyMap<string, string>;
+  colors: ReadonlyMap<string, "added" | "changed" | "removed">;
   originalView: App["view"];
   originalSelection: App["selection"];
 }
@@ -83,7 +83,7 @@ export function compareRevisions(app: App, from: string, to: string, moved = fal
   if (!after.states.some(s => s.id === state) && !before.states.some(s => s.id === state)) state = "";
   const all = changeRows(before, after, {moved:moved || undefined, state});
   const rows = moved ? all : all.filter(r => !(r.difference.entity === "part" && r.difference.field === "at"));
-  const hiddenMoves = all.length - rows.length, colors = new Map<string, string>();
+  const hiddenMoves = all.length - rows.length, colors = new Map<string, "added" | "changed" | "removed">;
   for (const row of rows) {
     const {kind, entity, id} = row.difference;
     const color = kind === "added" || kind === "removed" ? kind : "changed";

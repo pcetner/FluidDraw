@@ -22,6 +22,8 @@ export interface PdfOptions {
   states?:readonly string[];
   flow?:boolean;
   units?:DisplayChoice;
+  /** "open" draws the parts of collapsed sections. Without it, each section is as the drawing has it. */
+  sections?:"open"|"saved";
 }
 
 /** The date on the calendar of the person who makes the file. */
@@ -88,13 +90,12 @@ export function pdfExport(file:Schematic,options:PdfOptions) {
   if (!states.length) throw new Error("Choose at least one drawing state.");
   const saved=matchingRevision(file), revision=saved ? ["Revision "+saved.label,day(new Date(saved.date)),saved.author].filter(Boolean).join("  ·  ") : "Not a saved revision";
   const style=findStyle(file.style)!.name, overflow:Row[]=[];
-  const tint=palette("light")("paper"), first=file.states[0]!.name;
+  const first=file.states[0]!.name;
   function rows(text:string) {
     return layout.wrap(text,layout.colWidth-10,10).map(line=>tableRow(layout,line));
   }
   const drawings=states.map(state=>{
-    // Paper is white, so the sheets do not print the tint of the page.
-    const svg=renderSvg(file,state.id,"light",options.units,undefined,options.flow ? flowOf(file,state.id) : undefined).replaceAll(tint,"#ffffff");
+    const svg=renderSvg(file,state.id,"light",options.units,undefined,options.flow ? flowOf(file,state.id) : undefined,options.sections);
     const graphic=svgGraphic(svg,pdf);
     const changes=differences(file,file.states[0]!.id,state.id);
     const summary=changes.length ? "Changes from "+first+": "+changes.join(", ")+".": "";

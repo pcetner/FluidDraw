@@ -19,7 +19,7 @@ import type { Plan } from "./drag-parts";
 import { newPart } from "./drag-parts";
 import type { Gesture, GestureRunner, Pointer } from "./gesture";
 import { capturePointer } from "./gesture";
-import { findTypes, frameOf, viewBox } from "./library";
+import { findTypes, matchesWords, frameOf, viewBox } from "./library";
 import { svg, symbol } from "./symbol";
 
 const DRAG_START = 4;
@@ -164,7 +164,7 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
       if (!mine.open) return;
       savedTiles.clear();
       saved.replaceChildren();
-      for (const own of types.filter(t => t.name.toLowerCase().includes(search.value.trim().toLowerCase()))) {
+      for (const own of types.filter(t => matchesWords(search.value,t.name,t.letters))) {
         const type = partType(own.id,{ library: { types:[own], symbols:[] } });
         const tile = makeTile(type,() => {
           const copy = copyIntoDrawing(app.drawing,own), doc = copy.drawing.doc;
@@ -222,7 +222,7 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
     }));
     const noteTiles = element("div","tiles");
     for (const [kind,name] of Object.entries(noteNames)) {
-      if (!(name+" note").toLowerCase().includes(search.value.trim().toLowerCase())) continue;
+      if (!matchesWords(search.value,name+" note")) continue;
       const tile = button("tile",name,"Click here, then click the drawing to place the note.");
       tile.dataset.note = kind;
       tile.addEventListener("click", () => {

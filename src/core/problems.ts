@@ -12,7 +12,8 @@ import { positionOf } from "./states";
 import { falseConnections } from "./check";
 import { closedBoundary, opposingCheck } from "./outlet";
 import { label, lineInfo, partInfo } from "./references";
-import { atmospherePsia } from "./values";
+import { operatingPressure } from "./part-types/fields";
+import { atmospherePsia, fields } from "./values";
 import { convertPressure, readValue, unitsFor } from "./units";
 import type { PressureUnit } from "./units";
 import { builtInType, findLine, findPart } from "./model";
@@ -143,21 +144,33 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
 
   if (!geometry) return result;
   const atm = atmospherePsia(doc.atmosphericPressure);
+  if (!atm.ok) return result;
+  const hasPartPressure = doc.parts.some(p => p.setPressure?.length || p.dischargePressure?.length);
   for (const line of doc.lines) {
-    if (!atm.ok || !line.pressure?.length) continue;
+    if (!hasPartPressure && !line.pressure?.length) continue;
     const source = lineInfo(file, line);
-    const owners = new Set([line, ...[line.from, line.to].flatMap((end) => "part" in end ? [findPart(doc, end.part)!] : [])]);
+    const pressures = (line.pressure ?? []).map(entry => ({entry, description:"pressure", item:source}));
+    const owners = new Set<typeof line | typeof doc.parts[number]>([line]);
+    for (const end of [line.from,line.to]) {
+      if (!("part" in end)) continue;
+      const part = findPart(doc,end.part)!;
+      const type = builtInType(part.type,doc);
+      if (type === "off-page-connector") continue;
+      owners.add(part);
+      const key = operatingPressure(type,end.port);
+      if (key) for (const entry of part[key] ?? []) pressures.push({entry,description:fields[key].name.toLowerCase(),item:partInfo(file,part)});
+    }
     for (const owner of owners) for (const rating of owner.pressureRating ?? []) {
       const limit = pressure(rating.value, atm.value);
       if (!limit) continue;
-      for (const entry of line.pressure) {
+      for (const {entry,description,item} of pressures) {
         const p = pressure(entry.value, atm.value);
         if (!p) continue;
         const converted = convertPressure(p.value, p.unit, limit.unit, atm.value);
         if (!converted.ok || converted.value - limit.value <= Math.max(Math.abs(converted.value), Math.abs(limit.value)) * 1e-12) continue;
         const target = "type" in owner ? partInfo(file, owner) : source;
-        report("overpressure", target === source ? [source] : [source, target],
-          `The pressure of ${entry.value} on ${label(source)} exceeds the ${rating.value} rating of ${label(target)}, so verify the pressure and rating.`, "error");
+        report("overpressure", [...new Map([source,item,target].map(i => [i.id,i])).values()],
+          `The ${description} of ${entry.value} on ${label(item)} exceeds the ${rating.value} rating of ${label(target)}, so verify the pressure and rating.`, "error");
       }
     }
   }

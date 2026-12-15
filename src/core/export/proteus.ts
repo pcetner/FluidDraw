@@ -23,10 +23,10 @@ const presentation = paint(light("ink"));
 const association = (Type: string, ItemID: string) => xml("Association", {Type, ItemID});
 
 function attributes(fields: Fields, standard = false) {
-  const attrs = Object.entries(fields).map(([key, Value]) => {
+  const attrs = Object.entries(fields).flatMap(([key, entries]) => {
     const Name = standard ? key + "AssignmentClass" : key;
-    return xml("GenericAttribute", {Name, Value, Format: "string", AttributeURI: standard ? rdl + Name : "urn:fluiddraw:field:" + key,
-      Type: standard ? undefined : "String", TypeURI: standard ? undefined : rdl + "String"});
+    return (typeof entries === "string" ? [entries] : entries).map(Value => xml("GenericAttribute", {Name, Value, Format: "string", AttributeURI: standard ? rdl + Name : "urn:fluiddraw:field:" + key,
+      Type: standard ? undefined : "String", TypeURI: standard ? undefined : rdl + "String"}));
   });
   return attrs.length ? xml("GenericAttributes", {Set: standard ? "DexpiAttributes" : "DexpiCustomAttributes", Number: attrs.length}, attrs.join("")) : "";
 }

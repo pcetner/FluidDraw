@@ -35,12 +35,12 @@ it("preserves the export bytes of every childless example in every state", () =>
     }
     expect(hashes).toMatchInlineSnapshot(`
       {
-        "cooling-loop.fluid.json": "a0db679224750910273c026e3fe131ca83010e3f06ea4e50e56767464c6bdb66",
-        "drain-mode.fluid.json": "8ffa6beec2e7d0575e83a77d50127939a29ba753eacc80bbba60e271f918b426",
-        "filter-skid.fluid.json": "8b424606553b3bb44ff8618acd6c38103b369eed00ca7ae54f0bbf28023fa4bd",
-        "heat-exchanger.fluid.json": "4f47d96cc3bd352f6290e5d0b29b545a1bf57dd995019ed5868871f7883cde62",
-        "library-parts.fluid.json": "a7f885f879c0c1846e142b046eebef4b2cbc799cf7ee3843cb7db194ac309222",
-        "tank-levels.fluid.json": "b4e419c28b2c1eb7eb485cc8339771845dd0847dc64cd06a7296287543bb16ae",
+        "cooling-loop.fluid.json": "bffefeb44831b0d449e914521b13c2d9612c726ed9ebb54e58007b642d6eb3d8",
+        "drain-mode.fluid.json": "eb724562d0a7f08fc4b72bb069893e9768b4e900bc965a538db3b39f9d6dabf5",
+        "filter-skid.fluid.json": "f231ac0f30ac9e83afb22b930d566a58571c1e6db3817d1e4c44cfcba2c94ad8",
+        "heat-exchanger.fluid.json": "e050bc7afdbf845efc132b3d248e965a9ea76d906c4f9ac05d6ea237d5a1ce2a",
+        "library-parts.fluid.json": "6dfeb598af69405bf663ff126551dd3b3deb3ed164ba72761d2f0f159d3ca297",
+        "tank-levels.fluid.json": "2fc2626c819026f3ec2816865ba4b49e1e8279f4b81bc1f3d9c331871bd77f04",
       }
     `);
   } finally {

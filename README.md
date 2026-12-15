@@ -19,6 +19,7 @@ Then open http://localhost:5180 in a browser.
 
 - [docs/plan.md](docs/plan.md) contains the design and the build steps.
 - [docs/requirements.md](docs/requirements.md) contains the requirements that the plan must satisfy.
+- [Component options](docs/components.md) lists the values for each part and where the drawing uses them.
 - [Exchange with other tools](docs/exchange.md) covers PDF drawing sheets and DEXPI, Proteus XML and EPANET exports.
 
 ## Page options and shortcuts

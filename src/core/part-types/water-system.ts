@@ -41,8 +41,8 @@ function instrument(type: string, name: string, letters: string, inline = false)
 }
 
 export const instruments = [
-  instrument("conductivity-sensor", "Conductivity sensor", "CE"),
   instrument("flow-sensor", "Flow sensor", "FE", true),
+  instrument("conductivity-sensor", "Conductivity sensor", "CE"),
   instrument("level-transmitter", "Level transmitter", "LT"),
   instrument("pressure-transducer", "Pressure transducer", "PT"),
 ];
@@ -95,6 +95,7 @@ export const fittings = [
   fitting("flexible-hose", "Flexible hose", "FH", [{ kind: "path", start: [-20, 0], fill: "none",
     steps: [-10, 0, 10, 20].map((x, i) => ({ to: [x, 0], radius: 6, clockwise: i % 2 === 0 })) }],
     [line([-20,-3],[-20,3]),line([20,-3],[20,3]),{kind:"path",start:[-20,0],fill:"none",steps:[{to:[0,0],radius:12,clockwise:true},{to:[20,0],radius:12,clockwise:false}]}]),
+  hoseReel,
   fitting("pipe-cap", "Pipe cap", "PC", [line([-10, 0], [0, 0]), line([0, -8], [0, 8])],
     [line([-10,0],[-3,0]),{kind:"path",start:[-3,-7],closed:true,fill:"panel",steps:[{to:[-3,7],radius:10,clockwise:true}]}], {
     bounds: { x0: -10, y0: -8, x1: 0, y1: 8 }, ports: [{ name: "in", at: [-10, 0], direction: [-1, 0] }], endsPath: true }),
@@ -104,7 +105,6 @@ export const fittings = [
     polygon("panel", [-30, -12], [18, -12], [30, 0], [18, 12], [-30, 12]), text([-4, 0], "Link", 10)],
     [line([-30,0],[-24,0]),polygon("panel",[-24,-10],[18,-10],[28,0],[18,10],[-24,10]),text([-3,0],"Link",10)], {
     bounds: { x0: -30, y0: -12, x1: 30, y1: 12 }, ports: [{ name: "port", at: [-30, 0], direction: [-1, 0] }] }),
-  hoseReel,
   fitting("qd-coupling", "Quick-disconnect coupling", "QD", [
     line([-20, 0], [-12, 0]), line([12, 0], [20, 0]),
     ...only(["connected"], box(-12, -6, 0, 6, "body"), box(0, -6, 12, 6, "body")),

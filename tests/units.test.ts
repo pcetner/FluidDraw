@@ -21,6 +21,51 @@ function conversion(kind: ValueKind, text: string, to: UnitId, atmosphere = DEFA
   return convertValue(kind, from, to, atmosphere);
 }
 
+describe("equipment units", () => {
+  it("matches flow factors in liters per second and keeps standard gas separate",() => {
+    const gallon = 231 * .0254 ** 3 * 1000, foot = .3048 ** 3 * 1000;
+    const factors = {gpm:gallon/60,gph:gallon/3600,gpd:gallon/86400,MGD:1e6*gallon/86400,cfm:foot/60,
+      "ft³/s":foot,"mL/min":.001/60,"mL/s":.001,"L/h":1/3600,"L/min":1/60,"L/s":1,
+      "m³/d":1000/86400,"m³/h":1000/3600,"m³/min":1000/60,"m³/s":1000,scfm:foot/60,"std L/min":1/60};
+    expect(unitsFor("flow").map(u=>u.id).sort()).toEqual(Object.keys(factors).sort());
+    for (const [unit,factor] of Object.entries(factors)) {
+      const standard = unit === "scfm" || unit === "std L/min";
+      const target = standard ? unit === "scfm" ? "std L/min" : "scfm" : unit === "L/s" ? "L/min" : "L/s";
+      expect(Number(conversion("flow","1.00000000000000 "+unit,target)?.value)/(factor/factors[target])).toBeCloseTo(1,13);
+    }
+    expect(conversion("flow","30 scfm","cfm")).toBeUndefined();
+    expect(conversion("flow","30 cfm","std L/min")).toBeUndefined();
+  });
+  it("converts head, bore, filter opening and referenced settings",() => {
+    expect(conversion("head","1.0000 ft","m")?.value).toBe("0.3048");
+    expect(conversion("bore","1 in","mm")?.value).toBe("25.4");
+    expect(conversion("filterRating","1 µm","mm")?.value).toBe("0.001");
+    expect(valueOf(readValue("50 mesh","filterRating")).unit).toBe("mesh");
+    expect(conversion("filterRating","50 mesh","µm")).toBeUndefined();
+    expect(conversion("filterRating","10 µm","mesh")).toBeUndefined();
+    expect(conversion("setPressure","0 psig","psia",12)?.value).toBe("12");
+    expect(readValue("-1 psia","setPressure").ok).toBe(false);
+  });
+  it("checks and converts both limits using the instrument's quantity",() => {
+    for (const [kind,text,target,expected] of [
+      ["pressureRange","-5 to 0 psig","psia","7 to 12"],["temperatureRange","-40 to 212 °F","°C","-40 to 100"],
+      ["temperatureRange","-40 to 100 °C","°F","-40 to 212"],["conductivityRange","0 to 2000 uS/cm","mS/cm","0 to 2"],
+      ["flowRange","0 to 60 L/min","L/s","0 to 1"],["levelRange","-1 to 2 ft","in","-12 to 24"],
+    ] as const) {
+      const from = valueOf(readValue(text+' ["design"]',kind,undefined,12));
+      expect(convertValue(kind,from,target,12)).toEqual({unit:target,value:expected,marks:["design"]});
+    }
+    expect(readValue("0 to 100 %","levelRange").ok).toBe(true);
+    // A pressure without a stated reference keeps that reference, so only its scale changes.
+    expect(valueOf(displayValue("pressureRange",valueOf(readValue("0 to 100 psi","pressureRange")),"metric"))).toEqual({text:"0 to 6.895 bar",unit:"bar",converted:true});
+    expect(conversion("levelRange","0 to 100 %","ft")).toBeUndefined();
+    expect(readValue("5 to 1 gpm","flowRange").ok).toBe(false);
+    expect(readValue("0 to 1 ft","pressureRange").ok).toBe(false);
+    expect(readValue("0 in to 1 m","levelRange").ok).toBe(false);
+    expect(readValue("20 °C","temperatureRange").ok).toBe(false);
+  });
+});
+
 describe("unit choices", () => {
   it("matches the length and volume definitions at full working precision", () => {
     const lengths = {"µm":.001, mm:1, cm:10, dm:100, m:1000, km:1e6, in:25.4, ft:304.8, yd:914.4, mi:1609344};

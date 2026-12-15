@@ -11,6 +11,7 @@
     "build:tool": "tsc -p tsconfig.tool.json && vite build --config vite.tool.config.ts",
     "check": "tsc --noEmit",
     "test": "vitest run",
+    "contrast": "node --test tests/contrast.browser.mjs",
     "test:browser": "node --test --test-concurrency=1 tests/*.browser.mjs"
   },
   "devDependencies": {

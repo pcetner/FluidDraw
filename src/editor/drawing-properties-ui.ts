@@ -6,12 +6,13 @@ import { builtInType, findPart } from "../core/model";
 import type { DrawingNote, Part, TankGeometry, TankPort } from "../core/model";
 import { defaultTank, legacyTank, nextTankPort, sides } from "../core/part-geometry";
 import { tankLooks, usesTankLook } from "../core/tank-looks";
+import { controls, fields, partOptions } from "../core/part-types/fields";
 import { partType } from "../core/parts";
 import { svg, symbol } from "./symbol";
 import { colorControl } from "./color-control";
 import { configurePart, connectorPartners } from "../core/part-settings";
 import type { PartSettings } from "../core/part-settings";
-import { duplicateNote, orderNote, replaceNote, textPositions } from "../core/notes";
+import { duplicateNote, noteFill, orderNote, replaceNote, textPositions } from "../core/notes";
 import { showItem } from "./actions";
 import type { Page } from "./actions";
 import type { App } from "./app";
@@ -194,7 +195,7 @@ export function levelFields(app: App, parts: readonly Part[]) {
   return box;
 }
 
-export function partProperties(app: App, page: Page, part: Part): HTMLElement[] {
+export function partProperties(app: App, page: Page, part: Part, values: HTMLElement): HTMLElement[] {
   const box = element("section","drawing-properties");
   const current = () => findPart(app.doc,part.id);
   box.dataset.owner = `${app.loads}/${part.id}`;
@@ -213,7 +214,7 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
   }
   const builtin = builtInType(part.type,app.doc);
   if (builtin === "off-page-connector") {
-    box.append(input("Connector name",part.connectorName ?? "",v => save({connectorName:v.trim()})));
+    box.append(input(controls.connectorName,part.connectorName ?? "",v => save({connectorName:v.trim()})));
     const partner = connectorPartners(app.doc,part)[0];
     if (partner) box.append(action("Go to partner",() => {
       const live = current(), next = live && connectorPartners(app.doc,live)[0];
@@ -229,10 +230,10 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
     box.append(element("h4","","Ports"),element("p","note","The common port connects to A or B in the selected position."));
   } else if (builtin === "last-chance-filter") {
     box.append(element("h4","","Ports"),element("p","note","Flow passes from in to out. Connect gauges to the two top ports as needed."));
-  } else if (builtin === "ball-valve" || builtin === "automated-ball-valve" || builtin === "pressure-gauge") {
+  } else if (partOptions(part.type,app.doc).includes("symbolSize")) {
     const sizes: [NonNullable<Part["symbolSize"]>,string][] = [["normal","Normal"],["small","Small"]];
     if (builtin !== "pressure-gauge") sizes.push(["smallest","Smallest"]);
-    box.append(select("Symbol size",sizes,part.symbolSize ?? "normal",symbolSize => save({symbolSize})));
+    box.append(select(controls.symbolSize,sizes,part.symbolSize ?? "normal",symbolSize => save({symbolSize})));
   } else if (builtin === "tank") {
     const tank = () => current()?.tank ?? legacyTank;
     const t = part.tank ?? legacyTank;
@@ -241,24 +242,25 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
     const chooseLook = (properties: Partial<TankGeometry>) => edit({...properties,...(replacement && {useLook:true})});
     const inherited = !usesTankLook(t,replacement);
     const loads = app.loads;
-    const volume = unitControl("capacity", "Capacity", t.capacity ? readCapacity(t.capacity) : undefined, DEFAULT_ATMOSPHERE_PSIA, value => {
+    const volume = unitControl(fields.capacity.kind, fields.capacity.name, t.capacity ? readCapacity(t.capacity) : undefined, DEFAULT_ATMOSPHERE_PSIA, value => {
       const live = current()?.tank?.capacity;
       if (loads !== app.loads || volume.node.dataset.saved !== (live ? writeValue(readCapacity(live)) : "")) {
         return "The capacity changed. Reopen the tank to edit it.";
       }
       return edit({capacity:value ? writeValue(value) : undefined});
     });
-    const capacity = element("div", "property-field"), label = element("label", "lab", "Capacity");
+    const capacity = element("div", "property-field"), label = element("label", "lab", fields.capacity.name);
     label.htmlFor = volume.field.id;
     capacity.append(label, volume.node);
+    const main = element("section","drawing-properties");
+    main.dataset.owner = box.dataset.owner;
+    main.append(capacity,check(controls.showCapacity,!!t.showCapacity,showCapacity => edit({showCapacity})),
+      select(controls.use,[["holds-water","Holds water"],["washed","Washed"]],t.use,use => edit({use})));
     box.append(levelFields(app,[part]),input("Width in grid steps",t.width,v => edit({width:Number(v)})),
       input("Height in grid steps",t.height,v => edit({height:Number(v)})),
       tankChoices(tank,inherited,shape => chooseLook({shape})),check("Double wall",!!t.doubleWall,doubleWall => chooseLook({doubleWall})),
       ...(app.style !== "custom" ? [element("p","note","These looks apply in the FluidDraw symbol style.")]
-        : inherited ? [element("p","note","This tank uses the library symbol. Choose a look to change this tank.")] : []),
-      capacity,
-      check("Show the capacity on the drawing",!!t.showCapacity,showCapacity => edit({showCapacity})),
-      select("Use",[["holds-water","Holds water"],["washed","Washed"]],t.use,use => edit({use})));
+        : inherited ? [element("p","note","This tank uses the library symbol. Choose a look to change this tank.")] : []));
     if (t.use === "washed") box.append(element("p","note",levelOf(app.states,app.stateId,part.id) === undefined
       ? "This tank ends a fluid path. It has no standing water." : "This tank ends a fluid path."));
     const details = element("details");
@@ -285,8 +287,9 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
         if (port) { edit({ports:[...tank().ports,port]}); return; }
         app.message("Increase the tank size to make room for another port.");
       }),details);
-  } else return [];
-  return [box];
+    return [main,values,box];
+  } else return [values];
+  return [values,box];
 }
 
 export function noteProperties(app: App, n: DrawingNote): HTMLElement {
@@ -300,6 +303,7 @@ export function noteProperties(app: App, n: DrawingNote): HTMLElement {
   function color(key: "fill"|"stroke", title: string) {
     const target = '[data-note-id="'+CSS.escape(n.id)+'"] > ';
     const control = colorControl(title,{fill:key === "fill",read:() => current()[key],save:v => save({[key]:v}),
+      displayPaint:v => key === "fill" ? noteFill(current(),v) : v,
       rule:css => key === "fill" ? target+':not(text){fill:'+css+'}' : target+'text{fill:'+css+'}'+
         (current().noOutline ? "" : target+':not(text){stroke:'+css+'}'),
     });

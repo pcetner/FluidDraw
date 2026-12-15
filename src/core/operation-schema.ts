@@ -9,7 +9,8 @@ import { FORBIDDEN_NAMES } from "./json";
 import { MAX_STATE_NAME } from "./states";
 import type { Shape, Vec } from "./model";
 import { readOwnType } from "./read-library";
-import { LINE_FIELDS, HOSE_FIELDS } from "./values";
+import { partOptions } from "./part-types/fields";
+import { LINE_FIELDS, PART_FIELDS } from "./values";
 import { unitsFor } from "./units";
 import { array, boolean, choice, fail, nil, number, object, oneOf, optional, record, requiredText, string } from "./schema";
 import type { Input, Schema } from "./schema";
@@ -62,7 +63,7 @@ function nullableText(text: Schema<string>) {
   return {...oneOf(text,nil), json:{...text.json, type:["string","null"]}};
 }
 const lineFields = {...fields(LINE_FIELDS), fluid: optional(nullableText(string))};
-const partFields = fields(HOSE_FIELDS);
+const partFields = fields(PART_FIELDS);
 const sizes = choice(["normal","small","smallest"]);
 const symbolSize = optional({...sizes, json:{...sizes.json, description:"Pressure gauges accept normal and small. Ball valves also accept smallest."}});
 const settings = {mirrored:optional(boolean), tank: optional(tankSchema), symbolSize, connectorName: optional(string)};
@@ -161,7 +162,7 @@ const specs = {
   restore_symbol: op("restore_symbol", symbolKey),
   add_part: {
     json: {...sharedOperation("add_part", {type: part.type, angle: part.angle, name: part.name}, settings, partSettings).json,
-      dependentSchemas:{symbolSize:{properties:{type:{enum:["ball-valve","automated-ball-valve","pressure-gauge"]}},
+      dependentSchemas:{symbolSize:{properties:{type:{enum:partTypes.filter(t=>partOptions(t.type).includes("symbolSize")).map(t=>t.type)}},
         if:{properties:{type:{const:"pressure-gauge"}}},then:{properties:{symbolSize:{enum:["normal","small"]}}}}},
       oneOf:[{properties:{at:at.json},not:{required:["from"]}},
         {required:["from"],properties:object(link).json.properties,oneOf:[
@@ -181,7 +182,7 @@ const specs = {
   set_line: sharedOperation("set_line", {line: oneOf(ref, {...lineList, json: {...lineList.json, minItems: 1}}),
     fromUse:changeUse, toUse:changeUse}, lineFields, pipeProperties),
   configure_part: sharedOperation("configure_part", {part:ref, renamedPorts:optional(renamedPorts)}, settings, partSettings),
-  set_part: {...partValues,json:{...op("set_part",{part:ref}).json,patternProperties:valueProperties(HOSE_FIELDS)}},
+  set_part: {...partValues,json:{...op("set_part",{part:ref}).json,patternProperties:valueProperties(PART_FIELDS)}},
   set_fluid_color: op("set_fluid_color",{fluid:ref,color:fluidColorField}),
   add_fluid: op("add_fluid", {name: nameField(MAX_FLUID_NAME), letter: nameField(MAX_FLUID_LETTER),
     id: optional(textField({pattern: "^(?!("+[...FORBIDDEN_NAMES].join("|")+")$)"+FILE_ID.source.slice(1)})), color: optional(fluidColorField)}),

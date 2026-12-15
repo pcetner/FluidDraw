@@ -46,7 +46,7 @@ function index(file: Schematic, state: string): Entry[] {
     const pos = positionOf(file.states, state, part, file.doc);
     const position = pos && findPosition(part.type, pos.position, file.doc)?.name.toLowerCase();
     add("part", part.id, names.get(part.id)!, [type.name,type.type,type.letters,libraryWords(part.type)], [type.name,position].filter(Boolean).join(", "),
-      [part.connectorName, part.parentPort?.name, part.tank?.capacity, ...values(part,partFields(part.type,file.doc))]);
+      [part.connectorName, part.parentPort?.name, part.tank?.capacity, ...values(part,partFields(part.type,file.doc,part))]);
   }
   for (const line of file.doc.lines) {
     const ports = [line.from,line.to].map(e => "point" in e ? e.parentPort?.name : undefined);

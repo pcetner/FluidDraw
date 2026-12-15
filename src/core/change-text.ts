@@ -1,4 +1,5 @@
 import { tankLooks } from "./tank-looks";
+import { controls, fieldLabel, isField, partOptions } from "./part-types/fields";
 import { readCapacity } from "./units";
 import { isUse } from "./child";
 import { diff } from "./diff";
@@ -181,7 +182,8 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
     : field === "normal" ? positionName(f, d.id, v)
     : field === "style" ? styles.find(s => s.id === v)?.name ?? "unspecified"
     : field === "type" && typeof v === "string" ? partType(v, f.doc).name : value(v);
-  const label = field === "normal" ? "normal position" : words(field);
+  const label = field === "normal" && part ? partOptions(part.type,file.doc).includes("normal") ? controls.normal.toLowerCase() : "normal position"
+    : isField(field) ? fieldLabel(field,!!part).toLowerCase() : words(field);
   return row(`Changed the ${label} of ${part ? d.name : subject} from ${display(d.before, before)} to ${display(d.after, after)}.`);
 }
 

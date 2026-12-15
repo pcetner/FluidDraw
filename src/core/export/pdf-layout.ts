@@ -1,7 +1,7 @@
 import { PdfDocument, num } from "./pdf-document";
 import { fitGraphic, rgb, type Graphic } from "./pdf-svg";
 
-const ink="#182627", muted="#486365", rule="#b4c1c0";
+const ink="#182627", muted="#486365", rule="#82918f";
 const clean = (s:string) => s.replace(/[\r\n\t]+/g," ");
 
 export class SheetLayout {

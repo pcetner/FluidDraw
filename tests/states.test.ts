@@ -297,7 +297,8 @@ describe("step 3: edits keep what this version does not know", () => {
   });
 
   it("sets and clears the normal position of a valve, and keeps the other fields of the part", () => {
-    const start = doc({ parts: [{ ...valve, number: 3 } as Part, pump, gauge] });
+    const valve = {...part("p2","automated-ball-valve",[0,0]),number:3};
+    const start = doc({ parts: [valve, pump, gauge] });
     const open = setNormal(start, ["p2", "p1", "p3"], "open");
     expect(open.parts).toEqual([{ ...valve, number: 3, normal: "open" }, pump, gauge]);   // only the valve has one
     expect(open.parts[1]).toBe(start.parts[1]);

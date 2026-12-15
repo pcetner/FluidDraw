@@ -33,19 +33,24 @@ import { solenoidValve } from "./part-types/solenoid-valve";
 import { tank } from "./part-types/tank";
 
 const searchWords: Record<string, string> = {
-  "aodd-pump": "diaphragm AODD air pump Wilden double diaphragm",
-  "three-way-ball-valve": "diverter selector three way valve",
+  pump: "centrifugal pump water pump", tank: "vessel storage tank",
+  "ball-valve": "isolation valve manual valve", "solenoid-valve": "2-way solenoid",
+  "check-valve": "non-return valve", "relief-valve": "pressure relief safety valve",
+  "pressure-gauge": "gage dial", "temperature-gauge": "thermometer gage dial",
+  "flow-meter": "flowmeter flow indicator", filter: "filter housing cartridge bag filter",
+  "aodd-pump": "diaphragm AODD air-operated pump Wilden double diaphragm",
+  "three-way-ball-valve": "3-way diverter selector three way valve",
   orifice: "restriction bleed flow restrictor", muffler: "silencer vent exhaust bleed",
   "last-chance-filter": "wye strainer y strainer Y-strainer last chance",
-  "automated-ball-valve": "actuated valve automatic valve motor valve AV",
-  "water-softener": "resin ion exchange twin tank duplex brine antiscalant",
-  "reverse-osmosis-unit": "membrane",
+  "automated-ball-valve": "actuated pneumatic valve automatic valve motor valve AV",
+  "water-softener": "resin ion exchange twin tank duplex brine",
+  "reverse-osmosis-unit": "RO skid membrane",
   "conductivity-sensor": "conductance water quality probe",
   "pressure-reducing-valve": "PRV PCV pressure regulator",
   "flow-sensor": "in-line flow element", "level-transmitter": "liquid level probe",
-  "flexible-hose": "flex tubing", "pipe-cap": "plug end stop", "reducer": "pipe adapter sizes",
+  "flexible-hose": "flex tubing hose assembly", "pipe-cap": "plug end stop", "reducer": "concentric pipe adapter sizes",
   "off-page-connector": "continuation page link partner", "hose-reel": "spool",
-  "qd-coupling": "QD quick disconnect coupling camlock", "pressure-transducer": "gauge pressure transmitter",
+  "qd-coupling": "QD quick disconnect coupling cam and groove camlock", "pressure-transducer": "gauge pressure transmitter",
 };
 
 export const libraryWords = (type: string) => Object.hasOwn(searchWords, type) ? searchWords[type] : undefined;
@@ -81,9 +86,9 @@ export interface Group { readonly id: GroupId; readonly name: string }
 /** The groups, in the order of the parts library. */
 export const groups: readonly Group[] = [
   { id: "pumps-tanks", name: "Pumps and tanks" },
+  { id: "treatment", name: "Treatment" },
   { id: "valves", name: "Valves" },
   { id: "instruments", name: "Instruments" },
-  { id: "treatment", name: "Treatment" },
   { id: "fittings", name: "Pipe fittings and hoses" },
 ];
 
@@ -95,10 +100,10 @@ export const groupsOf = (doc?: TypeContext): readonly Group[] =>
 
 /** The part types, in the order of the parts library. */
 export const partTypes: readonly PartType[] = [
-  pump, aoddPump, tank,
+  pump, aoddPump, tank, filter, lastChanceFilter, waterSoftener, reverseOsmosisUnit,
   ballValve, automatedBallValve, threeWayBallValve, solenoidValve, checkValve, reliefValve, pressureReducingValve,
   pressureGauge, temperatureGauge, flowMeter,
-  ...instruments, filter, lastChanceFilter, waterSoftener, reverseOsmosisUnit, ...fittings, orifice, muffler,
+  ...instruments, ...fittings, orifice, muffler,
 ];
 
 const catalog = (list: readonly PartType[]) => ({ list, byId: new Map(list.map((t) => [t.type, t])) });

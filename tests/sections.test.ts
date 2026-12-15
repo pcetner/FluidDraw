@@ -8,6 +8,7 @@ import { flowOf } from "../src/core/flow";
 import { lineRoute, routesFor } from "../src/core/route";
 import { partNames } from "../src/core/names";
 import { exportDrawing } from "../src/core/export";
+import { pdfExport } from "../src/core/export/pdf";
 import { problems } from "../src/core/problems";
 import { operations } from "../src/core/operations";
 import { cleanSections, fold, joinDroppedParts, sectionLayout, unfold, withSections } from "../src/core/section";
@@ -229,4 +230,10 @@ it("takes in a supply manifold in the footprint, so one pipe crosses the border"
     sections:[{id:"s",name:"Pumps",members:pumps,collapsed:true,outline:"edge"}]};
   expect(fold(doc).lines.map(l => l.id)).toEqual(["in"]);
   expect(unfold(moveItems(fold(doc),selected("s"),[40,0]),doc).junctions.map(j => j.at)).toEqual([[80,0],[80,60],[80,120]]);
+});
+
+it("draws the parts of collapsed sections in a PDF only on request",() => {
+  const text = (sections?: "open" | "saved") => pdfExport({...file,doc},{date:new Date(2026,0,1),...(sections && {sections})}).bytes.length;
+  expect(text()).toBe(text("saved"));
+  expect(text("open")).toBeGreaterThan(text("saved"));
 });

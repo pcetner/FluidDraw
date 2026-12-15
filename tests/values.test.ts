@@ -275,14 +275,14 @@ describe("value panels", () => {
     const draft = draftFor(app.doc, "makerModel");
     draft.text = '<model "42">';
     saveDrafts(app, app.selected(), "makerModel", [draft]);
-    expect(valueRows(app)[2]!.shown[0]!.text).toBe(draft.text);
-    app.select(["p1", "l1"]);
+    expect(valueRows(app).find(r => r.key === "makerModel")!.shown[0]!.text).toBe(draft.text);
+    app.select(["p2", "l1"]);
     const size = draftFor(app.doc, "size");
     size.text = "3/4";
     saveDrafts(app, app.selected(), "size", [size]);
-    expect(app.doc.parts[0]!.size).toEqual(app.doc.lines[0]!.size);
+    expect(app.doc.parts[1]!.size).toEqual(app.doc.lines[0]!.size);
     app.undo();
-    expect(app.doc.parts[0]!.size).toBeUndefined();
+    expect(app.doc.parts[1]!.size).toEqual([entry("1 in")]);
   });
   it("treats marks as checkboxes and keeps each line's unknown entry fields on a group edit", () => {
     const raw = JSON.parse(sample);
@@ -382,7 +382,7 @@ describe("copying and drawing settings", () => {
     const app = sampleApp();
     expect(createMark(app, " Design ")).toContain("already");
     expect(createMark(app, "tested")).toBeNull();
-    for (const id of ["p1", "l1"]) {
+    for (const id of ["p2", "l1"]) {
       app.select([id]);
       app.commit(setEntries(app.doc, app.selected(), "size", [entry("2 in", "tested")]));
       expect(markInUse(app.doc, "tested")).toBe(true);

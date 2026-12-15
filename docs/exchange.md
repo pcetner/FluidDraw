@@ -13,12 +13,12 @@ The FluidDraw file keeps the editable drawing, library, revisions and named stat
 
 ## PDF drawing sheets
 
-Choose **Export** → **PDF**, select Letter or Tabloid, check the states to print, then choose **Download**. All states start checked. The browser remembers the last paper size. Select **Show flow arrows** to include flow for each state. Children follow their saved block or in-place display.
+Choose **Export** → **PDF**, select Letter or Tabloid, check the states to print, then choose **Download**. All states start checked. The browser remembers the last paper size. Select **Show flow arrows** to include flow for each state. If the drawing has a collapsed section, select **Show the parts of collapsed sections** to draw its parts, or add `--sections open` to the command. Children follow their saved block or in-place display.
 
 The cover lists the sheets, fluid colors, part symbols and counts. A matching saved revision supplies its label, date, author and changes. Longer tables continue on additional cover sheets. Each state sheet uses the light drawing theme and includes a title block. Text stays selectable. Export notes identify characters the standard fonts had to replace and small print on Letter.
 
 ```sh
-fluiddraw export drawing.fluid.json --format pdf --paper tabloid --flow show --out drawing.pdf
+fluiddraw export drawing.fluid.json --format pdf --paper tabloid --flow show --sections open --out drawing.pdf
 ```
 
 Use `--state "Drain mode"` for one state or `--states '["s1","s3"]'` for several. Sheets follow drawing order. Omit both options to export all states. The Model Context Protocol server accepts the same options on `render_schematic`. Give `states` as an array. Omitting `out` returns the PDF as `base64` with the export notes.
@@ -27,7 +27,7 @@ Use `--state "Drain mode"` for one state or `--states '["s1","s3"]'` for several
 {"name":"render_schematic","arguments":{"path":"examples/drain-mode.fluid.json","format":"pdf","paper":"letter","states":["Drain mode"],"flow":"show","out":"drain.pdf"}}
 ```
 
-In the library, `exportPdf(file, {date, paper, states, flow})` returns PDF bytes. Supply a JavaScript `Date` and a boolean for `flow`. Use `pdfExport` with the same options to receive both `bytes` and `notes`.
+In the library, `exportPdf(file, {date, paper, states, flow, sections})` returns PDF bytes. Supply a JavaScript `Date` and a boolean for `flow`. Use `pdfExport` with the same options to receive both `bytes` and `notes`.
 
 ## Part mapping
 
@@ -79,7 +79,7 @@ DEXPI 2.0.1 lists no class specific to a pressure reducing regulator. FluidDraw 
 | Part identity | Display tag, original identifier and FluidDraw type. Equipment uses `TagName`. Instruments have measuring system numbers. |
 | Configured ports | Named piping nodes at the actual port positions. Equipment owns one nozzle per port. The first Proteus node is the graphical origin. Process ports start at index 1. |
 | Size | The first size is the nominal diameter representation of the line segment. A piping node uses the attached line size, then the part size if needed. |
-| Maker and model, pressure rating, material, length, other values | DEXPI 2.0.1 uses named notes attached by reference. Proteus uses string attributes in `DexpiCustomAttributes`. All entries retain their typed units, order and marks. Maker and model stay in their original combined field. |
+| Maker and model, pressure rating, material, length, other values | DEXPI 2.0.1 declares ordered string properties in a class extension and stores them on the part or pipe. Proteus uses string attributes in `DexpiCustomAttributes`. All entries retain their typed units, order and marks. Maker and model stay in their original combined field. |
 | Line | One `PipingNetworkSegment` per drawn line, with a `Pipe` in DEXPI or a `CenterLine` in Proteus. End references identify the item and port. A loose end has coordinates and no item reference. A three-way junction is a pipe tee. |
 | Fluid | The segment's `FluidCode` contains the drawing's fluid name. Networks group connected lines of the same fluid. |
 | Off-page connection | The exact connector name and a reference to its partner in the same drawing or child use. Groups larger than two refer to the next connector in drawing order. The source and target follow the stored line direction. |
@@ -118,9 +118,9 @@ The file and result list identify assumed values. Missing, zero or unusable pipe
 | Junction demand | 0 |
 | Pipe roughness | Hazen-Williams coefficient of 100 |
 | Pipe or valve minor loss | 0 |
-| Pump curve | One design point at 1 unit of flow and 1 unit of head. EPANET constructs a curve from that point. |
+| Pump curve | A pump uses the first positive rated liquid flow and head as its design point. Otherwise the design point is one unit of flow at one unit of head. |
 | Throttle valve loss setting | Throttle coefficient of 0. The selected state fixes its status. |
-| Pressure reducing valve outlet setting | 1 psi in a US file or 1 m of pressure head in a metric file. The valve regulates automatically. |
+| Pressure reducing valve outlet setting | The first usable set pressure supplies the outlet setting. EPANET requires a nonnegative gauge pressure. The fallback is 1 psi in a US file or 1 m of pressure head in a metric file. |
 | Tank dimensions | Initial level 1, minimum 0, maximum 2 and diameter 1 in the file's length unit. Minimum volume is 0. |
 
 Replace the placeholders with measured or design data before using simulation results. A system with no tank or reservoir needs a water supply before EPANET can solve it. The exporter reports that condition. It does not add a water supply.

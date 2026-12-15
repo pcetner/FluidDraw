@@ -55,10 +55,11 @@ export function palette(theme: "dark" | "light") {
 
 /** The water of a tank. `liveState` is there on the page, where the surface moves and the style rules of the symbol apply. */
 export function tankLevelSvg(inside: NonNullable<ReturnType<typeof tankInterior>>, path: string, angle: Angle,
-  value: Level, liquid: string, liveState?: string): string {
+  value: Level, liquid: string, liveState?: string, paper = "var(--paper)"): string {
   const {shell,bounds:b} = inside, height = b.y1-b.y0, width = b.x1-b.x0, live = liveState !== undefined;
   const id = "tank-clip-"+path.replaceAll("/","."), percent = endLevel(value);
-  const water = element("rect",{x:b.x0,y:0,width,height:live ? height : height*percent/100,fill:liquid,opacity:0.32,...(live ? {style:"stroke:none"} : {stroke:"none"})}) +
+  const water = element("rect",{x:b.x0,y:0,width,height:live ? height : height*percent/100,fill:liquid,opacity:0.94,...(live ? {style:"stroke:none"} : {stroke:"none"})}) +
+    element("line",{x1:b.x0,x2:b.x1,y1:0,y2:0,...(live ? {style:"stroke:"+paper+";stroke-width:2.8"} : {stroke:paper,"stroke-width":2.8})}) +
     element("line",{x1:b.x0,x2:b.x1,y1:0,y2:0,...(live ? {style:"stroke:"+liquid+";stroke-width:1.2"} : {stroke:liquid,"stroke-width":1.2}),opacity:0.92});
   const surface = live || percent ? element("g",{...(percent === 0 && {visibility:"hidden"}),transform:`translate(0 ${b.y1-height*percent/100})`,
     ...(live && {"data-level-path":path,"data-level-state":liveState,"data-level-value":JSON.stringify(value),
@@ -66,10 +67,11 @@ export function tankLevelSvg(inside: NonNullable<ReturnType<typeof tankInterior>
   return element("g",live ? {class:"tank-level","pointer-events":"none"} : {},
     element("clipPath",{id},element(shell.kind,shapeAttributes(shell,0)))+element("g",{"clip-path":"url(#"+id+")"},
       element("g",{transform:"rotate("+(-angle)+")"},surface)) +
+    element(shell.kind,{...shapeAttributes(shell,0),fill:"none",...(live ? {style:"stroke:"+paper+";stroke-width:3.8"} : {stroke:paper,"stroke-width":3.8})}) +
     element(shell.kind,{...shapeAttributes(shell,0),fill:"none"}));
 }
 
-interface ChildView { angle?: Angle; path: string; selected?: string; showNames?: boolean; scale?: number; labelFactor?: number; units?: DisplayChoice; joined?: string[]; flow?: FlowResult | undefined; moving?: boolean; sections?: "open" | "saved" }
+interface ChildView { paper?: string; angle?: Angle; path: string; selected?: string; showNames?: boolean; scale?: number; labelFactor?: number; units?: DisplayChoice; joined?: string[]; flow?: FlowResult | undefined; moving?: boolean; sections?: "open" | "saved" }
 
 export function joinedEndMarks(doc:Document, use:Use): string[] {
   if (use[childLink].display==="block") return [];
@@ -91,7 +93,7 @@ export function childDetails(use: Use, state: string, theme: "light" | "dark", v
   const pipes = ports.map((p,i) => {
     const connector = p.connector && copy.doc.parts.find(part => part.id === p.connector);
     const fluid = connector ? partFluid(copy.doc,connector) : copy.doc.lines.find(l => l.id === p.line)?.fluid;
-    const stroke = fluidColor(findFluid(copy.fluids,fluid),color("water"),color("air")) ?? color("ink");
+    const stroke = fluidColor(findFluid(copy.fluids,fluid),color("water"),color("air"),color) ?? color("ink");
     return element("polyline",{points:pointList([type.ports[i]!.at,[p.at[0]-origin[0],p.at[1]-origin[1]]]),
       fill:"none", stroke, "stroke-width":2, ...(view.flow && p.line && flowLine(view.flow.lines[view.path+p.line]))});
   });
@@ -110,13 +112,14 @@ export function symbolElements(file: Schematic, part: Part, pos: string | undefi
     const shell = interior?.shellIndex === i;
     const drawn = element(s.kind, {...shapeAttributes(s, angle), fill: fills[fillOf(s, pos)], ...(shell && {stroke:"none"}),
       ...(s.kind === "text" && {stroke: "none", "font-weight": 600})}, s.kind === "text" ? escape(s.text) : "");
-    return shell ? [drawn,tankLevelSvg(interior,level!.path,angle,level!.value,liquidColor(file.doc,part,type,file.fluids,color),level!.liveState)] : [drawn];
+    return shell ? [drawn,tankLevelSvg(interior,level!.path,angle,level!.value,liquidColor(file.doc,part,type,file.fluids,color),level!.liveState,color("paper"))] : [drawn];
   });
 }
 
 export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme: "light" | "dark" = "light",
   units: DisplayChoice = "as typed", inside?: ChildView, flow = inside?.flow, sections: "open" | "saved" = inside?.sections ?? "saved"): string {
-  const state = stateRef(file, stateName), doc = sections === "open" ? file.doc : fold(file.doc), color = palette(theme);
+  const state = stateRef(file, stateName), doc = sections === "open" ? file.doc : fold(file.doc), themed = palette(theme);
+  const color = (key: string) => key === "paper" ? inside?.paper ?? (!inside && theme === "light" ? "#ffffff" : themed(key)) : themed(key);
   const levels = levelsIn(file.states,state.id);
   const wire = (id?: string) => fluidColor(findFluid(file.fluids, id), color("water"), color("air"),color) ?? color("ink");
   const nodes: string[] = [], marks: string[] = [], points: Vec[] = [];
@@ -142,7 +145,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     const info = isSectionBox(part) && sectionLayout(file.doc).sections.get(part.id);
     const shapes = info ? boxDrawing(file.doc,info,size,color).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))) : symbolElements(file, part, pos, color, turn(inside?.angle ?? 0,part.angle),
       value === undefined ? undefined : {value,path,liveState:inside?.moving ? state.id : undefined});
-    if (isUse(part)) shapes.push(childDetails(part,state.id,theme,{...inside,flow,units,sections,path:path+"/",joined:joinedEndMarks(doc,part)}));
+    if (isUse(part)) shapes.push(childDetails(part,state.id,theme,{...inside,flow,units,sections,paper:color("paper"),path:path+"/",joined:joinedEndMarks(doc,part)}));
     if (inside?.selected===path) {
       const b=type.bounds;
       shapes.push(element("rect",{x:b.x0-4,y:b.y0-4,width:b.x1-b.x0+8,height:b.y1-b.y0+8,fill:"none",stroke:color("sand"),"stroke-width":3}));
@@ -158,17 +161,17 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
   }
   for (const j of doc.junctions) {
     const lines = linesAt(doc, {junction: j.id}), ink = wire(lines.find((l) => l.fluid)?.fluid);
-    marks.push(lines.length >= 3 ? dot(j.at, 3.2, ink, "none", 0) : dot(j.at, 4, color("paper"), ink, 1.5));
+    marks.push(lines.length >= 3 ? dot(j.at, 3.2, ink, color("paper"), 1) : dot(j.at, 4, color("paper"), ink, 1.5));
   }
   for (const end of looseEnds(doc)) {
     const line=doc.lines.find(l=>l.id===end.line)!, point=line[end.which];
     if ("point" in point && point.use && !(point.parentPort && inside?.joined?.includes(point.parentPort.id))) {
-      marks.push(element("polygon",{points:pointList(endTriangle(lineRoute(doc,line),end.which,point.use)),fill:wire(line.fluid),stroke:"none",...(flow?.lines[(inside?.path ?? "")+line.id] === "none" && {opacity:0.3})}));
+      marks.push(element("polygon",{points:pointList(endTriangle(lineRoute(doc,line),end.which,point.use)),fill:point.use === "drain" ? color("paper") : wire(line.fluid),stroke:wire(line.fluid),"stroke-width":1.5}));
       continue;
     }
     marks.push("point" in point && point.parentPort ? dot(end.at,3,color("ink"),"none",0) : dot(end.at,5,color("change"),color("paper"),1.5));
   }
-  for (const flaw of visibleFalseConnections(doc)) marks.push(dot(flaw.at, 9, "none", color("stop"), 2));
+  for (const flaw of visibleFalseConnections(doc)) marks.push(dot(flaw.at, 9, "none", color("paper"), 4),dot(flaw.at, 9, "none", color("stop"), 2));
   const back: string[] = [], front: string[] = [];
   if (file.doc.sections?.length) for (const info of sectionLayout(file.doc).sections.values()) {
     if (info.section.outline || info.section.collapsed && sections !== "open") continue;

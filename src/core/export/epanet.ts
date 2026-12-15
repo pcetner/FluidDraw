@@ -1,14 +1,14 @@
 import { isLiquidPump } from "../part-types/pump";
 import type { Schematic } from "../file";
 import { partPorts } from "../geometry";
-import { builtInType, type End, type Line, type Vec } from "../model";
+import { builtInType, type End, type Line, type Part, type Vec } from "../model";
 import { openPorts, partNames, sharedPorts } from "../names";
 import { partType } from "../parts";
 import { stateRef } from "../references";
 import { positionOf } from "../states";
-import { millimetres, numericValue, readValue, unitsFor, type UnitSystem } from "../units";
-import type { ValueEntry } from "../values";
-import { exportView, hasDrawingNotes } from "./drawing";
+import { convertPressure, litresPerSecond, millimetres, numericValue, readValue, standardFlow, unitsFor, type PressureUnit, type UnitSystem } from "../units";
+import { atmospherePsia, type ValueEntry } from "../values";
+import { drawingPrefix, exportView, hasDrawingNotes } from "./drawing";
 import { connectorKey, endpointKey, systemsOf, portKey } from "./network";
 
 export interface SimulationOptions {state?: string; system?: string; units?: UnitSystem}
@@ -137,7 +137,29 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
     for (const port of partPorts(p, doc)) ports.set(portKey(p.id, port.name), port.at);
   }
   let count = 0, looseEnds = 0, drains = 0;
-  let hasThrottleValve = false;
+  let hasThrottleValve = false, placeholderCurves = 0;
+  function pumpRating(entries: Part["ratedFlow"], kind: "flow" | "head") {
+    const factors: Readonly<Record<string,number>> = kind === "flow" ? litresPerSecond : millimetres;
+    const target = kind === "head" ? lengthUnit : metric ? "L/s" : "gpm";
+    for (const entry of entries ?? []) {
+      const parsed = readValue(entry.value,kind);
+      if (!parsed.ok || standardFlow(parsed.value.unit)) continue;
+      const n = numericValue(parsed.value.value);
+      if (!n.ok) continue;
+      const result = n.value * (factors[parsed.value.unit]! / factors[target]!);
+      if (Number.isFinite(result) && result > 0) return number(result);
+    }
+  }
+  function outletPressure(entries: Part["setPressure"], atmosphere?: string) {
+    const atm = atmospherePsia(atmosphere);
+    if (!atm.ok) return;
+    for (const entry of entries ?? []) {
+      const parsed = readValue(entry.value,"setPressure",undefined,atm.value);
+      if (!parsed.ok) continue;
+      const p = convertPressure(parsed.value.value,parsed.value.unit as PressureUnit,metric ? "mH2Og" : "psig",atm.value);
+      if (p.ok && p.value >= 0) return number(p.value);
+    }
+  }
   function throttle(id: string, a: string, b: string, diameter: string, name: string, comments: string[]) {
     hasThrottleValve = true;
     comments.push("placeholder throttle setting 0 and minor loss 0");
@@ -186,16 +208,24 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
     const status = ["stopped", "closed", "disconnected"].includes(position ?? "") ? "CLOSED" : "OPEN";
     if (isLiquidPump(type)) {
       const curve = "C" + count;
-      sections.PUMPS.push(linkRow(id, [a, b, "HEAD", curve], name, ["placeholder pump curve"]));
-      sections.CURVES.push(curve + " 1 1 ; " + plain(name) + " | placeholder design point");
+      const flow = type === "pump" && pumpRating(p.ratedFlow,"flow");
+      const head = type === "pump" && pumpRating(p.ratedHead,"head");
+      const point = flow && head ? flow+" "+head : undefined;
+      if (!point) placeholderCurves++;
+      sections.PUMPS.push(linkRow(id, [a, b, "HEAD", curve], name, point ? [] : ["placeholder pump curve"]));
+      sections.CURVES.push(curve+" "+(point ?? "1 1")+" ; "+plain(name)+(point ? "" : " | placeholder design point"));
     } else if (valves.has(type)) {
       const comments: string[] = [];
       const diameter = dimension(first?.size ?? second?.size ?? p.size, "size", "valve", comments);
       if (type === "pressure-reducing-valve") {
         const setting = metric ? "1 m of head" : "1 psi";
-        comments.push("placeholder outlet pressure " + setting + " and minor loss 0");
-        notes.push(name + " uses a placeholder outlet pressure of " + setting + " and zero minor loss.");
-        sections.VALVES.push(linkRow(id, [a, b, diameter, "PRV", "1", "0"], name, comments));
+        const owner = view.sources.get(drawingPrefix(p.id))?.file.doc ?? doc;
+        const pressure = outletPressure(p.setPressure,owner.atmosphericPressure);
+        if (pressure === undefined) {
+          comments.push("placeholder outlet pressure " + setting + " and minor loss 0");
+          notes.push(name + " uses a placeholder outlet pressure of " + setting + " and zero minor loss.");
+        } else comments.push("placeholder minor loss 0");
+        sections.VALVES.push(linkRow(id, [a, b, diameter, "PRV", pressure ?? "1", "0"], name, comments));
         // A fixed OPEN or CLOSED status would disable pressure regulation.
         continue;
       }
@@ -215,7 +245,7 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
   if (drains) notes.push(drains + (drains === 1 ? " drain became a terminal junction." : " drains became terminal junctions."));
   if (sections.PIPES.length) notes.push("Pipes have no roughness or minor loss data. The file uses a Hazen-Williams coefficient of 100 and zero minor loss.");
   if (nodes.size) notes.push("Nodes have no elevation. The file uses 0 " + lengthUnit + ". Junction demand is set to zero.");
-  if (sections.PUMPS.length) notes.push("Pumps have no pump curve. Each placeholder curve supplies 1 " + lengthUnit + " of head at 1 " + flowUnit + ".");
+  if (placeholderCurves) notes.push((placeholderCurves === sections.PUMPS.length ? "Pumps have no pump curve. " : "") + "Each placeholder curve supplies 1 " + lengthUnit + " of head at 1 " + flowUnit + ".");
   if (hasThrottleValve) notes.push("Throttle valves represent ball valves, solenoid valves, relief valves and couplings. Their selected positions are fixed and their loss is zero.");
   if (sections.TANKS.length) notes.push("Tanks have no storage dimensions. In " + lengthUnit + ", initial level is 1, minimum level is 0, maximum level is 2, and diameter is 1. Minimum volume is zero.");
   else if (!reservoirs.length) notes.push("The selected system has no tank or reservoir. Add a water supply before running the simulation.");

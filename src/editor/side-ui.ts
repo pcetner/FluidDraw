@@ -8,6 +8,7 @@ import { keyHint, options } from "./options";
 import { sectionPanel, sectionTools } from "./section-panel";
 import { noteBounds } from "../core/notes";
 import { replaceLine } from "../core/edit";
+import { controls, partOptions } from "../core/part-types/fields";
 import { withEndUse } from "../core/values";
 import { keepPropertyControl, levelFields, noteProperties, partProperties } from "./drawing-properties-ui";
 import { selectedUse } from "./child-actions";
@@ -194,11 +195,12 @@ export function installSide(app: App, host: SideHost): void {
     }
     out.push(position);
     if (model.normal) {
-      const normal = section(element("h4", "", "Normal position"));
-      normal.append(seg("Normal position", model.normal.map((choice) => ({
-        id: choice.id ?? "", label: choice.label, current: choice.current, help: `Normal position: ${choice.label}`,
+      const title = model.parts.every(p => partOptions(p.type,app.doc).includes("normal")) ? controls.normal : "Normal position";
+      const normal = section(element("h4", "", title));
+      normal.append(seg(title, model.normal.map((choice) => ({
+        id: choice.id ?? "", label: choice.label, current: choice.current, help: `${title}: ${choice.label}`,
       })), (id) => setNormalPosition(app, currentParts(), id === "" ? null : id), "normal"));
-      normal.append(element("p", "note", "The position of the hardware with no signal and no power. It is the same in every system state."));
+
       out.push(normal);
     }
     return out;
@@ -236,6 +238,7 @@ export function installSide(app: App, host: SideHost): void {
       case "part": {
         const partId = model.part.id;
         nameHead(model, header);
+        let hardware: HTMLElement | undefined;
         if (model.card) {
           const [position, normal] = positionSections(model.card, true);
           if (model.others.length > 0) {
@@ -257,7 +260,7 @@ export function installSide(app: App, host: SideHost): void {
             })), element("p", "note", `A click on another state changes the position in that state. The drawing stays in ${model.card.stateName}.`));
           }
           scroll.append(position!);
-          if (normal) scroll.append(normal);
+          hardware = normal;
         }
         const heading = element("h4", "", "Connected to");
         heading.append(element("span", "count", model.ports));
@@ -275,7 +278,9 @@ export function installSide(app: App, host: SideHost): void {
           return node;
         })));
         if (builtInType(model.part.type,app.doc)==="off-page-connector") scroll.append(parentPortField(app,model.part.id,"connector",model.part.parentPort));
-        scroll.append(...partProperties(app,host.page,model.part), values.node, links);
+        scroll.append(...partProperties(app,host.page,model.part,values.node));
+        if (hardware) scroll.append(hardware);
+        scroll.append(links);
         const footer = foot(true), edit = button("text","Edit symbol");
         edit.dataset.key = "edit-symbol";
         edit.addEventListener("click",() => {
@@ -453,10 +458,10 @@ export function installSide(app: App, host: SideHost): void {
       const scroll = side.querySelector(".scroll")?.scrollTop ?? 0;
       keepFocus(side, () => {
         const previous = [...side.children];
-        const properties = side.querySelector<HTMLElement>(".drawing-properties");
+        const properties = [...side.querySelectorAll<HTMLElement>(".drawing-properties")];
         if (compared) fillCompare(compared); else fillPanel(model!);
-        const updated = [...side.querySelectorAll<HTMLElement>(".drawing-properties")].at(-1);
-        if (properties && updated && updated !== properties) keepPropertyControl(properties,updated);
+        const updated = [...side.querySelectorAll<HTMLElement>(".drawing-properties")].filter(node => !properties.includes(node));
+        for (const [index, old] of properties.entries()) if (updated[index]) keepPropertyControl(old,updated[index]);
         for (const child of previous) child.remove();
       });
       const again = side.querySelector(".scroll");

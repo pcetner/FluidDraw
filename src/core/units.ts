@@ -1,6 +1,14 @@
 // A drawing keeps the typed number. Only a converted display uses a rounded number.
 
-export type ValueKind = "size" | "pressure" | "pressureRating" | "length" | "capacity";
+const rangeQuantities = {pressureRange:"pressure", temperatureRange:"temperature", flowRange:"flow",
+  levelRange:"level", conductivityRange:"conductivity"} as const;
+export type RangeKind = keyof typeof rangeQuantities;
+export type ValueKind = "size" | "pressure" | "pressureRating" | "length" | "capacity" | "head" | "bore"
+  | "flow" | "setPressure" | "filterRating" | "temperature" | "level" | "conductivity" | RangeKind;
+export const isRange = (kind: ValueKind): kind is RangeKind => Object.hasOwn(rangeQuantities,kind);
+/** Kinds that measure the same thing, such as a set pressure and a pressure range, use the same units. */
+export const unitGroup = (kind: ValueKind): ValueKind => isRange(kind) ? rangeQuantities[kind]
+  : kind === "pressureRating" || kind === "setPressure" ? "pressure" : kind;
 export type UnitSystem = "metric" | "US";
 export type DisplayChoice = "as typed" | UnitSystem;
 export type PressureReference = "gauge" | "absolute" | "difference" | "not stated";
@@ -27,7 +35,12 @@ const litres = { L: 1, mL: .001, "µL": 1e-6, cL: .01, dL: .1, hL: 100, kL: 1000
   gal: gallon, "imp gal": 4.54609, qt: gallon / 4, pt: gallon / 8, "fl oz": gallon / 128,
   cup: gallon / 16, bbl: 42 * gallon, "acre-ft": 43560 * cubes["ft³"], ...cubes };
 type VolumeUnit = keyof typeof litres;
-export type UnitId = LengthUnit | PressureUnit | VolumeUnit | "DN" | "NPS";
+// NIST SP 811, Appendix B. Flow factors are liters per second, from the exact volume and time definitions.
+export const litresPerSecond = {gpm:gallon/60, gph:gallon/3600, "L/min":1/60, "L/s":1, "L/h":1/3600, gpd:gallon/86400, MGD:1e6*gallon/86400, "m³/d":1000/86400,
+  "m³/h":1000/3600, "m³/s":1000, "m³/min":1000/60, "mL/min":.001/60, "mL/s":.001,
+  cfm:cubes["ft³"]/60, "ft³/s":cubes["ft³"], scfm:cubes["ft³"]/60, "std L/min":1/60};
+type FlowUnit = keyof typeof litresPerSecond;
+export type UnitId = LengthUnit | PressureUnit | VolumeUnit | FlowUnit | "DN" | "NPS" | "mesh" | "°F" | "°C" | "%" | "µS/cm" | "mS/cm";
 
 export interface UnitValue {
   /** A length in feet and inches keeps both numbers and both unit signs here. */
@@ -63,20 +76,39 @@ const pressureUnits = (Object.keys(pascals) as PressureBase[]).flatMap((base) =>
   } as const)));
 const volumeUnits = (Object.keys(litres) as VolumeUnit[]).map(id => ({id, label:id,
   system: (id.endsWith("³") ? usLength(id.slice(0,-1)) : ["gal","imp gal","qt","pt","fl oz","cup","bbl","acre-ft"].includes(id)) ? "US" : "metric"} as const));
-const allUnits = [...sizeUnits, ...pressureUnits, ...volumeUnits];
+const unit = (id: UnitId, system: UnitSystem = "metric"): Unit => ({id,label:id,system});
+const flowAliases: Readonly<Record<string, FlowUnit>> = {"gal/min":"gpm","gal/h":"gph","gal/d":"gpd","ft3/min":"cfm",lpm:"L/min",lps:"L/s"};
+const flowUnits = (Object.keys(litresPerSecond) as FlowUnit[]).map(id => unit(id, ["gpm","gph","gpd","MGD","cfm","ft³/s","scfm"].includes(id) ? "US" : "metric"));
+const temperatureUnits = [unit("°F","US"),unit("°C")], conductivityUnits = [unit("µS/cm"),unit("mS/cm")];
+const levelUnits = [unit("in","US"),unit("ft","US"),unit("m"),unit("%")];
+const filterUnits = [unit("µm"),unit("mesh"),...lengthUnits.filter(u => u.id !== "µm")];
+const allUnits = [...sizeUnits, ...pressureUnits, ...volumeUnits, ...flowUnits, ...temperatureUnits, ...conductivityUnits, unit("%"),unit("mesh")];
 const pressureUnit = (id: UnitId) => pressureUnits.find((unit) => unit.id === id);
 
 export function unitsFor(kind: ValueKind): readonly Unit[] {
+  if (isRange(kind)) return unitsFor(rangeQuantities[kind]);
+  if (kind === "flow") return flowUnits;
+  if (kind === "temperature") return temperatureUnits;
+  if (kind === "conductivity") return conductivityUnits;
+  if (kind === "level") return levelUnits;
+  if (kind === "filterRating") return filterUnits;
   if (kind === "capacity") return volumeUnits;
   if (kind === "size") return sizeUnits;
-  if (kind === "length") return lengthUnits;
+  if (kind === "length" || kind === "head" || kind === "bore") return lengthUnits;
   return pressureUnits;
 }
 
+const flow: readonly UnitId[] = ["gpm","L/min","m³/h","gph","cfm","scfm","L/s"];
+const pressureChoices: readonly UnitId[] = ["psig","barg","kPag","psia","bara"];
 export const commonUnits: Record<ValueKind, readonly UnitId[]> = {
+  flow, flowRange:flow, head:["ft","m"], bore:["in","mm"], filterRating:["µm","mesh","mm","in"],
+  setPressure:pressureChoices, pressureRange:pressureChoices,
+  temperature:temperatureUnits.map(u=>u.id), temperatureRange:temperatureUnits.map(u=>u.id),
+  conductivity:conductivityUnits.map(u=>u.id), conductivityRange:conductivityUnits.map(u=>u.id),
+  level:levelUnits.map(u=>u.id), levelRange:levelUnits.map(u=>u.id),
   capacity: ["gal", "L", "m³", "ft³", "in³"], length: ["ft", "in", "m", "mm"],
-  size: ["in", "mm", "DN", "NPS"], pressure: ["psig", "barg", "kPag", "psia", "bara"],
-  pressureRating: ["psig", "barg", "kPag", "psia", "bara"],
+  size: ["in", "mm", "DN", "NPS"], pressure: pressureChoices,
+  pressureRating: pressureChoices,
 };
 
 const lengths: Record<LengthUnit, string[]> = {
@@ -150,7 +182,21 @@ function pressureName(text: string): PressureUnit | undefined {
 function unitName(kind: ValueKind, text: string): UnitId | undefined {
   if (kind === "capacity") return volumeName(text);
   if (kind === "size" && /^(DN|NPS)$/i.test(text)) return text.toUpperCase() as "DN" | "NPS";
-  if (kind === "length" || kind === "size") return lengthName(text);
+  if (kind === "flow") {
+    const name = spelling(text);
+    if (Object.hasOwn(flowAliases,name)) return flowAliases[name];
+    if (/^ML[ /]/.test(text)) return;
+  }
+  if (kind === "conductivity" && /^[uµμ]s\/cm$/i.test(text)) return "µS/cm";
+  if (kind === "conductivity" && /^M/.test(text)) return;
+  if (kind === "filterRating") return /^mesh$/i.test(text) ? "mesh" : lengthName(text);
+  if (kind === "level") {
+    const id = text === "%" ? "%" : lengthName(text);
+    return levelUnits.some(u => u.id === id) ? id : undefined;
+  }
+  if (kind === "flow" || kind === "temperature" || kind === "conductivity")
+    return unitsFor(kind).find(u => spelling(u.label) === spelling(text))?.id;
+  if (kind === "length" || kind === "size" || kind === "head" || kind === "bore") return lengthName(text);
   return pressureName(text);
 }
 
@@ -273,11 +319,25 @@ export function readValue(input: string, kind: ValueKind, currentUnit?: UnitId, 
   }
   if (!field) return problem("Enter a number.");
 
+  if (isRange(kind)) {
+    const ends = field.split(/\s+to\s+/i);
+    if (ends.length !== 2) return problem("Enter the lower and upper limits, for example 0 to 100.");
+    const quantity = rangeQuantities[kind];
+    const upper = readValue(ends[1]!,quantity,currentUnit,atmospherePsia);
+    if (!upper.ok) return upper;
+    const lower = readValue(ends[0]!,quantity,upper.value.unit,atmospherePsia);
+    if (!lower.ok) return lower;
+    if (lower.value.unit !== upper.value.unit) return problem("Use the same unit for both limits.");
+    const a = numericValue(lower.value.value), b = numericValue(upper.value.value);
+    if (!a.ok || !b.ok || a.value > b.value) return problem("Enter the lower limit first.");
+    return good({value:lower.value.value+" to "+upper.value.value, unit:upper.value.unit, marks});
+  }
+
   let text = field, name: string | undefined = currentUnit ?? (kind === "capacity" ? "gal" : undefined);
   const nominal = /^(DN|NPS)\s*/i.exec(field);
   const compound = feetAndInches.test(field);
   if (compound) {
-    if (kind !== "length") return problem("Use feet and inches together only for a length.");
+    if (kind !== "length" && kind !== "head" && kind !== "bore") return problem("Use feet and inches together only for a length.");
     name = "ft";
   } else if (nominal) {
     name = nominal[1];
@@ -292,17 +352,17 @@ export function readValue(input: string, kind: ValueKind, currentUnit?: UnitId, 
   const number = kind === "capacity" ? capacityNumber(text) : compound ? numericValue(text) : scalar(text);
   if (!number.ok) return number;
   const id = name && unitName(kind, name);
-  const what = kind === "pressureRating" ? "pressure rating" : kind;
+  const what = kind.replace(/[A-Z]/g,c => " "+c.toLowerCase());
   if (!id) {
     const examples = kind === "capacity" ? "gal, in³, or bbl" : kind === "size" ? "in, mm, or DN"
-      : kind === "length" ? "ft, m, or mm" : "psig, bar, or inHg";
+      : kind === "length" ? "ft, m, or mm" : unitsFor(kind) === pressureUnits ? "psig, bar, or inHg" : commonUnits[kind].join(", ");
     return problem(name ? `“${name}” is not a unit for ${what}. Use a unit such as ${examples}.` : `Enter a unit for ${what}, such as ${examples}.`);
   }
   const pressure = pressureUnit(id);
   if (pressure) {
     const checked = convertPressure(typedPressure(number.value, text, pressure.id, atmospherePsia), pressure.id, pressure.id, atmospherePsia);
     if (!checked.ok) return checked;
-  } else if (number.value < 0) {
+  } else if (number.value < 0 && kind !== "temperature" && kind !== "level") {
     return problem(`Enter a ${kind} of zero or more.`);
   }
   return good({ value: text, unit: id, marks });
@@ -395,10 +455,21 @@ function roundedPressure(text: string, n: number, digits: number, target: UnitId
   return text;
 }
 
+// Standard gas rates share a reference condition. Actual gas volume needs pressure and temperature to relate it to that condition.
+export const standardFlow = (unit: UnitId) => unit === "scfm" || unit === "std L/min";
+
 /** Compute the optional conversion button's value, including validation at the drawing's atmosphere. */
-export function convertValue(kind: ValueKind, source: UnitValue, target: UnitId, atmosphere = DEFAULT_ATMOSPHERE_PSIA): UnitValue | undefined {
+export function convertValue(kind: ValueKind, source: UnitValue, target: UnitId, atmosphere = DEFAULT_ATMOSPHERE_PSIA, unstated = false): UnitValue | undefined {
   const units = unitsFor(kind);
   if (source.unit === target || !units.some(u => u.id === source.unit) || !units.some(u => u.id === target)) return;
+  if (isRange(kind)) {
+    const [a,b] = source.value.split(" to ");
+    if (!a || !b) return;
+    const convert = (value: string) => convertValue(rangeQuantities[kind],{...source,value},target,atmosphere,unstated);
+    const lower = convert(a), upper = convert(b);
+    return lower && upper && {...lower,value:lower.value+" to "+upper.value};
+  }
+  if ([source.unit,target].some(u => u === "mesh" || u === "%")) return;
   const number = kind === "capacity" ? capacityNumber(source.value) : numericValue(source.value);
   if (!number.ok) return;
   const n = number.value;
@@ -411,16 +482,23 @@ export function convertValue(kind: ValueKind, source: UnitValue, target: UnitId,
     const pressure = pressureUnit(source.unit);
     let out: number;
     if (pressure) {
-      if (pressure.reference === "not stated" || pressureUnit(target)?.reference === "not stated") return;
+      if (!unstated && (pressure.reference === "not stated" || pressureUnit(target)?.reference === "not stated")) return;
       const result = convertPressure(source.value, pressure.id, target as PressureUnit, atmosphere);
       if (!result.ok) return;
       out = result.value;
+    } else if (kind === "temperature") {
+      // NIST SP 811, Appendix B. The ice point is 32 °F and one Celsius degree spans 1.8 Fahrenheit degrees.
+      out = target === "°C" ? (n-32)/1.8 : n*1.8+32;
     } else {
-      const factor = kind === "capacity" ? litres[source.unit as VolumeUnit] / litres[target as VolumeUnit]
+      if (kind === "flow" && standardFlow(source.unit) !== standardFlow(target)) return;
+      const factor = kind === "flow" ? litresPerSecond[source.unit as FlowUnit] / litresPerSecond[target as FlowUnit]
+        : kind === "conductivity" ? source.unit === "mS/cm" ? 1000 : .001
+        : kind === "capacity" ? litres[source.unit as VolumeUnit] / litres[target as VolumeUnit]
         : millimetres[source.unit as LengthUnit] / millimetres[target as LengthUnit];
       out = n * factor;
-      if (n < 0 || (out === 0 && n !== 0) || !Number.isFinite(out)) return;
+      if ((n < 0 && kind !== "level") || (out === 0 && n !== 0)) return;
     }
+    if (!Number.isFinite(out)) return;
     const text = kind === "capacity" ? source.value.replaceAll(",", "") : source.value;
     const digits = significantFigures(text, n, true);
     const rounded = new Intl.NumberFormat("en-US", {useGrouping:false, maximumSignificantDigits:digits}).format(out);
@@ -441,6 +519,23 @@ export function displayValue(kind: ValueKind, value: UnitValue, choice: DisplayC
   if (!source) return problem("Choose a unit for this kind of value.");
   const original = good({ text: labelled(value.value, source), unit: source.id, converted: false });
   if (choice === "as typed" || (choice === source.system && source.id !== "imp gal")) return original;
+  if (isRange(kind)) {
+    const [low,high] = value.value.split(" to ");
+    if (!low || !high) return problem("Enter the lower and upper limits.");
+    const quantity = rangeQuantities[kind];
+    const upper = displayValue(quantity,{...value,value:high},choice,atmosphere);
+    if (!upper.ok || !upper.value.converted) return upper.ok ? original : upper;
+    const target = upper.value.unit;
+    // Display both limits in the same unit, even when automatic scaling would choose two units.
+    const converted = convertValue(kind,value,target,atmosphere,true);
+    return converted ? good({text:writeValue({...converted,marks:[]}),unit:target,converted:true}) : original;
+  }
+  if (["flow","head","bore","filterRating","level","temperature","conductivity"].includes(kind)) {
+    const target = kind === "flow" && standardFlow(source.id) ? choice === "US" ? "scfm" : "std L/min"
+      : commonUnits[kind].find(id => unitsFor(kind).some(u => u.id === id && u.system === choice));
+    const converted = target && convertValue(kind,value,target,atmosphere);
+    return converted ? good({text:writeValue({...converted,marks:[]}),unit:converted.unit,converted:true}) : original;
+  }
   const number = kind === "capacity" ? capacityNumber(value.value) : numericValue(value.value);
   if (!number.ok) return number;
   const n = number.value;

@@ -438,7 +438,7 @@ it("rejects invalid geometry, duplicate note identifiers and unsafe note colors"
 it("renders loose ends in amber and stopped parts in red in both themes", () => {
   const f = edited([add("ball-valve",0),{op:"set_position",part:"p1",state:"s1",position:"closed"},
     {op:"connect",from:port("p1","a"),to:{point:[-90,0]}}]);
-  for (const [theme,amber,red] of [["dark","#d9a64a","#b02323"],["light","#9a6a10","#e05555"]] as const) {
+  for (const [theme,amber,red] of [["dark","#d9a64a","#c23737"],["light","#865c0c","#e05555"]] as const) {
     const svg = renderSvg(f,"s1",theme);
     expect(svg).toContain('cx="-90" cy="0" r="5" fill="'+amber+'"');
     expect(svg).toContain('fill="'+red+'"');

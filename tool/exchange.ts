@@ -10,13 +10,13 @@ export const exchangeOptions = {format: optional(choice(["dexpi", "proteus", "ep
   system: optional(string), units: optional(choice(["metric", "US"]))};
 
 export async function exchange(files: Files, file: Schematic, format: Format | "pdf",
-  options: {out?: string; state?: string; states?: string[]; paper?:Paper; flow?:"show"|"hide"; units?: UnitSystem; system?: string}) {
+  options: {out?: string; state?: string; states?: string[]; paper?:Paper; flow?:"show"|"hide"; sections?:"open"|"saved"; units?: UnitSystem; system?: string}) {
   if (format === "pdf") {
     if (options.states !== undefined && options.state !== undefined) throw new Usage("Choose either state or states.");
     let result;
     try {
       result = pdfExport(file, {date:new Date(), paper:options.paper, units:options.units,
-        states:options.states ?? (options.state === undefined ? undefined : [options.state]), flow:options.flow === "show"});
+        states:options.states ?? (options.state === undefined ? undefined : [options.state]), flow:options.flow === "show", sections:options.sections});
     } catch (error) { throw new Usage((error as Error).message); }
     const out = options.out === undefined ? undefined : await files.path(options.out, ".pdf");
     if (out) await save(out, result.bytes);

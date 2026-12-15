@@ -12,8 +12,8 @@ import { childDetails, joinedEndMarks, tankLevelSvg } from "../core/svg";
 import { drawNote, noteHandles } from "../core/notes";
 import { builtInType } from "../core/model";
 import { hasChildren } from "../core/child-geometry";
-import { partPorts } from "../core/geometry";
-import type { Angle, Document, Part, PartType, Rect, StyleId, Vec } from "../core/model";
+import { partPorts, rectOf } from "../core/geometry";
+import type { Angle, Document, DrawingNote, Line, Part, PartType, Rect, StyleId, Vec } from "../core/model";
 import { visibleFalseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
 import { endTriangle, GRID, partBounds } from "../core/geometry";
@@ -34,6 +34,7 @@ import { drawingLabels } from "../core/capacity-labels";
 import { textWidth } from "./dom";
 export { nameSize } from "../core/labels";
 import type { Difference, Shown } from "./state-actions";
+import { Pen, place } from "./keep-nodes";
 import { paint, pointList, svg, symbol, turnLetters } from "./symbol";
 import type { View } from "./view";
 
@@ -94,7 +95,20 @@ export function fluidColour(fluid: Fluid | undefined): string | null {
 const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10, FALSE_R = 9;
 const SET_MARK_R = 3, SET_MARK_GAP = 3, DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6, FOUND_GAP = 4;
 
-const memories = new WeakMap<SVGGElement, { drawing: number | undefined; sides: LabelMemory }>();
+/** What the last frame leaves for the next one. */
+interface Memory {
+  readonly drawing: number | undefined;
+  readonly sides: LabelMemory;
+  readonly lines: Map<string, LineNode>;
+  readonly pen: Pen;
+  labels?: { readonly key: readonly unknown[]; readonly list: Label[] };
+}
+const memories = new WeakMap<SVGGElement, Memory>();
+function memoryOf(layer: SVGGElement, drawing: number | undefined): Memory {
+  let memory = memories.get(layer);
+  if (!memory || memory.drawing !== drawing) memories.set(layer,memory={drawing,sides:new Map(),lines:new Map(),pen:new Pen()});
+  return memory;
+}
 /** The dots of the paper are at least this many screen pixels apart. */
 const DOT_SPACE = 14;
 /** Radius of the dot on a junction of three or more lines, in page units. */
@@ -126,6 +140,37 @@ function flowNumber(flow: FlowResult | null | undefined): number {
   if (n === undefined) flowNumbers.set(flow, n = ++lastFlow);
   return n;
 }
+/** A moving element that is new starts at the time of the page, so all pipes move together. */
+const flowTime = (): string => `${-(performance.now() % FLOW_MS)}ms`;
+
+interface LineNode { readonly key: string; readonly nodes: readonly SVGElement[]; classes: string }
+/** A pipe with its flow marks. The elements stay until the pipe, its flow, or its color changes. */
+function drawLine(known: Map<string, LineNode>, scene: Scene, line: Line, targets: ReadonlySet<string>): readonly SVGElement[] {
+  const {points: route, straights} = drawnLine(scene.doc,line);
+  if (route.length < 2) return [];
+  const colour = fluidColour(findFluid(scene.fluids ?? [],line.fluid)), direction = scene.flow?.lines[line.id];
+  const size = direction ? arrowSize(scene.view.scale) : 0, points = pointList(route);
+  const key = [points,direction,size,colour,line.fluid].join("|");
+  let drawn = known.get(line.id);
+  if (drawn?.key !== key) {
+    const nodes: SVGElement[] = [svg("polyline",{points,"data-line-id":line.id,"stroke-width":2,...(line.fluid && {"data-fluid":line.fluid}),...flowLine(direction)})];
+    const arrows = flowArrows(straights,direction,size);
+    if (arrows.length) {
+      const beads = svg("polyline",{points:pointList(alongFlow(route,direction)),class:"flow-beads"});
+      beads.style.setProperty("--flow-time",flowTime());
+      nodes.push(beads,...arrows.map(arrow => svg("polygon",{points:pointList(arrow),class:"flow-arrow"})));
+    }
+    if (colour) for (const node of nodes) node.style.setProperty("--wire",colour);
+    known.set(line.id,drawn={key,nodes,classes:""});
+  }
+  const names = classes("line",scene.revision?.colors.get(line.id),scene.selection.has(line.id) && "selected",scene.hover === line.id && "hover",
+    scene.found?.marks.has(line.id) && "found",targets.has(line.id) && "target");
+  if (names !== drawn.classes) { drawn.nodes[0]!.setAttribute("class",names); drawn.classes = names; }
+  return drawn.nodes;
+}
+
+/** The elements of each note. A changed note is a new object. */
+const noteNodes = new WeakMap<DrawingNote,SVGGElement>();
 const tankMotion = new WeakMap<SVGGElement,TankMotion>();
 const partNodes = new WeakMap<SVGGElement, Map<string, PartNode>>();
 
@@ -181,7 +226,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
       const joined=joinedEndMarks(doc,part);
       const key = [flowNumber(scene.flow),scene.flow && arrowSize(scene.view.scale),state,theme,part.angle,scene.childFocus,scene.names!==null,nameSize(scene.view.scale,labelFactor()),...joined].join("|");
       if (node.childKey!==key) {
-        const g = svg("g",{"data-child-caption":part.id});
+        const g = svg("g",{"data-child-caption":part.id,style:`--flow-time:${flowTime()}`});
         const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale,labelFactor:labelFactor(),joined,flow:scene.flow ?? undefined,moving:true});
         const fragment=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+text+'</svg>',"image/svg+xml");
         g.append(...fragment.documentElement.children);
@@ -198,8 +243,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     const kept = new Set(doc.parts.map((part) => part.id));
     for (const id of nodes.keys()) if (!kept.has(id)) nodes.delete(id);
   }
-  const same = layer.children.length === order.length && order.every((g, index) => layer.children[index] === g);
-  if (!same) layer.replaceChildren(...order);
+  place(layer, order);
 }
 
 /** Removed items use the old library, endpoints and route obstacles. */
@@ -207,7 +251,7 @@ function removedItems(view: RevisionComparison, selected: ReadonlySet<string>, p
   const old = view.before, nodes: SVGElement[] = [];
   const names = partNames(old.doc, old);
   for (const line of old.doc.lines) if (view.colors.get(line.id) === "removed") {
-    nodes.push(svg("polyline", {points: pointList(lineRoute(old.doc, line)), class: classes("line removed", selected.has(line.id) && "selected")}));
+    nodes.push(svg("polyline", {points: pointList(lineRoute(old.doc, line)), "stroke-width":2, class: classes("line removed", selected.has(line.id) && "selected")}));
   }
   for (const part of old.doc.parts) if (view.colors.get(part.id) === "removed") {
     const type = partType(part, old.doc), pos = positionOf(old.states, view.state || old.states[0]!.id, part, old.doc);
@@ -226,39 +270,45 @@ function removedItems(view: RevisionComparison, selected: ReadonlySet<string>, p
   return nodes;
 }
 
+const TOGGLE = 18;
+/** The top left corner of the button that opens or collapses a section: a place at a corner of the section that covers no part and no text, and no pipe if possible. */
+function togglePlace(r: Rect, px: number, taken: readonly Rect[], pipes: readonly Rect[]): Vec {
+  const size = TOGGLE*px, over = px, gap = 4*px, left = r.x0-over, right = r.x1-size+over;
+  const places: Vec[] = [
+    [right,r.y0-size+over],[left,r.y0-size+over],                             // above the section
+    [r.x1-size-gap,r.y0+gap],[r.x0+gap,r.y0+gap],                             // in it, at the top
+    [right,r.y1-over],[left,r.y1-over],[r.x1-over,r.y0],[r.x0-size+over,r.y0], // below it and beside it
+  ];
+  const clear = places.filter(([x,y]) => !covers(x,y,taken));
+  return clear.find(([x,y]) => !covers(x,y,pipes)) ?? clear[0] ?? places[0]!;
+  function covers(x: number, y: number, boxes: readonly Rect[]) {
+    return boxes.some(b => b.x0 <= x+size && b.x1 >= x && b.y0 <= y+size && b.y1 >= y);
+  }
+}
+
 /** Draws the scene. Returns the texts beside the parts at their places: the names, and the changes of a comparison. */
 export function render(layers: Layers, scene: Scene): Label[] {
   const { doc, selection, overlay, view } = scene;
   const px = 1 / view.scale; // one screen pixel in page units
   const transform = `translate(${view.x} ${view.y}) scale(${view.scale})`;
-  layers.world.setAttribute("transform", transform);
-  layers.grid.setAttribute("patternTransform", transform);
+  const set = (node: SVGElement, name: string, value: string | number) => { if (node.getAttribute(name) !== String(value)) node.setAttribute(name,String(value)); };
+  set(layers.world,"transform",transform);
+  set(layers.grid,"patternTransform",transform);
   // A faint dot at every grid point. Far out, only every second or fourth point has a dot.
   let step = GRID;
   while (step * view.scale < DOT_SPACE) step *= 2;
-  for (const [name, value] of [["width", step], ["height", step], ["x", -step / 2], ["y", -step / 2]] as const) layers.grid.setAttribute(name, String(value));
-  for (const name of ["cx", "cy"]) layers.gridDot.setAttribute(name, String(step / 2));
-  layers.gridDot.setAttribute("r", String(px));
+  for (const [name, value] of [["width", step], ["height", step], ["x", -step / 2], ["y", -step / 2]] as const) set(layers.grid,name,value);
+  for (const name of ["cx", "cy"]) set(layers.gridDot,name,step/2);
+  set(layers.gridDot,"r",px);
 
   const targetLines = new Set(overlay.targetLines);
-  layers.lines.replaceChildren(...doc.lines.flatMap((line) => {
-    const {points: route, straights} = drawnLine(doc, line);
-    if (route.length < 2) return [];
-    const node = svg("polyline", {
-      points: pointList(route), "data-line-id":line.id, ...(line.fluid && {"data-fluid":line.fluid}),
-      class: classes("line", scene.revision?.colors.get(line.id), selection.has(line.id) && "selected", scene.hover === line.id && "hover", scene.found?.marks.has(line.id) && "found", targetLines.has(line.id) && "target"),
-    });
-    const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid));
-    const direction = scene.flow?.lines[line.id], arrows = flowArrows(straights, direction, arrowSize(view.scale));
-    const nodes: SVGElement[] = [node];
-    for (const [name, value] of Object.entries(flowLine(direction))) node.setAttribute(name, String(value));
-    if (arrows.length) nodes.push(svg("polyline", {points: pointList(alongFlow(route, direction)), class: "flow-beads"}));
-    for (const arrow of arrows) nodes.push(svg("polygon", {points: pointList(arrow), class: "flow-arrow"}));
-    if (colour) for (const item of nodes) item.style.setProperty("--wire", colour);
-    return nodes;
-  }));
-  // The lines are drawn again on each frame, so the movement continues from the time of the page.
-  layers.world.style.setProperty("--flow-time", scene.flow ? `${-(performance.now() % FLOW_MS)}ms` : "0s");
+  const memory = memoryOf(layers.marks,scene.drawing), {pen} = memory;
+  pen.start();
+  const lineNodes = doc.lines.flatMap(line => drawLine(memory.lines,scene,line,targetLines));
+  if (memory.lines.size > doc.lines.length) {
+    const kept = new Set(doc.lines.map(line => line.id));
+    for (const id of memory.lines.keys()) if (!kept.has(id)) memory.lines.delete(id);
+  }
 
   // While the page compares two states, everything but the parts that differ is faint.
   const source = sectionSource(doc) ?? doc;
@@ -288,17 +338,17 @@ export function render(layers: Layers, scene: Scene): Label[] {
     for (const part of doc.parts) {
       if (!scene.position(part)?.set && levelEntry(scene.setLevels,part.id) === undefined) continue;
       const b = partBounds(part, doc);
-      marks.push(svg("circle", { cx: b.x1 + SET_MARK_GAP * px, cy: b.y0 - SET_MARK_GAP * px, r: SET_MARK_R * px, class: "set-mark" }));
+      marks.push(pen.draw("circle", { cx: b.x1 + SET_MARK_GAP * px, cy: b.y0 - SET_MARK_GAP * px, r: SET_MARK_R * px, class: "set-mark" }));
     }
   }
   // A thin outline around each selected part.
   for (const part of doc.parts) {
     if (!selection.has(part.id) || overlay.ghosts.includes(part.id)) continue;
     if (builtInType(part.type,doc) === "tank" && !scene.revision) {
-      for (const port of partPorts(part,doc)) marks.push(svg("circle",{cx:port.at[0],cy:port.at[1],r:PORT_R*px,class:"port-dot","data-port":port.name}));
+      for (const port of partPorts(part,doc)) marks.push(pen.draw("circle",{cx:port.at[0],cy:port.at[1],r:PORT_R*px,class:"port-dot","data-port":port.name}));
     }
     const b = partBounds(part, doc), gap = HALO_GAP * px;
-    marks.push(svg("rect", {
+    marks.push(pen.draw("rect", {
       x: b.x0 - gap, y: b.y0 - gap, width: b.x1 - b.x0 + 2 * gap, height: b.y1 - b.y0 + 2 * gap, rx: HALO_ROUND * px, class: "halo",
     }));
   }
@@ -306,13 +356,17 @@ export function render(layers: Layers, scene: Scene): Label[] {
   // side of its part that is clear of the lines, the ports, the other parts and the other texts.
   const nameFont = nameSize(view.scale,labelFactor()), changeFont = DIFFER_FONT * px;
   const differing = new Set(differences?.map((d) => d.part.id));
-  const wanted: Wanted[] = wantedNames(doc, scene.names, nameFont, (text, size) => textWidth(text, size, 400)).filter(w=>!isUse(w.part));
-  for (const difference of differences ?? []) {
-    wanted.push({ part: difference.part, kind: "change", text: difference.change, width: textWidth(difference.change, changeFont, 600), height: changeFont * LINE_HEIGHT });
+  // The names keep their places while the drawing and the zoom stay the same.
+  const key = [doc,scene.names,scene.style,nameFont,scene.differences ? {} : null];
+  let labels = memory.labels?.key.every((v,i) => v === key[i]) ? memory.labels.list : undefined;
+  if (!labels) {
+    const wanted: Wanted[] = wantedNames(doc, scene.names, nameFont, (text, size) => textWidth(text, size, 400)).filter(w=>!isUse(w.part));
+    for (const difference of differences ?? []) {
+      wanted.push({ part: difference.part, kind: "change", text: difference.change, width: textWidth(difference.change, changeFont, 600), height: changeFont * LINE_HEIGHT });
+    }
+    labels = drawingLabels(doc,wanted,scene.style,nameFont,undefined,memory.sides,textWidth);
+    memory.labels = {key,list:labels};
   }
-  let memory = memories.get(layers.marks);
-  if (!memory || memory.drawing !== scene.drawing) { memory = { drawing: scene.drawing, sides: new Map() }; memories.set(layers.marks, memory); }
-  const labels = drawingLabels(doc,wanted,scene.style,nameFont,undefined,memory.sides,textWidth);
   // A mark around each match of Find and its name. The match that the arrow keys chose has a stronger mark.
   const nameBoxes = new Map(scene.found ? labels.filter((l) => l.kind === "name").map((l) => [l.part, l.box]) : []);
   for (const {id, at, box} of scene.found?.marks.values() ?? []) {
@@ -320,66 +374,56 @@ export function render(layers: Layers, scene: Scene): Label[] {
     const b = box ?? {x0: at[0], y0: at[1], x1: at[0], y1: at[1]}, gap = FOUND_GAP * px;
     const x0 = Math.min(b.x0, name?.x0 ?? b.x0) - gap, y0 = Math.min(b.y0, name?.y0 ?? b.y0) - gap;
     const x1 = Math.max(b.x1, name?.x1 ?? b.x1) + gap, y1 = Math.max(b.y1, name?.y1 ?? b.y1) + gap;
-    marks.push(svg("rect", {x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: HALO_ROUND * px,
+    marks.push(pen.draw("rect", {x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: HALO_ROUND * px,
       class: classes("found-mark", scene.found!.current === id && "current")}));
   }
   for (const label of labels) {
     const change = label.kind === "change";
-    const node = svg("text", {
+    marks.push(pen.draw("text", {
       x: (label.box.x0 + label.box.x1) / 2, y: (label.box.y0 + label.box.y1) / 2, dy: "0.36em", "text-anchor": "middle",
       ...(label.kind === "capacity" && {textLength:label.box.x1-label.box.x0,lengthAdjust:"spacingAndGlyphs"}),
       "font-size": change ? changeFont : nameFont, "stroke-width": (change ? 4 : 3) * px,
       class: change ? "differ-label" : classes("name-label", scene.revision?.colors.get(label.part), selection.has(label.part) && "selected", scene.hover === label.part && "hover", differing.has(label.part) && "differs", scene.found?.marks.has(label.part) && "found"),
-    });
-    node.textContent = label.text;
-    marks.push(node);
+    }, label.text));
   }
   for (const junction of doc.junctions) {
     const lines = linesAt(doc, { junction: junction.id });
     const solid = lines.length >= 3;
-    const node = svg("circle", {
+    // A junction has the colour of the fluid of its lines.
+    const fluid = lines.find((line) => line.fluid !== undefined)?.fluid, colour = fluidColour(findFluid(scene.fluids ?? [], fluid));
+    marks.push(pen.draw("circle", {
       cx: junction.at[0], cy: junction.at[1], r: solid ? JUNCTION_R : OPEN_JUNCTION_R * px,
       class: classes("junction", scene.revision?.colors.get(junction.id), !solid && "open", selection.has(junction.id) && "selected", scene.hover === junction.id && "hover"),
-    });
-    // A junction has the colour of the fluid of its lines.
-    const fluid = lines.find((line) => line.fluid !== undefined)?.fluid;
-    if (fluid) node.dataset.fluid = fluid;
-    const colour = fluidColour(findFluid(scene.fluids ?? [], fluid));
-    if (colour) node.style.setProperty("--wire", colour);
-    marks.push(node);
+      ...(fluid && {"data-fluid":fluid}), ...(colour && {style:`--wire:${colour}`}),
+    }));
   }
   for (const end of looseEnds(doc)) {
     const line=doc.lines.find(line=>line.id===end.line)!, e=line[end.which];
     if ("point" in e && e.use) {
       const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid)) ?? "var(--ink)";
-      marks.push(svg("polygon",{points:pointList(endTriangle(lineRoute(doc,line),end.which,e.use)),fill:colour,...(scene.flow?.lines[line.id] === "none" && {opacity:0.3})}));
+      marks.push(pen.draw("polygon",{points:pointList(endTriangle(lineRoute(doc,line),end.which,e.use)),fill:e.use === "drain" ? "var(--paper)" : colour,stroke:colour,"stroke-width":1.5}));
       continue;
     }
     const boundary="point" in e && e.parentPort;
     if (scene.revision) continue;
-    marks.push(svg("circle", { cx: end.at[0], cy: end.at[1], r: (boundary ? PORT_R : LOOSE_R) * px, class: boundary ? "port-dot" : "loose" }));
+    marks.push(pen.draw("circle", { cx: end.at[0], cy: end.at[1], r: (boundary ? PORT_R : LOOSE_R) * px, class: boundary ? "port-dot" : "loose" }));
   }
   // A port or loose end that lies on a line or port without a connection. Not shown where the
   // drag in progress will connect it on release.
   for (const flaw of scene.revision ? [] : visibleFalseConnections(doc)) {
     const willConnect = overlay.targets.some((t) => t[0] === flaw.at[0] && t[1] === flaw.at[1])
       || (flaw.line !== undefined && targetLines.has(flaw.line));
-    if (!willConnect) marks.push(svg("circle", { cx: flaw.at[0], cy: flaw.at[1], r: FALSE_R * px, class: "false-ring" }));
+    if (!willConnect) marks.push(pen.draw("circle", { cx: flaw.at[0], cy: flaw.at[1], r: FALSE_R * px, class: "false-ring" }));
   }
   for (const guide of overlay.guides) {
-    marks.push(svg("line", { x1: guide.from[0], y1: guide.from[1], x2: guide.to[0], y2: guide.to[1], class: "guide" }));
+    marks.push(pen.draw("line", { x1: guide.from[0], y1: guide.from[1], x2: guide.to[0], y2: guide.to[1], class: "guide" }));
   }
   for (const dot of overlay.portDots) {
-    const mark = svg("circle", {
-      cx: dot.at[0], cy: dot.at[1], r: (dot.hot ? HOT_PORT_R : PORT_R) * px, class: classes("port-dot", dot.hot && "hot"),
-    });
-    if (dot.hot && dot.label) {
-      const title = svg("title");
-      title.textContent = dot.label;
-      mark.append(title);
-      mark.setAttribute("pointer-events", "all");
-    }
-    marks.push(mark);
+    const attrs = {cx: dot.at[0], cy: dot.at[1], r: (dot.hot ? HOT_PORT_R : PORT_R) * px, class: classes("port-dot", dot.hot && "hot")};
+    if (!dot.hot || !dot.label) { marks.push(pen.draw("circle",attrs)); continue; }
+    const title = svg("title");
+    title.textContent = dot.label;
+    marks.push(svg("circle",{...attrs,"pointer-events":"all",style:"cursor:crosshair"},[title]));
   }
   const hovered = overlay.portNames && doc.parts.find(part => part.id === overlay.portNames);
   // A part with two plain ports shows its direction in its symbol, so it has no port names.
@@ -393,27 +437,36 @@ export function render(layers: Layers, scene: Scene): Label[] {
     }
   }
   for (const at of overlay.targets) {
-    marks.push(svg("circle", { cx: at[0], cy: at[1], r: TARGET_R * px, class: "target-ring" }));
+    marks.push(pen.draw("circle", { cx: at[0], cy: at[1], r: TARGET_R * px, class: "target-ring" }));
   }
   if (overlay.marquee) {
     const m = overlay.marquee;
-    marks.push(svg("rect", { x: m.x0, y: m.y0, width: m.x1 - m.x0, height: m.y1 - m.y0, class: "marquee" }));
+    marks.push(pen.draw("rect", { x: m.x0, y: m.y0, width: m.x1 - m.x0, height: m.y1 - m.y0, class: "marquee" }));
   }
   const notes = [...doc.notes ?? [], ...(scene.revision?.before.doc.notes ?? []).filter(n => scene.revision?.colors.get(n.id) === "removed")];
   const back: SVGElement[] = [], handles: SVGElement[] = [];
   for (const note of notes) {
     const change = scene.revision?.colors.get(note.id);
     const ink = change === "added" ? "var(--go)" : change === "removed" ? "var(--stop)" : change ? "var(--change)" : "var(--ink)";
-    const g = svg("g",{"data-note-id":note.id,class:classes("drawing-note",change,scene.found?.marks.has(note.id) && "found")});
-    for (const el of drawNote(change ? {...note,stroke:"ink"} : note,ink)) {
-      const node = svg(el.tag,el.attrs);
-      if (el.text) node.textContent = el.text;
-      g.append(node);
+    let g = noteNodes.get(note);
+    if (!g || change || g.dataset.change) {
+      g = svg("g",{"data-note-id":note.id,...(change && {"data-change":change})});
+      for (const el of drawNote(change ? {...note,stroke:"ink"} : note,ink)) {
+        const node = svg(el.tag,el.attrs);
+        if (el.text) node.textContent = el.text;
+        g.append(node);
+      }
+      noteNodes.set(note,g);
     }
+    set(g,"class",classes("drawing-note",change,scene.found?.marks.has(note.id) && "found"));
     (note.layer === "back" ? back : marks).push(g);
     if (selection.has(note.id)) for (const [i,[x,y]] of noteHandles(note).entries())
       handles.push(svg("rect",{x:x-3*px,y:y-3*px,width:6*px,height:6*px,fill:"var(--sand)","data-note-handle":i}));
   }
+  const pipes = layout && !scene.revision ? doc.lines.flatMap(l => {
+    const route = lineRoute(doc,l);
+    return route.slice(1).map((p,i) => rectOf([p,route[i]!]));
+  }) : [];
   if (layout && !scene.revision) for (const info of layout.sections.values()) {
     const s = info.section, part = s.collapsed && doc.parts.find(p => p.id === s.id);
     const r = part ? partBounds(part,doc) : info.footprint;
@@ -424,16 +477,50 @@ export function render(layers: Layers, scene: Scene): Label[] {
       }
       back.push(frame);
     }
+    const corner = togglePlace(r,px,[...doc.parts.filter(p => p !== part).map(p => partBounds(p,doc)),...labels.map(l => l.box)],pipes);
     const button = svg("g",{"data-section-toggle":s.id,"aria-label":(s.collapsed ? "Open " : "Collapse ")+s.name,role:"button",tabindex:0,"aria-expanded":String(!s.collapsed),
-      transform:`translate(${r.x1} ${r.y0}) scale(${px})`,class:"section-toggle"},[
-      svg("rect",{x:-16,y:-17,width:18,height:18,rx:3}),
-      svg("path",{d:s.collapsed ? "M-11 -8h8m-4-4v8" : "M-11 -8h8"})]);
+      transform:`translate(${corner[0]} ${corner[1]}) scale(${px})`,class:"section-toggle"},[
+      svg("rect",{width:TOGGLE,height:TOGGLE,rx:3}),
+      svg("path",{d:s.collapsed ? "M5 9h8m-4-4v8" : "M5 9h8"})]);
     handles.push(button);
     if (part && selection.has(s.id)) for (const [x,y] of [[r.x0,r.y0],[r.x1,r.y1],[r.x0,r.y1],[r.x1,r.y0]]) {
       handles.push(svg("rect",{"data-section-resize":s.id,x:x!-4*px,y:y!-4*px,width:8*px,height:8*px,class:"section-resize"}));
     }
   }
-  layers.lines.prepend(...back);
-  layers.marks.replaceChildren(...marks,...handles);
+  place(layers.lines,[...back,...lineNodes]);
+  if (scene.revision) {
+    const review = scene.revision;
+    const badge = (id: string, x: number, y: number, removed: boolean) => {
+      const change = review.colors.get(id);
+      if (!change || (change === "removed") !== removed) return;
+      const paths = {added:"M-3 0H3 M0 -3V3", changed:"M0 -3.5L3.5 3H-3.5Z", removed:"M-3 0H3"};
+      marks.push(svg("g",{class:"revision-badge "+change, transform:`translate(${x} ${y}) scale(${px})`},[
+        svg("circle",{r:6,fill:"var(--paper)"}),
+        svg("path",{d:paths[change],fill:"none",stroke:"var(--revision-color)","stroke-width":1.8}),
+      ]));
+    };
+    for (const source of [review.before.doc, doc]) {
+      const removed = source === review.before.doc;
+      for (const part of source.parts) {
+        if (!review.colors.has(part.id)) continue;
+        const b = partBounds(part,source);
+        badge(part.id,b.x1+4*px,b.y0-4*px,removed);
+      }
+      for (const line of source.lines) {
+        if (!review.colors.has(line.id)) continue;
+        const [a,b] = lineRoute(source,line);
+        if (a && b) badge(line.id,(a[0]+b[0])/2,(a[1]+b[1])/2,removed);
+      }
+      for (const joint of source.junctions) badge(joint.id,joint.at[0]+7*px,joint.at[1]-7*px,removed);
+      for (const note of source.notes ?? []) badge(note.id,note.at[0]+note.width,note.at[1],removed);
+    }
+  }
+  const backed = marks.flatMap(mark => {
+    if (!mark.matches(".false-ring,.loose,.port-dot")) return [mark];
+    const backing = pen.draw("circle",{cx:mark.getAttribute("cx")!,cy:mark.getAttribute("cy")!,r:mark.getAttribute("r")!,
+      class:"mark-backing",fill:mark.matches(".false-ring") ? "none" : "var(--paper)"});
+    return [backing,mark];
+  });
+  place(layers.marks,[...backed,...handles]);
   return labels;
 }

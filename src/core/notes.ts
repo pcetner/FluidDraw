@@ -141,9 +141,13 @@ export function textRows(n: DrawingNote): TextRow[] {
 }
 
 interface NoteElement { tag:"line"|"ellipse"|"rect"|"text"; attrs:Record<string,string|number>; text?:string }
+// A shape without text or an outline must carry its silhouette in the fill.
+export function noteFill(note: DrawingNote, value = note.fill): string {
+  return note.noOutline && (note.kind !== "text" || !note.text.trim()) ? value.replace(/^tint-/,"line-") : value;
+}
 export function drawNote(n: DrawingNote, ink: string, token?: (key:string) => string): NoteElement[] {
   const [x,y] = n.at, width = n.width, height = n.height, stroke = n.stroke === "ink" ? ink : resolveColor(n.stroke,token);
-  const style = {fill:resolveColor(n.fill,token), stroke:n.noOutline ? "none" : stroke,
+  const style = {fill:resolveColor(noteFill(n),token), stroke:n.noOutline ? "none" : stroke,
     "stroke-width":n.weight, ...(n.dashed && {"stroke-dasharray":"5 4"})};
   if (n.kind === "line") return [{tag:"line",attrs:{...style,x1:x,y1:y,x2:x+width,y2:y+height}}];
   if (n.kind === "ellipse") return [{tag:"ellipse",attrs:{...style,cx:x+width/2,cy:y+height/2,rx:width/2,ry:height/2}}];

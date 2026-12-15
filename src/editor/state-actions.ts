@@ -4,6 +4,7 @@
 // every command.
 
 import type { TypeContext, Part, PartTypeId, Position, Role } from "../core/model";
+import { offersNormal } from "../core/part-types/fields";
 import { setNormal } from "../core/edit";
 import { partLabel } from "../core/names";
 import { findPosition, normalPositionsOf, partType, positionsOf } from "../core/parts";
@@ -330,7 +331,7 @@ export function card(app: App): Card | null {
   const inDefault = isDefaultState(states, stateId);
   const allSet = placed.every((p) => p.set), noneSet = placed.every((p) => !p.set);
   const follow = inDefault ? "default" : allSet ? "set" : noneSet ? "follows" : "mixed";
-  const normals = normalPositionsOf(first.type, app.doc).filter((p) => parts.every((part) => normalPositionsOf(part.type, app.doc).some((other) => other.id === p.id && other.normal === p.normal)));
+  const normals = !parts.every(p => offersNormal(p,app.doc)) ? [] : normalPositionsOf(first.type, app.doc).filter((p) => parts.every((part) => normalPositionsOf(part.type, app.doc).some((other) => other.id === p.id && other.normal === p.normal)));
   const sameNormal = (id: string | null): boolean => parts.every((part) => (part.normal ?? null) === id);
   return {
     parts,
@@ -348,7 +349,7 @@ export function card(app: App): Card | null {
     normal: normals.length === 0 ? null : [
       { id: null, label: "Not set", role: null, current: sameNormal(null) },
       ...normals.map((position) => ({
-        id: position.id, label: `${position.name} (${position.normal})`, role: null, current: sameNormal(position.id),
+        id: position.id, label: position.name === position.normal ? position.name : `${position.name} (${position.normal})`, role: null, current: sameNormal(position.id),
       })),
     ],
   };

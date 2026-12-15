@@ -177,10 +177,10 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       await current.press("ArrowRight");
       const timing = await page.waitForFunction(() => {
         if (document.querySelector('#states [aria-selected="true"]').dataset.id !== "flush") return;
-        const effect = document.querySelector("#state-outlines > g")?.getAnimations()[0]?.effect;
-        return effect && [effect.getTiming().duration,...effect.getKeyframes().map(k => Number(k.opacity))];
+        const outline = document.querySelector("#state-outlines > g"), effect = outline?.getAnimations()[0]?.effect;
+        return effect && [effect.getTiming().duration,Number(getComputedStyle(outline).opacity)];
       });
-      assert.deepEqual(await timing.jsonValue(),[500,.55,.55]);
+      assert.deepEqual(await timing.jsonValue(),[500,.55]);
       await page.waitForTimeout(520);
       assert.equal(await outlines.count(),0);
     });
@@ -212,7 +212,9 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       const valve = await drop("three-way","Add an automated three-way ball valve",[20,-90],"three-way-ball-valve");
       await page.getByRole("tab",{name:"Vent",exact:true}).click();
       await click(valve.at);
-      await side.getByRole("button",{name:"B open",exact:true}).click();
+      await side.getByRole("group",{name:"Position in Vent",exact:true}).getByRole("button",{name:"B open",exact:true}).click();
+      await side.getByRole("group",{name:"Position without power"}).getByRole("button",{name:"A open"}).click();
+      await page.waitForFunction(id => window.fluiddraw.document().parts.find(p=>p.id===id).normal === "a",valve.id);
       const states = await page.evaluate(() => window.fluiddraw.states());
       assert.deepEqual(states.map(s => s.set[valve.id]),["a","b"]);
     });

@@ -42,7 +42,7 @@ import { readLevel } from "./levels";
 import type { Level } from "./levels";
 import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
 import type { Field, ValueEntry, Values } from "./values";
-import { addMark, atmospherePsia, EXAMPLES, LINE_FIELDS, marksOf, partFields, HOSE_FIELDS, setAtmosphere, unitField, valueEntry } from "./values";
+import { addMark, atmospherePsia, fields, LINE_FIELDS, marksOf, partFields, PART_FIELDS, setAtmosphere, valueEntry } from "./values";
 import { checkRevisionBlocks, isRevision } from "./revision";
 import { DEFAULT_ATMOSPHERE_PSIA, readValue } from "./units";
 
@@ -105,7 +105,8 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 
 const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "drawingNotes", "sections", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
-const PART = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "parentPort", ...HOSE_FIELDS];
+const PART_PROPERTIES = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "parentPort"];
+const PART = [...PART_PROPERTIES,...PART_FIELDS];
 const FLUID = ["id", "name", "letter", "color"];
 const NAMING = ["style", "letters", "area"];
 const STATE = ["id", "name", "set", "levels"];
@@ -149,10 +150,10 @@ function compact(value: Json): string {
 const object = (pairs: readonly Pair[]): string => `{${pairs.map(([name, text]) => `${quote(name)}: ${text}`).join(", ")}}`;
 
 /** The fields of an object that are not in `known`, in their order. */
-function unknown(item: object, known: readonly string[]): Pair[] {
+function unknown(item: object, known: readonly string[], values: readonly string[] = []): Pair[] {
   const out: Pair[] = [];
   for (const [name, value] of Object.entries(item)) {
-    if (value !== undefined && !known.includes(name)) out.push([name, compact(value as Json)]);
+    if (value !== undefined && !known.includes(name) && !values.includes(name)) out.push([name, compact(value as Json)]);
   }
   return out;
 }
@@ -201,17 +202,20 @@ function valueFields(item: Values, keys: readonly Field[]): Pair[] {
     return entries?.length ? [[key, entries.length === 1 ? entries[0]! : `[${entries.join(", ")}]`]] : [];
   });
 }
-const partText = (part: Part, doc: Document): string => object([
-  ["id", quote(part.id)], ["type", quote(part.type)],
-  ...(part.number !== undefined ? [["number", String(part.number)] as const] : []),
-  ...(part.name !== undefined ? [["name", quote(part.name)] as const] : []),
-  ["at", position(part.at)],
-  ...(part.angle ? [["angle", String(part.angle)] as const] : []),
-  ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
-  ...(["mirrored","tank","connectorName","symbolSize","parentPort"] as const).flatMap((key): Pair[] =>
-    part[key] === undefined ? [] : [[key, compact(part[key] as unknown as Json)]]),
-  ...valueFields(part, partFields(part.type,doc)), ...unknown(part, builtInType(part.type,doc) === "flexible-hose" ? PART : PART.filter(key => key !== "length")),
-]);
+function partText(part: Part, doc: Document): string {
+  const keys = partFields(part.type,doc,part);
+  return object([
+    ["id", quote(part.id)], ["type", quote(part.type)],
+    ...(part.number !== undefined ? [["number", String(part.number)] as const] : []),
+    ...(part.name !== undefined ? [["name", quote(part.name)] as const] : []),
+    ["at", position(part.at)],
+    ...(part.angle ? [["angle", String(part.angle)] as const] : []),
+    ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
+    ...(["mirrored","tank","connectorName","symbolSize","parentPort"] as const).flatMap((key): Pair[] =>
+      part[key] === undefined ? [] : [[key, compact(part[key] as unknown as Json)]]),
+    ...valueFields(part, keys), ...unknown(part, PART_PROPERTIES, keys),
+  ]);
+}
 const junctionText = (junction: Junction): string =>
   object([["id", quote(junction.id)], ["at", position(junction.at)], ...unknown(junction, JUNCTION)]);
 const endText = (end: End): string => object([
@@ -559,13 +563,14 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
       const saved = raw[key];
       if (saved === undefined) continue;
       const entries = isList(saved) ? saved : [saved];
-      const report = (why: string) => problems.push(`${place}: "${key}": ${why} For example, "${EXAMPLES[key]}".`);
+      const report = (why: string) => problems.push(`${place}: "${key}": ${why} For example, "${fields[key].example}".`);
       if (!entries.length) report("Enter a value or remove this field.");
       for (const entry of entries) {
         let value = isObject(entry) ? entry["value"] : entry;
         let marks = isObject(entry) && has(entry, "marks") ? entry["marks"] : [];
-        if (typeof entry === "string" && unitField(key) && entry.includes("[")) {
-          const inline = readValue(entry, key, undefined, atmosphere);
+        const kind = fields[key].kind;
+        if (typeof entry === "string" && kind && entry.includes("[")) {
+          const inline = readValue(entry, kind, undefined, atmosphere);
           if (!inline.ok) { report(inline.reason); continue; }
           value = entry.slice(0, entry.indexOf("[")).trimEnd();
           marks = inline.value.marks;
@@ -651,7 +656,7 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
       }
       partType.set(id, instanceType(type, {type:type.type, ...geometry}));
       parts.push({
-        ...rest, ...geometry, ...readValues(raw, place, partFields(type.type,settings)), id, type: type.type, at, angle: angle as Angle,
+        ...rest, ...geometry, ...readValues(raw, place, partFields(type.type,settings,raw)), id, type: type.type, at, angle: angle as Angle,
         ...(typeof normal === "string" ? { normal } : {}),
         ...(typeof number === "number" ? { number } : {}),
         ...(typeof name === "string" ? { name } : {}),
