@@ -8,7 +8,7 @@ import { MAX_SIZE } from "../core/file";
 import { disarm, fit } from "./actions";
 import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
-import { button, byId, element } from "./dom";
+import { button, byId, element, inTextField } from "./dom";
 import type { Row } from "./drawings";
 import { Drawings, cleanTitle, rowNote } from "./drawings";
 import type { GestureRunner } from "./gesture";
@@ -348,13 +348,13 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     void openFile(file);
   });
 
-  // Ctrl+S and Ctrl+O work in a text field too, or the browser would save or open a web page.
+  // Suppress the browser file dialog in a field and leave the edit in place.
   window.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
     const key = e.key.toLowerCase();
     if (key !== "s" && key !== "o") return;
     e.preventDefault();
-    if (e.repeat) return;
+    if (e.repeat || inTextField(e.target) || inTextField(document.activeElement)) return;
     if (key === "s") void download(); else chooseFile();
   });
 

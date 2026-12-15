@@ -5,7 +5,7 @@ import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
 import type { FilesUi } from "./drawings-ui";
 import type { GestureRunner } from "./gesture";
-import { byId, button, element, inTextField } from "./dom";
+import { afterPanelClick, byId, button, element, inTextField, keepFocus } from "./dom";
 import { iconButton } from "./icons";
 import { closeMenu, openWindow, seg, windowIsOpen } from "./overlay-ui";
 import type { RevisionDraft } from "./revision-actions";
@@ -246,7 +246,7 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
       no.onclick = () => win.close();
     });
   };
-  app.draw(() => {
+  app.draw(afterPanelClick([side,bar], () => {
     if (load !== app.loads) { load = app.loads; draft = undefined; drawn = undefined; notice?.close(); }
     const last = revisions(app.file()).at(-1);
     top.textContent = last ? "Revision " + last.label : "No revisions";
@@ -259,9 +259,11 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
       const model = app.revisionCompare ?? currentDraft();
       if (drawn === model) return;
       drawn = model;
-      if (app.revisionCompare) comparisonPanel(); else historyPanel();
+      keepFocus(bar.contains(document.activeElement) ? bar : side, () => {
+        if (app.revisionCompare) comparisonPanel(); else historyPanel();
+      });
     });
-  });
+  }));
 
   window.addEventListener("keydown", e => {
     if (windowIsOpen() || document.querySelector("dialog[open]") || runner.running || document.body.classList.contains("loading")) return;
@@ -269,11 +271,11 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
       if (e.getModifierState("AltGraph") || inTextField(e.target) || inTextField(document.activeElement)) return;
       e.preventDefault(); e.stopImmediatePropagation(); save(); return;
     }
-    if (!app.revisionPanel) return;
+    if (!app.revisionPanel || inTextField(e.target)) return;
     if (e.key === "Escape" && !document.querySelector('[role="menu"]')) {
       e.preventDefault(); e.stopImmediatePropagation(); close(); return;
     }
-    if (!app.revisionCompare || e.key === "Tab" || e.target instanceof HTMLSelectElement ||
+    if (!app.revisionCompare || e.key === "Tab" ||
       ["Shift","Control","Alt","Meta","Enter"," "].includes(e.key)) return;
     if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey) return;
     if (e.ctrlKey && e.key.toLowerCase() === "c") return;

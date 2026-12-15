@@ -12,7 +12,7 @@ import { deleteType, restoreSymbol } from "../core/library";
 import { allTypes, partType, findStyle } from "../core/parts";
 import type { App } from "./app";
 import { openSymbol } from "./open-symbol-ui";
-import { button, element } from "./dom";
+import { afterPanelClick, button, element, keepFocus } from "./dom";
 import { frameOf, viewBox } from "./library";
 import type { Outcome } from "./name-actions";
 import {
@@ -64,6 +64,8 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
   said.hidden = true;
   let section: Section = { nodes: [], update() { /* nothing yet */ } };
 
+  const update = afterPanelClick([pane], () => keepFocus(pane, () => section.update()));
+
   /** Say what a change did. With an outcome, the line has a button that takes the change back. */
   function say(text: string, outcome: Pick<Outcome, "current" | "undo"> | null = null, problem = false): void {
     said.replaceChildren();
@@ -76,14 +78,14 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
     undo.dataset.key = "undo";
     undo.addEventListener("click", () => {
       if (outcome.current()) { outcome.undo(); say("The change is undone."); } else say("The drawing changed after that, so use Undo in the top bar.");
-      section.update();
+      update();
     });
     said.append(undo);
   }
   /** What a change of the names did, as the line under the section says it. */
   const done = (what: string, outcome: Outcome | null): void => {
     if (outcome) say(`${what} ${namesChanged(outcome.names)}`, outcome);
-    section.update();
+    update();
   };
 
   /**
@@ -107,7 +109,6 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
       node.dataset.old = node.value;
     });
     node.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); node.blur(); node.focus(); }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); node.value = node.dataset.old ?? node.value; node.blur(); }
     });
     return node;
@@ -186,11 +187,11 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
     const apply = button("btn main", "");
     apply.dataset.key = "apply-range";
     preview.append(previewText, apply);
-    range.addEventListener("change", () => { chosen = Number(range.value); say(""); section.update(); });
+    range.addEventListener("change", () => { chosen = Number(range.value); say(""); update(); });
     apply.addEventListener("click", () => {
       const outcome = chooseArea(app, chosen);
       if (outcome) say(`The number range is ${range.selectedOptions[0]?.textContent ?? chosen} now. ${namesChanged(outcome.names)}`, outcome);
-      section.update();
+      update();
       range.focus();
     });
     const again = button("btn", "Number all parts again", "Give every part a new number, as one step that Undo takes back");
@@ -199,7 +200,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
       const outcome = numberPartsAgain(app);
       if (outcome) say(`All parts have new numbers. ${namesChanged(outcome.names)}`, outcome);
       else say(app.doc.parts.length === 0 ? "The drawing has no parts yet." : "The parts already have these numbers. No name changed.");
-      section.update();
+      update();
     });
     const box = element("div");
     box.append(label, range, example);
@@ -250,14 +251,14 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
       colors.addEventListener("change", () => {
         const outcome = chooseFluidColor(app, id, colors.value);
         say("The line color changed.", outcome);
-        section.update();
+        update();
       });
       palette.append(dot, colors);
       const name = field("Name of the fluid", `fluid-name ${id}`, MAX_FLUID_NAME, (text) => {
         const result = setFluidName(app, id, text);
         if (typeof result === "string") return FLUID_NAME_MESSAGES[result](text.trim());
         if (result) say(`The fluid has the name ${text.trim()} now.`, result);
-        section.update();
+        update();
         return null;
       });
       const letter = field("Letter of the fluid in the names of parts", `fluid-letter ${id}`, MAX_FLUID_LETTER, (text) => {
@@ -275,7 +276,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
       remove.addEventListener("click", () => {
         const outcome = deleteFluid(app, id);
         if (outcome) say(`${name.value} was deleted.`, outcome);
-        section.update();
+        update();
         add.focus();
       });
       return { name, letter, count, colors, current, dot, remove, reason, row };
@@ -285,7 +286,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
     add.addEventListener("click", () => {
       const outcome = createFluid(app);
       say("A fluid was added. You can change its name and letter.", outcome);
-      section.update();
+      update();
       const name = rows.get(app.fluids.at(-1)!.id)!.name;
       name.focus(); name.select();
     });
@@ -350,7 +351,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
       e.preventDefault();
       const why = createMark(app, input.value);
       if (why) say(why, null, true);
-      else { say(`The mark “${input.value.trim()}” was added.`); input.value = ""; section.update(); }
+      else { say(`The mark “${input.value.trim()}” was added.`); input.value = ""; update(); }
       input.focus();
     });
     return {
@@ -360,7 +361,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
           ...c, current: c.id === app.displayUnits,
         })), (id) => {
           chooseDisplay(app, id);
-          section.update();
+          update();
           display.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
         }));
         sync(pressure, app.doc.atmosphericPressure ?? "14.696 psia");
@@ -373,7 +374,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
           const cell = element("div");
           cell.append(remove);
           if (remove.disabled) cell.append(element("small", "muted", "A value uses this mark."));
-          remove.addEventListener("click", () => { deleteMark(app, mark); say(`The mark “${mark}” was removed.`); section.update(); input.focus(); });
+          remove.addEventListener("click", () => { deleteMark(app, mark); say(`The mark “${mark}” was removed.`); update(); input.focus(); });
           marks.row(mark, cell);
         }
         list.replaceChildren(element("p", "lab", "Checkboxes for values"), marks.node);
@@ -458,7 +459,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
   const stop = app.watch(() => {
     if (!app.pendingNames) return;
     const saved = app.drawing;
-    section.update();
+    update();
     say("Saved the changes to the drawing.", {current: () => app.drawing === saved, undo: () => app.undo()});
   });
   const win = openWindow({ title: "Drawing settings", width: 700, body: [pane], closed: stop });
@@ -477,7 +478,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
     section = sections[next]();
     pane.replaceChildren(...section.nodes);
     pane.dataset.tab = next;
-    section.update();
+    update();
     if (focus) nav.querySelector<HTMLElement>("[aria-current]")?.focus();
   }
   for (const [id, name] of TABS) {

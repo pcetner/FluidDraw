@@ -11,6 +11,7 @@ export function valueSection(app: App) {
   const node = element("section"), list = element("ul", "rows");
   node.append(element("h4", "", "Values"), list);
   let cancel = (): void => {};
+  let draftDrawing: App["drawing"] | undefined;
   let last = "";
   let drawn: App["doc"] | undefined;
   let selection: App["selection"] | undefined;
@@ -22,10 +23,12 @@ export function valueSection(app: App) {
     const box = element("div", "edit-box value-edit");
     const drafts = row.entries?.length ? row.entries.map((e, i) => draftFor(app.doc, key, e, i)) : [draftFor(app.doc, key)];
     const original = app.drawing, loads = app.loads;
+    draftDrawing = original;
     const events = new AbortController();
     let dirty = false, rebuilding = false;
     const close = (): void => {
       events.abort();
+      draftDrawing = undefined;
       cancel = () => {};
       opener.setAttribute("aria-expanded", "false");
       box.remove();
@@ -130,24 +133,30 @@ export function valueSection(app: App) {
       }
     });
     // Canvas gestures start on pointerdown. Refuse the outside action before it can change the selection.
+    let clickedControl = false;
     const outside = (event: Event): void => {
       if (!(event.target instanceof Node) || box.contains(event.target)) return;
       // Collapsing a row on pointerdown can move the next button out from under the pointer.
-      // Keep focus until its click has a target, then save before the button acts.
-      if (event.type === "pointerdown" && event.target instanceof Element && event.target.closest("#side button")) {
-        event.preventDefault();
+      // Let focus move, then save on click before the control acts.
+      if (event.type === "pointerdown" && event.target instanceof Element &&
+          event.target.closest("#side :is(button,input,textarea,select,label,summary)")) {
+        clickedControl = true;
         return;
       }
       const toggle = opener.contains(event.target);
       if (!finish(toggle) || toggle) { event.preventDefault(); event.stopImmediatePropagation(); }
     };
     for (const type of ["pointerdown", "click"]) document.addEventListener(type, outside, { capture: true, signal: events.signal });
+    const released = () => { clickedControl = false; };
+    for (const type of ["pointerup", "pointercancel"])
+      window.addEventListener(type, released, {capture:true, signal:events.signal});
     box.addEventListener("focusout", (e) => {
-      if (!rebuilding && !events.signal.aborted && e.relatedTarget instanceof Node && !box.contains(e.relatedTarget)) finish(false);
+      if (!clickedControl && !rebuilding && !events.signal.aborted && e.relatedTarget instanceof Node && !box.contains(e.relatedTarget)) finish(false);
     });
   }
 
   function update(): void {
+    if (draftDrawing && draftDrawing !== app.drawing) cancel();
     if (drawn === app.doc && selection === app.selection && units === app.displayUnits) return;
     drawn = app.doc;
     selection = app.selection;

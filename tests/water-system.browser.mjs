@@ -54,6 +54,91 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     return {page,click,drag,shot,side:page.locator("#side")};
   }
 
+  test("Tab through tank, line and note properties at "+width+" by "+height,async t => {
+    const {page,side,click} = await sheet(t,[tank],[
+      {id:"feed",from:{part:"tank",port:"right"},to:{point:[100,20]}}]);
+    const field = name => side.getByLabel(name,{exact:true});
+    const focused = async control => {
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.equal(await control.evaluate(el => el === document.activeElement),true);
+    };
+    const type = async value => {
+      await page.keyboard.press("Control+a");
+      await page.keyboard.type(value);
+    };
+    await click([0,0]);
+    await field("Width in grid steps").click();
+    await type("4");
+    await page.keyboard.press("Tab");
+    await focused(field("Height in grid steps"));
+    const fileActions = [];
+    page.on("filechooser",() => fileActions.push("open"));
+    page.on("download",() => fileActions.push("save"));
+    await page.keyboard.press("Control+o");
+    await page.keyboard.press("Control+s");
+    await type("5");
+    assert.deepEqual(await page.evaluate(() => window.fluiddraw.selection()),["tank"]);
+    await page.keyboard.press("Tab");
+    await focused(field("Shape"));
+    assert.deepEqual(fileActions,[]);
+    assert.deepEqual(await page.evaluate(() => {
+      const {width,height} = window.fluiddraw.document().parts[0].tank;
+      return [width,height];
+    }),[4,5]);
+
+    await side.getByRole("button",{name:"Close (Esc)"}).click();
+    await side.waitFor({state:"hidden"});
+    await click([80,20]);
+    assert.deepEqual(await page.evaluate(() => window.fluiddraw.selection()),["feed"]);
+    await side.locator('[data-key="value size"]').click();
+    await focused(side.getByRole("textbox",{name:"Size, value 1",exact:true}));
+    await type("2");
+    await page.keyboard.press("Tab");
+    await focused(field("Unit for size, value 1"));
+    await page.keyboard.press("Tab");
+    await focused(side.getByRole("checkbox",{name:"Design",exact:true}));
+    // Walk out of the value editor to commit the row by Tab.
+    for (const control of [
+      side.getByRole("checkbox",{name:"Measured",exact:true}),
+      side.getByRole("checkbox",{name:"Approximate",exact:true}),
+      side.getByRole("button",{name:"Remove size value 1"}),
+      side.getByRole("button",{name:"Add second value"}),
+      side.locator('[data-key="value material"]'),
+    ]) {
+      await page.keyboard.press("Tab");
+      await focused(control);
+    }
+    const size = await page.evaluate(() => window.fluiddraw.document().lines[0].size[0].value);
+    assert.match(size,/^2(?: |$)/);
+
+    await page.getByRole("button",{name:"Text box",exact:true}).click();
+    await click([-60,-50]);
+    await field("Text").fill("Tank note");
+    await page.keyboard.press("Tab");
+    await focused(field("Text size"));
+    await type("16");
+    await page.keyboard.press("Tab");
+    await focused(field("Width"));
+    await page.keyboard.press("Shift+Tab");
+    await focused(field("Text size"));
+    assert.deepEqual(await page.evaluate(() => {
+      const {text,textSize} = window.fluiddraw.document().notes[0];
+      return [text,textSize];
+    }),["Tank note",16]);
+    const color = field("Fill color");
+    await color.fill("#3978af");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("Enter");
+    await focused(color);
+    assert.deepEqual(await color.evaluate(el => [el.selectionStart,el.selectionEnd,el.selectionDirection]),[5,7,"backward"]);
+    await field("Text").fill("Updated note");
+    await side.getByRole("button",{name:"Copy note"}).click({delay:100});
+    assert.deepEqual(await page.evaluate(() => window.fluiddraw.document().notes.map(n => n.text)),
+      ["Updated note","Updated note"]);
+  });
+
   test("Add, drag and resize a tank port at "+width+" by "+height,async t => {
     const {page,click,drag,side,shot} = await sheet(t,[tank],[
       {id:"feed",from:{part:"tank",port:"right"},to:{point:[100,20]}}]);

@@ -33,10 +33,46 @@ export function focusIn(node: Element): HTMLElement | null {
   return active instanceof HTMLElement && node.contains(active) ? active : null;
 }
 
-/** Give the focus back to the element with the same `data-key` after `node` was filled again. */
-export function keepFocus(node: Element, fill: () => void): void {
-  const key = focusIn(node)?.dataset.key;
-  fill();
-  if (key === undefined) return;
-  for (const item of node.querySelectorAll<HTMLElement>("[data-key]")) if (item.dataset.key === key) { item.focus(); return; }
+/** A change on blur can request a redraw while the pointer is still down.
+ * Keep the pressed control in the document until its click has run. */
+export function afterPanelClick(roots: HTMLElement[], render: () => void): () => void {
+  let pressed = false, pending = false;
+  const press = () => {
+    if (pressed) return;
+    pressed = true;
+    const gesture = new AbortController();
+    const release = () => {
+      gesture.abort();
+      pressed = false;
+      if (pending) { pending = false; requestAnimationFrame(update); }
+    };
+    for (const event of ["pointerup","pointercancel","click","blur"])
+      window.addEventListener(event, release, {capture:event !== "blur", signal:gesture.signal});
+  };
+  for (const root of roots) root.addEventListener("pointerdown", press, true);
+  function update() {
+    if (pressed) pending = true;
+    else render();
+  }
+  return update;
+}
+
+/** Keep the browser's chosen Tab or click destination through a panel redraw. */
+export function keepFocus(root: Element, render: () => void): void {
+  const active = focusIn(root);
+  if (!active) { render(); return; }
+  const selector = "input,textarea,select,button,summary,a[href],[tabindex]";
+  const label = (el: HTMLElement) => el.dataset.key || el.id || [el.tagName, el.getAttribute("aria-label") ?? el.title,
+    el.matches("button,summary,a") ? el.textContent : ""].join("|");
+  const key = label(active);
+  const matches = () => [...root.querySelectorAll<HTMLElement>(selector)].filter(el => label(el) === key);
+  const index = matches().indexOf(active);
+  const field = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : null;
+  const start = field?.selectionStart, end = field?.selectionEnd, direction = field?.selectionDirection;
+  render();
+  if (document.activeElement !== document.body) return;
+  const next = matches()[index];
+  next?.focus({preventScroll:true});
+  if (start != null && end != null && (next instanceof HTMLInputElement || next instanceof HTMLTextAreaElement))
+    next.setSelectionRange(start,end,direction ?? "none");
 }

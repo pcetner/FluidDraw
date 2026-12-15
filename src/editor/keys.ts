@@ -50,8 +50,8 @@ export function installKeys(app: App, runner: GestureRunner, host: KeyHost): voi
   }
 
   window.addEventListener("keydown", (e) => {
+    if (inTextField(e.target) || inTextField(document.activeElement)) return;
     modifier(e);
-    if (inTextField(e.target)) return;
     const command = e.ctrlKey || e.metaKey;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     let handled = true;

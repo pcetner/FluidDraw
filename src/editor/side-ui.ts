@@ -5,7 +5,7 @@
 // state-actions.ts. This file only makes the markup.
 
 import { noteBounds } from "../core/notes";
-import { noteProperties, partProperties } from "./drawing-properties-ui";
+import { keepPropertyControl, noteProperties, partProperties } from "./drawing-properties-ui";
 import { configurePart, connectorPartners } from "../core/part-settings";
 import { openSymbol } from "./open-symbol-ui";
 import type { Part } from "../core/model";
@@ -15,7 +15,7 @@ import { deleteSelection, showItem, turnSelection } from "./actions";
 import type { Page } from "./actions";
 import type { App } from "./app";
 import type { NoticeOptions } from "./chrome";
-import { button, byId, element, focusIn, keepFocus } from "./dom";
+import { afterPanelClick, button, byId, element, focusIn, keepFocus } from "./dom";
 import { iconButton } from "./icons";
 import { TIGHT, clearOf } from "./layout";
 import { PART_NAME_MESSAGES, chooseFluid, fluidChoices, renamePart, useSuggestedName } from "./name-actions";
@@ -100,6 +100,8 @@ export function installSide(app: App, host: SideHost): void {
     show.addEventListener("click", () => {
       const field = element("input", "field name-field");
       field.type = "text";
+      field.dataset.key = "name";
+      field.dataset.part = id;
       field.spellcheck = false;
       field.autocomplete = "off";
       field.value = info.name;
@@ -129,7 +131,7 @@ export function installSide(app: App, host: SideHost): void {
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false, true); }
       });
       field.addEventListener("input", () => { problem.hidden = true; field.removeAttribute("aria-invalid"); });
-      field.addEventListener("blur", () => finish(true, false));
+      field.addEventListener("blur", () => { finish(true, false); app.invalidate(); });
       h3.replaceChildren(field);
       h3.after(problem);
       field.focus();
@@ -260,7 +262,10 @@ export function installSide(app: App, host: SideHost): void {
         edit.dataset.key = "edit-symbol";
         edit.addEventListener("click",() => void openSymbol(app,model.part.type,() => side.querySelector<HTMLElement>('[data-key="edit-symbol"]')?.focus()));
         const mirror = iconButton("mirrorX","Mirror the part across its local vertical axis.");
-        mirror.addEventListener("click",() => app.commit(configurePart(app.doc,model.part,{mirrored:!model.part.mirrored}).doc));
+        mirror.addEventListener("click",() => {
+          const part = findPart(app.doc,partId);
+          if (part) app.commit(configurePart(app.doc,part,{mirrored:!part.mirrored}).doc);
+        });
         footer.prepend(mirror);
         footer.append(edit);
         side.append(footer);
@@ -369,7 +374,7 @@ export function installSide(app: App, host: SideHost): void {
     if (next !== app.view) { app.view = next; app.invalidate(); }
   }
 
-  app.draw(() => {
+  app.draw(afterPanelClick([side], () => {
     if (app.revisionPanel) { values.close(); key = ""; return; }
     const compared = comparison(app);
     const model = compared ? null : panel(app);
@@ -390,17 +395,23 @@ export function installSide(app: App, host: SideHost): void {
         field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
         : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
     if (next !== key) {
-      values.close();
+      const name = side.querySelector<HTMLInputElement>(".name-field");
+      if (name && name === document.activeElement && model?.kind === "part" && name.dataset.part === model.part.id) return;
+      if (compared) values.close();
       key = next;
       const scroll = side.querySelector(".scroll")?.scrollTop ?? 0;
       keepFocus(side, () => {
-        side.replaceChildren();
+        const previous = [...side.children];
+        const properties = side.querySelector<HTMLElement>(".drawing-properties");
         if (compared) fillCompare(compared); else fillPanel(model!);
+        const updated = [...side.querySelectorAll<HTMLElement>(".drawing-properties")].at(-1);
+        if (properties && updated && updated !== properties) keepPropertyControl(properties,updated);
+        for (const child of previous) child.remove();
       });
       const again = side.querySelector(".scroll");
       if (again) again.scrollTop = scroll;
     }
     side.hidden = false;
     if (model) keepClear(model); else cleared = "";
-  });
+  }));
 }
