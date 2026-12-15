@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { settledView } from "./settled.mjs";
 
 let server, browser, url;
 async function openDrawing(page) {
@@ -366,6 +367,7 @@ for (const [width,height] of [[800,600],[1440,900]]) test(`Draw, save, and inser
   const inserted=await page.evaluate(()=>window.fluiddraw.document());
   assert.deepEqual(inserted.lines.map(l=>[l.from,l.to]),[
     [pipe.lines[0].from,{part:"p3",port:"A"}],[{part:"p3",port:"B"},pipe.lines[0].to]]);
+  await settledView(page);
   await dragPart([0,0],[40,2]);
   await page.waitForFunction(()=>window.fluiddraw.document().parts[2].at[0]===40);
   assert.equal(await page.evaluate(()=>window.fluiddraw.document().parts[2].at[1]),0);

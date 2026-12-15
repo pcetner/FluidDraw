@@ -8,7 +8,7 @@ import { findLine, findPart } from "../core/model";
 import type { Fluid, LettersProblem, NameStyleId, Names, PartNameProblem } from "../core/names";
 import {
   MAX_AREA, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS, MAX_NAME, exampleName, findFluid, findNameStyle, lettersOf, lettersProblem,
-  DEFAULT_NAME_STYLE, nameStyles, numberAgain, partLabel, partNameProblem, partNames, resetLetters, setArea, setFluid, setLetters, setNameStyle,
+  earlierStyle, nameStyles, numberAgain, partLabel, partNameProblem, partNames, resetLetters, setArea, setFluid, setLetters, setNameStyle,
   setPartName, settle, suggestionFor, addFluid, removeFluid, setFluidColor, lineName,
 } from "../core/names";
 import { allTypes } from "../core/parts";
@@ -180,7 +180,7 @@ export function nameSettings(app: App): NameSettings {
   });
   return {
     // A drawing that has the present letters does not need the earlier ones.
-    styles: nameStyles.filter((s) => s.id !== DEFAULT_NAME_STYLE || s.id === style.id).map((s) => ({ id: s.id, name: s.name, current: s.id === style.id })),
+    styles: nameStyles.filter((s) => !earlierStyle(s.id) || s.id === style.id).map((s) => ({ id: s.id, name: s.name, current: s.id === style.id })),
     about: style.about, rows, edited: rows.some((row) => row.edited),
   };
 }

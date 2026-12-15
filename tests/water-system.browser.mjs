@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { settledView } from "./settled.mjs";
 
 let browser, server, url;
 async function open(page) {
@@ -118,6 +119,8 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       const menu = page.getByRole("menu"), outlines = page.locator("#state-outlines > g");
       for (const theme of ["dark","light"]) {
         if (theme === "light") await lightTheme(page);
+        // The outlines of the last state change go away first.
+        await page.waitForFunction(() => !document.querySelector("#state-outlines > g"));
         await flush.click();
         await outlines.first().waitFor();
         assert.equal(await menu.count(),0);
@@ -551,8 +554,10 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     await text.fill("Skid A");
     await text.press("Tab");
     await page.waitForFunction(() => window.fluiddraw.document().notes?.[0].text === "Skid A");
+    await settledView(page);
     await drag([-45,-35],[-25,-15]);
     await page.waitForFunction(() => window.fluiddraw.document().notes[0].at[0] === -40);
+    await settledView(page);
     await drag([60,20],[70,30]);
     assert.equal(await page.evaluate(() => window.fluiddraw.document().notes[0].width),110);
     await side.getByRole("button",{name:"Send to back"}).click();

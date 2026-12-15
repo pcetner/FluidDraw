@@ -30,10 +30,12 @@ export function pageFlow(app: Pick<App, "childPath" | "stateId" | "file">): Flow
   return parent ? within(flowOf(parent.file, state), path.slice(first).map(p => p.use.id + "/").join("")) : flowOf(app.file(), state);
 }
 
-/** The ports of the collapsed sections. An opened child keeps the flow that its parents give it. */
-export function pageWays(app: Pick<App, "childPath" | "file">): PortWays {
+/** The ports of the collapsed sections. In an opened child, the states of all its parents count too. */
+export function pageWays(app: Pick<App, "childPath" | "file">, open = false): PortWays {
   const file = app.file(), {childPath} = app;
-  return portWays(file,(stateId,line) => pageFlow({childPath,stateId,file:() => file}).lines[line]);
+  const parents = childPath.map((p,i) => ({file:p.file,path:childPath.slice(i).map(q => q.use.id+"/").join("")}));
+  return portWays(file,line => [...file.states.map(s => flowOf(file,s.id).lines[line]),
+    ...parents.flatMap(p => p.file.states.map(s => flowOf(p.file,s.id).lines[p.path+line]))],open);
 }
 
 /** With no flow at all, every pipe would be faint. The page then draws the pipes as usual. */

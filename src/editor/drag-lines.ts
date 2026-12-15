@@ -68,7 +68,7 @@ function marks(target: Target): Overlay {
 
 /** What the page says when an edit is refused. */
 export const refusals: Record<Refusal, string> = {
-  "section-port": "Each section port serves one pipe. Connect to the pipe to add a branch.",
+  "section-port": "Each port of a collapsed sub-schematic serves one pipe. Connect to the pipe to add a branch.",
   "duplicate": "A line already joins these two ends.",
   "same-end": "A line cannot start and end at the same place.",
   "missing": "That end is gone.",

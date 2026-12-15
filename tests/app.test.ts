@@ -137,7 +137,7 @@ describe("step 2: the page keeps what it does not know", () => {
     expect(edited).toContain('{"id": "p2", "type": "ball-valve", "number": 4, "name": "WBV-004", "at": [400, 200], "normal": "open"}');
     expect(edited).toContain('"fluid": "water"}');
     expect(edited).toContain('"lastId": {"part": 3, "junction": 0, "line": 1, "state": 2}');
-    for (const kept of ['"Drain mode", "set": {"p2": "closed"}', '"atmosphere": {"value": "14.696", "unit": "psia"}', '"naming": {"style": "fluiddraw-2", "rule": "{fluid}{type}-{number}"}', '{"number": 1, "date": "2026-12-13"}', '"letter": "W"']) {
+    for (const kept of ['"Drain mode", "set": {"p2": "closed"}', '"atmosphere": {"value": "14.696", "unit": "psia"}', '"naming": {"style": "fluiddraw-3", "rule": "{fluid}{type}-{number}"}', '{"number": 1, "date": "2026-12-13"}', '"letter": "W"']) {
       expect(edited).toContain(kept);
     }
     app.undo();

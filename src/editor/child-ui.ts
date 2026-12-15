@@ -22,7 +22,8 @@ import { MAX_SIZE, read } from "../core/file";
 import type { Schematic } from "../core/file";
 import { lastReadable, revisions, revisionCopy, revisionDamaged } from "../core/revision";
 import { dragPoint } from "./snap";
-import { clearOf, TIGHT } from "./layout";
+import { clearOf } from "./layout";
+import { glide } from "./glide";
 import { toPage } from "./view";
 import { acceptChildRevision, commitChildCopy, availableRevision, childState, enterChild, focusPath, openPath, insertChild, leaveChild, selectedUse, sourceFor } from "./child-actions";
 
@@ -362,12 +363,12 @@ export function installChildren(app:App,chrome:Chrome,drawings:Drawings) {
       else insidePanel(available);
     }
     side.hidden=false;
-    if (use && !inside && !app.childFocus && page.size().w<TIGHT && cleared!==use.id) {
+    if (use && !inside && !app.childFocus && cleared!==use.id) {
       cleared=use.id;
       if (app.keepSelectionView) return;
       const box=side.getBoundingClientRect();
       const view=clearOf(app.view,partBounds(use,app.doc),{x:box.left,y:box.top,w:box.width,h:box.height});
-      if (view!==app.view) {app.view=view;app.invalidate();}
+      if (view!==app.view) glide(app,view,page.size());
     }
   }));
   return {find,openSelected,follow,cancelPlacement};

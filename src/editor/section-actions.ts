@@ -22,9 +22,9 @@ export function makeSection(app: App) {
   if (existing) { app.select([existing.id]); return; }
   const occupied = new Set(sections.flatMap(s => s.members));
   const members = note ? partsInOutline(app.doc,note.id) : app.selected().parts;
-  if (members.some(id => occupied.has(id))) { app.message("Some of these parts already belong to a section. Change their section in the properties panel."); return; }
+  if (members.some(id => occupied.has(id))) { app.message("Some of these parts already belong to a sub-schematic. Change their sub-schematic in the properties panel."); return; }
   if (!members.length) { app.message("Choose ungrouped parts or a rectangle that contains them."); return; }
-  const id = "group-"+permanentId(), name = note?.text.trim() || "Section " + (sections.length+1);
+  const id = "group-"+permanentId(), name = note?.text.trim() || "Sub-schematic " + (sections.length+1);
   app.commit(withSections(app.doc,[...sections,{id,name,members,collapsed:false,...(note && {outline:note.id})}]),[id]);
 }
 

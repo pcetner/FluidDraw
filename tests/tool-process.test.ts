@@ -352,7 +352,7 @@ it("creates a section through the server and renders it open or collapsed from t
     expect(cli(["render",path]).out).toContain('data-part-path="skid"');
     expect(cli(["render",path,"--sections","open"]).out).toContain('data-part-path="p2"');
     expect(await call("describe_schematic",{})).toContain("Its boundary pipes are l2, l3.");
-    expect(await call("compare",{from:"A",to:"now"})).toContain("Collapsed the section Pump skid.");
+    expect(await call("compare",{from:"A",to:"now"})).toContain("Collapsed the sub-schematic Pump skid.");
     await call("edit_schematic",{operations:[{op:"remove_section",section:"skid"}]});
     expect(cli(["describe",path]).out).not.toContain("Pump skid");
   } finally { await server.end(); }

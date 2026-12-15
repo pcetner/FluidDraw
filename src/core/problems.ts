@@ -12,6 +12,7 @@ import { drawingLabels } from "./capacity-labels";
 import { drawingTextWidth } from "./notes";
 import { fold } from "./section";
 import { stateMarks } from "./state-marks";
+import { outlineBoxes } from "./outlines";
 import { partType } from "./parts";
 import { flowRateOf, positionOf } from "./states";
 import { flowOf } from "./flow";
@@ -71,7 +72,7 @@ function nameProblems(file: Schematic) {
   if (saved?.names === names && saved.style === file.style && saved.states === file.states) return saved.hits;
   const size = nameSize(1), marks = stateMarks(doc,file.states);
   const wanted = wantedNames(doc,names,size,drawingTextWidth).filter(w => !isUse(w.part));
-  const hits = wanted.length ? coveredNames(doc,drawingLabels(doc,wanted,file.style,size,undefined,undefined,undefined,marks),file.style,marks) : [];
+  const hits = wanted.length ? coveredNames(doc,drawingLabels(doc,wanted,file.style,size,undefined,undefined,undefined,marks),file.style,marks,outlineBoxes(doc,0)) : [];
   checked.set(doc,{names,style:file.style,states:file.states,hits});
   return hits;
 }
@@ -181,8 +182,8 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
   if (!geometry) return result;
   for (const {part,covers} of nameProblems(file)) {
     const info = partInfo(file,findPart(doc,part)!);
-    const what = covers === "text" ? "other text" : covers === "mark" ? "the dot of a part that a state changes" : "a "+covers;
-    const move = covers === "part" || covers === "mark" ? "one of the parts" : covers === "port" ? "the part" : "the part or the "+covers;
+    const what = covers === "text" ? "other text" : covers === "mark" ? "the dot of a part that a state changes" : covers === "outline" ? "an outline" : "a "+covers;
+    const move = covers === "part" || covers === "mark" ? "one of the parts" : covers === "port" ? "the part" : covers === "outline" ? "the part or the outline" : "the part or the "+covers;
     report("covered-name",[info],`The name of ${info.name} covers ${what}. Move ${move} to make room.`);
   }
   const atm = atmospherePsia(doc.atmosphericPressure);

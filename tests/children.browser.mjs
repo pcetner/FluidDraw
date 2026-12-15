@@ -4,6 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { settledView } from "./settled.mjs";
 
 let server,browser,url,source,parent,large;
 before(async()=>{
@@ -100,6 +101,7 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navig
   assert.match(await page.locator(".find-result small").first().textContent(),/Ball valve, closed/);
   // A result inside a block is marked at the block, and the drawing does not move to it before an arrow key.
   await page.locator(".found-mark").first().waitFor();
+  await settledView(page);
   const blockView=await page.evaluate(()=>window.fluiddraw.view());
   assert.equal(await page.locator(".found-mark").count(),1);
   assert.deepEqual(await page.evaluate(()=>window.fluiddraw.view()),blockView);

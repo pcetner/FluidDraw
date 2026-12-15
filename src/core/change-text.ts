@@ -86,7 +86,7 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
     : d.entity === "junction" ? "a junction"
     : d.entity === "symbol" ? symbolName(file, d.id)
     : d.entity === "drawing" ? "the drawing"
-    : (d.entity === "type" ? "the part type" : "the " + d.entity) + " " + d.name);
+    : (d.entity === "type" ? "the part type" : "the " + (d.entity === "section" ? "sub-schematic" : d.entity)) + " " + d.name);
   const row = (text: string): ChangeRow => ({difference: d, item, text});
   if (d.entity === "section") {
     if (d.field === "collapsed") return row((d.after ? "Collapsed " : "Opened ") + subject + ".");

@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { settledView } from "./settled.mjs";
 
 let browser, server;
 before(async () => {
@@ -103,4 +104,17 @@ test("remove the port marks of a closed section when it opens",async t => {
   await page.screenshot({path:".sbtmp/part-view/section.png"});
   assert.equal(stray,near);
   assert.equal(stray,0);
+});
+
+test("fit into the room of the closed panel, and keep a selected part clear of the panel",async t => {
+  const page = await open(t,{parts:[{id:"a",type:"tank",at:[0,0]},{id:"b",type:"ball-valve",at:[1600,-100]},{id:"c",type:"tank",at:[800,0]}],lines:[]});
+  await page.keyboard.press("f"); await settledView(page);
+  const part = page.locator('#parts [data-part-id="b"]'), side = page.locator("#side"), before = await part.boundingBox();
+  const scale = () => page.evaluate(() => window.fluiddraw.view().scale), zoom = await scale();
+  assert.ok(before.x+before.width > page.viewportSize().width-278,"The drawing uses the room of the panel.");
+  await page.mouse.click(...await center(part));
+  await side.waitFor(); await settledView(page);
+  const after = await part.boundingBox(), panel = await side.boundingBox();
+  assert.ok(after.x+after.width <= panel.x || after.y >= panel.y+panel.height,JSON.stringify([after,panel]));
+  assert.equal(await scale(),zoom);
 });

@@ -332,6 +332,13 @@ it("keeps the flow of the parent in an opened child",()=>{
   const opened=app.file(), section={id:"s",name:"S",members:[opened.doc.parts[0]!.id],collapsed:true};
   const grouped={...opened,doc:{...opened.doc,sections:[section]}};
   expect([...pageWays({childPath:app.childPath,file:()=>grouped}).values()].sort()).toEqual(["in","out"]);
+  // The marks stay the same when a valve of the parent is closed in the state on the page.
+  const gated=sheet([use("c",child),p("w","ball-valve",[-200,0]),p("t","tank",[300,0])],
+    [[point("supply",-400),port("w","a")],[port("w","b"),port("c","i")],[port("c","o"),port("t","left")]],{w:"closed"});
+  app.load({...gated,states:[...gated.states,{id:"s2",name:"Open",set:{w:"open"}}]});
+  app.openChild(app.doc.parts[0] as Parameters<App["openChild"]>[0]);
+  expect(pageFlow(app).lines).toEqual({l1:N,l2:N});
+  expect([...pageWays({childPath:app.childPath,file:()=>grouped}).values()].sort()).toEqual(["in","out"]);
   // The user looks at another state of the middle drawing, so the parent of it does not decide the flow any more.
   const middle=sheet([use("c",child),p("t","tank",[300,0])],[[point("supply",-200),port("c","i")],[port("c","o"),port("t","left")]]);
   app.load(sheet([use("m",{...middle,states:[...middle.states,{id:"s2",name:"Shut",set:{}}]})],[]));

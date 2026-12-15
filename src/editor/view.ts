@@ -15,8 +15,7 @@ export const toPage = (view: View, s: Vec): Vec => [(s[0] - view.x) / view.scale
 
 /** Zoom by a factor and keep the page point under the screen point `at` in place. */
 export function zoomAt(view: View, at: Vec, factor: number, min = MIN_SCALE, max = MAX_SCALE): View {
-  // A section transition can fit a very large drawing below the usual minimum.
-  const scale = clamp(view.scale * factor, Math.min(min,view.scale), max);
+  const scale = clamp(view.scale * factor, min, max);
   const p = toPage(view, at);
   return { scale, x: at[0] - p[0] * scale, y: at[1] - p[1] * scale };
 }

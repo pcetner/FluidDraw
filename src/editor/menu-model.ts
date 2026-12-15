@@ -124,14 +124,14 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
   };
   const note = selectedOutline(app);
   const owner = selectedSection(app) ?? app.doc.sections?.find(s => s.outline && s.outline === note?.id || target.kind === "part" && s.members.includes(target.id));
-  const toggle: Item | undefined = owner && {kind:"item",id:"toggle-section",label:owner.collapsed ? "Open section" : "Collapse section",
+  const toggle: Item | undefined = owner && {kind:"item",id:"toggle-section",label:owner.collapsed ? "Open sub-schematic" : "Collapse sub-schematic",
     run:() => collapseSections(app,!owner.collapsed,owner.id)};
   if (selectedSection(app) && owner && toggle) return [toggle,
-    {kind:"item",id:"copy-section",label:"Copy section", keys:keyText("copy-parts"),run:() => { copySelection(app); }},
-    {kind:"item",id:"duplicate-section",label:"Duplicate section",keys:keyText("duplicate-section"),run:() => { duplicateSection(app); }},
+    {kind:"item",id:"copy-section",label:"Copy sub-schematic", keys:keyText("copy-parts"),run:() => { copySelection(app); }},
+    {kind:"item",id:"duplicate-section",label:"Duplicate sub-schematic",keys:keyText("duplicate-section"),run:() => { duplicateSection(app); }},
     {kind:"item",id:"ungroup",label:"Ungroup",run:() => ungroup(app,owner)},remove];
   const commands: Entry[] = toggle ? [toggle] : selected.parts.length || note ? [{kind:"item",id:"make-section",keys:keyText("make-section"),
-    label:note ? "Make section from this outline" : "Make section",run:() => makeSection(app)}] : [];
+    label:note ? "Make sub-schematic from this outline" : "Make sub-schematic",run:() => makeSection(app)}] : [];
   switch (target.kind) {
     case "part": {
       const entries: Entry[] = [];
@@ -243,8 +243,8 @@ export function mainMenu(host: MainHost): Entry[] {
   return [
     { kind: "item", id: "new", label: "New drawing", icon: "file", run: () => host.newDrawing() },
     { kind: "item", id: "open", label: "Open file", icon: "open", keys: keyText("open"), run: () => host.openFile() },
-    ...(host.sections ? [{kind:"item",id:"collapse-all",label:"Collapse all sections",run:() => host.sections!(true)},
-      {kind:"item",id:"open-all",label:"Open all sections",run:() => host.sections!(false)}] as const : []),
+    ...(host.sections ? [{kind:"item",id:"collapse-all",label:"Collapse all sub-schematics",run:() => host.sections!(true)},
+      {kind:"item",id:"open-all",label:"Open all sub-schematics",run:() => host.sections!(false)}] as const : []),
     ...(host.tidy ? [{kind:"item", id:"tidy", label:"Tidy the layout", run:host.tidy} as const] : []),
     ...(host.arrange ? [{kind:"item", id:"arrange", label:"Arrange again from the start", run:host.arrange} as const] : []),
     separator,

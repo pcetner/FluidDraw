@@ -200,7 +200,7 @@ const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "
 export function panel(app: App): Panel | null {
   const doc = app.doc, selected = app.selected();
   const section = selectedSection(app);
-  if (section) return {kind:"section",section,title:section.name,sub:count(section.members.length,"part")};
+  if (section) return {kind:"section",section,title:section.name,sub:(section.collapsed ? "Collapsed" : "Open")+" sub-schematic, "+count(section.members.length,"part")};
   const groupsSelected = doc.sections?.filter(s => app.selection.has(s.id)).length ?? 0;
   const total = groupsSelected + (selected.notes?.length ?? 0) + selected.parts.length + selected.junctions.length + selected.lines.length;
   if (total === 0) return null;

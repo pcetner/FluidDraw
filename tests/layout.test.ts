@@ -12,22 +12,18 @@ import { toScreen } from "../src/editor/view";
 const wide = { width: 1440, hidden: false, library: true };
 
 describe("the room that Fit leaves", () => {
-  it("keeps the drawing clear of the top bar, the library, the properties panel and the states bar", () => {
+  it("keeps the drawing clear of the top bar, the library and the states bar, and of the properties panel while it is open", () => {
     const room = fitRoom(wide);
     expect(room.top).toBeGreaterThan(TOP_BAR);
     expect(room.left).toBeGreaterThan(EDGE + libraryWidth(wide.width));
-    expect(room.right).toBeGreaterThan(EDGE + SIDE_WIDTH);
+    expect(room.right).toBe(20);
+    expect(fitRoom({ ...wide, properties: true }).right).toBeGreaterThan(EDGE + SIDE_WIDTH);
     expect(room.bottom).toBeGreaterThanOrEqual(10 + 42 + 10);
   });
 
   it("gives the room of the library back when the library is hidden", () => {
     expect(fitRoom({ ...wide, library: false }).left).toBeLessThan(40);
     expect(fitRoom({ ...wide, library: false }).right).toBe(fitRoom(wide).right);
-  });
-
-  it("leaves no room for the properties panel in a narrow window, where the panel covers the drawing", () => {
-    expect(fitRoom({ ...wide, width: 800 }).right).toBe(20);
-    expect(fitRoom({ ...wide, width: 1024 }).right).toBe(fitRoom(wide).right);
   });
 
   it("has a narrow library and a higher states bar in a small window", () => {

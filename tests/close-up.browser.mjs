@@ -41,10 +41,11 @@ const settled = page => page.waitForFunction(() => !document.querySelector("#she
 const moving = page => page.waitForFunction(() => document.querySelector("#sheet").getAnimations().length > 0);
 const text = page => page.evaluate(() => window.fluiddraw.text());
 
-test("collapse and open with the section button, fit, undo and redo",async t => {
+test("collapse and open with the section button at the same zoom, undo and redo",async t => {
   const page = await open(t), original = await positions(page), initial = await text(page);
   const scale = () => page.evaluate(() => window.fluiddraw.view().scale);
-  const before = await scale();
+  const middle = box => [box.x+box.width/2,box.y+box.height/2];
+  const before = await scale(), frame = middle(await page.locator('[data-note-id="frame"] rect').first().boundingBox());
   await page.getByRole("button",{name:"Collapse Bank"}).click();
   await moving(page);
   const motion = await page.evaluate(() => {
@@ -57,19 +58,17 @@ test("collapse and open with the section button, fit, undo and redo",async t => 
   });
   assert.deepEqual(motion,{duration:350,easing:"ease-in-out",box:true,part:true,name:true,note:true,pipe:true});
   await settled(page);
-  assert.ok(await scale() > before);
+  assert.equal(await scale(),before);
+  const box = middle(await page.locator("[data-section-box]").first().boundingBox());
+  assert.ok(Math.hypot(box[0]-frame[0],box[1]-frame[1]) < 12,"The sub-schematic stays in its place: "+JSON.stringify([frame,box]));
   const closed = await positions(page);
   assert.equal(closed.length,4);
-  const inside = await page.evaluate(() => [...document.querySelectorAll("#parts > .part")].every(p => {
-    const r = p.getBoundingClientRect();
-    return r.left >= 0 && r.right <= innerWidth-278 && r.top >= 44 && r.bottom <= innerHeight-66;
-  }));
-  assert.ok(inside);
   assert.ok(JSON.parse(await text(page)).closeUp.at.right[0] <= -400);
   await page.getByRole("button",{name:"Open Bank"}).click();
   await moving(page);
   await settled(page);
   assert.deepEqual(await positions(page),original);
+  assert.equal(await scale(),before);
   assert.equal(await text(page),initial);
   assert.equal(await page.locator("#marks .port-dot").count(),0);
   await page.keyboard.press("Control+z");
@@ -93,22 +92,19 @@ test("reduced motion applies the new view without an animation",async t => {
   assert.equal((await positions(page)).length,4);
 });
 
-test("fit a very wide drawing with animation off and paste at the visible position",async t => {
-  const wide = {...file,parts:[...file.parts,valve("first",-3600),valve("last",3600)]};
+test("keep the zoom of a very wide drawing with animation off and paste at the visible position",async t => {
+  const wide = {...file,parts:[...file.parts,valve("first",-1700),valve("last",1700)]};
   const page = await open(t,"no-preference",wide,"off");
   await page.getByRole("button",{name:"Collapse Bank"}).click();
   await page.getByRole("button",{name:"Open Bank"}).waitFor();
   assert.equal(await page.evaluate(() => document.querySelector("#sheet").getAnimations().length),0);
-  for (const id of ["first","last"]) {
-    const b = await page.locator('[data-part-id="'+id+'"]').boundingBox();
-    assert.ok(b.x >= 245 && b.x+b.width <= 1280-278,JSON.stringify(b));
-  }
+  await page.keyboard.press("f");
   const last = await page.locator('[data-part-id="last"]').boundingBox();
   await page.mouse.click(last.x+last.width/2,last.y+last.height/2);
   await page.keyboard.press("Control+c");
   await page.keyboard.press("Control+v");
   await page.waitForFunction(() => window.fluiddraw.document().parts.length === 8);
   const saved = JSON.parse(await text(page)), added = saved.parts.at(-1);
-  assert.deepEqual(added.at,[3630,30]);
+  assert.deepEqual(added.at,[1730,30]);
   assert.deepEqual(saved.closeUp.at[added.id],saved.closeUp.at.last);
 });

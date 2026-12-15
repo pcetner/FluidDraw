@@ -11,7 +11,7 @@ import type { App } from "./app";
 import { button, byId, element } from "./dom";
 import type { IconName } from "./icons";
 import { icon, iconButton } from "./icons";
-import { fitRoom, zoomText } from "./layout";
+import { fitRoom, TIGHT, zoomText } from "./layout";
 import type { Size } from "./layout";
 import { visibleFlow } from "./flow-actions";
 import { closeMenu, openWindow } from "./overlay-ui";
@@ -64,7 +64,8 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
   const page: Page = {
     size: () => size ??= { w: stage.clientWidth, h: stage.clientHeight },
     room: (properties = false) => fitRoom({
-      properties,
+      properties: properties || page.size().w >= TIGHT &&
+        (!!app.selection.size || !!app.compare || !!app.revisionCompare || !!app.childPath.length || !!app.revisionPanel),
       width: page.size().w,
       hidden: document.body.classList.contains("bare"),
       library: !app.childPath.length && !document.body.classList.contains("no-library"),

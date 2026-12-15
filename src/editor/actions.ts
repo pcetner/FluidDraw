@@ -30,7 +30,7 @@ export function flipSelection(app: App, axis: "horizontal" | "vertical"): void {
   const parts = app.selected().parts;
   if (!parts.length) return;
   const next = flipParts(app.doc, parts, axis);
-  if (next === app.doc) app.message("You cannot flip a child schematic or a section. Flip the parts in it.");
+  if (next === app.doc) app.message("You cannot flip a child schematic or a sub-schematic. Flip the parts in it.");
   else app.commit(next);
 }
 

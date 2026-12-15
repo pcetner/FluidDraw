@@ -102,7 +102,7 @@ function pdfWindow(file: Schematic, showFlow: boolean, save: Download) {
   const checks = file.states.map(s => check(states, s.name, true));
   states.addEventListener("change", () => { download.disabled = !checks.some(c => c.checked); });
   const flow = check(body, "Show flow arrows", showFlow);
-  const sections = hasCollapsed(file) ? check(body, "Show the parts of collapsed sections", false) : undefined;
+  const sections = hasCollapsed(file) ? check(body, "Show the parts of collapsed sub-schematics", false) : undefined;
   const win = openWindow({title: "PDF", width: 420, body: [body], footer: [download]});
   download.addEventListener("click", () => {
     try {

@@ -209,7 +209,7 @@ it("describes, edits and validates sections through the shared operation schema"
   const next = edited([{op:"set_section",section:"bank",collapsed:true,portNames:{l11:"In"}}],group);
   expect(describe(next)).toContain("Its boundary pipes are l11, l6.");
   expect(diff(group,next).map(d => d.entity)).toEqual(["section","section"]);
-  expect(changeRows(group,next).map(r => r.text)).toContain("Collapsed the section Filter bank.");
+  expect(changeRows(group,next).map(r => r.text)).toContain("Collapsed the sub-schematic Filter bank.");
   expect(edited([{op:"remove_section",section:"bank"}],next).doc.sections).toBeUndefined();
   expect(edited([{op:"set_section",section:"bank",members:[]}],next).doc.sections).toBeUndefined();
   expect(operations(next,[{op:"make_section",id:"bad",members:["p5"]}]).ok).toBe(false);

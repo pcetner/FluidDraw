@@ -1,7 +1,9 @@
-import type { Document, End, Section } from "../core/model";
-import { linesAt, sameEnd } from "../core/connect";
+import type { Section } from "../core/model";
+import { findLine } from "../core/model";
 import { portName, sectionLayout } from "../core/section";
-import { partNames } from "../core/names";
+import { findFluid } from "../core/names";
+import { wayKey } from "../core/section-ports";
+import { pageWays } from "./flow-actions";
 import type { App } from "./app";
 import { button, element } from "./dom";
 import { assignMembers, collapseSections, makeSection, selectedOutline, ungroup, updateSection } from "./section-actions";
@@ -20,44 +22,45 @@ export function sectionTools(app: App) {
   if (note) {
     const existing = sections.find(s => s.outline === note.id);
     if (existing) node.append(action(existing.name,() => app.select([existing.id])),
-      action(existing.collapsed ? "Open section" : "Collapse section",() => collapseSections(app,!existing.collapsed,existing.id)));
-    else node.append(action("Make section from this outline",() => makeSection(app)));
+      action(existing.collapsed ? "Open sub-schematic" : "Collapse sub-schematic",() => collapseSections(app,!existing.collapsed,existing.id)));
+    else node.append(action("Make sub-schematic from this outline",() => makeSection(app)));
   } else if (parts.length) {
     if (sections.length) {
-      const label = element("label","","Section"), select = element("select","field");
-      select.setAttribute("aria-label","Section");
+      const label = element("label","","Sub-schematic"), select = element("select","field");
+      select.setAttribute("aria-label","Sub-schematic");
       const owners = new Set(parts.map(id => sections.find(s => s.members.includes(id))?.id ?? ""));
-      if (owners.size > 1) select.add(new Option("Several sections","mixed",true,true));
+      if (owners.size > 1) select.add(new Option("Several sub-schematics","mixed",true,true));
       select.add(new Option("None",""));
       for (const s of sections) select.add(new Option(s.name,s.id));
       if (owners.size === 1) select.value = [...owners][0]!;
       select.addEventListener("change",() => assignMembers(app,select.value));
       label.append(select); node.append(label);
       const owner = owners.size === 1 && sections.find(s => owners.has(s.id));
-      if (owner) node.append(action("Section properties",() => app.select([owner.id])),
-        action("Collapse section",() => collapseSections(app,true,owner.id)));
+      if (owner) node.append(action("Sub-schematic properties",() => app.select([owner.id])),
+        action("Collapse sub-schematic",() => collapseSections(app,true,owner.id)));
     }
-    if (parts.every(id => !sections.some(s => s.members.includes(id)))) node.append(action("Make section",() => makeSection(app)));
+    if (parts.every(id => !sections.some(s => s.members.includes(id)))) node.append(action("Make sub-schematic",() => makeSection(app)));
   }
   return node;
 }
 
-function connected(doc: Document, start: End, boundary: string, names: ReadonlyMap<string,string>) {
-  const queue = [start], visited = new Set([boundary]), labels = new Set<string>();
-  while (queue.length) {
-    const e = queue.pop()!;
-    if ("part" in e) labels.add((names.get(e.part) ?? e.part)+" ("+e.port+")");
-    else if ("point" in e) labels.add(e.use ?? "Loose end");
-    else for (const l of linesAt(doc,e)) {
-      if (visited.has(l.id)) continue;
-      visited.add(l.id); queue.push(sameEnd(l.from,e) ? l.to : l.from);
-    }
-  }
-  return [...labels].join(", ") || "Junction";
+const sides = [["-1,0","Left side","top"],["1,0","Right side","top"],["0,-1","Top","left"],["0,1","Bottom","left"]] as const;
+
+/** Where each port is on the box and which way its fluid goes, such as "Left side, water enters". */
+function portTexts(app: App, section: Section) {
+  const {ports} = sectionLayout(app.doc).sections.get(section.id)!, ways = pageWays(app,true);
+  return sides.flatMap(([direction,side,start]) => {
+    const row = ports.filter(p => p.direction.join() === direction);
+    return row.map(({name},i) => {
+      const way = ways.get(wayKey(section.id,name)), fluid = findFluid(app.fluids,findLine(app.doc,name)?.fluid)?.name ?? "Fluid";
+      const place = row.length > 1 ? `${side}, ${i+1} of ${row.length} from the ${start}` : side;
+      return {line:name,text:place+(way ? `, ${fluid.toLowerCase()} ${way === "in" ? "enters" : "leaves"}` : "")};
+    });
+  });
 }
 
 export function sectionPanel(app: App, section: Section) {
-  const node = element("section","section-controls"), names = partNames(app.doc,app.names);
+  const node = element("section","section-controls");
   function field(key: string,label: string, value: string, run: (v: string) => void) {
     const row = element("label","",label), input = element("input","field");
     input.dataset.section = section.id;
@@ -65,24 +68,29 @@ export function sectionPanel(app: App, section: Section) {
     input.defaultValue = value;
     input.addEventListener("keydown",e => { if (e.key === "Enter") input.blur(); });
     input.addEventListener("change",() => {
-      if (label === "Section name" && !input.value.trim()) { input.value = value; app.message("Give the section a name."); return; }
+      if (key === "name" && !input.value.trim()) { input.value = value; app.message("Give the sub-schematic a name."); return; }
       run(input.value.trim());
     });
     row.append(input); node.append(row);
+    return row;
   }
   const change = (patch: Partial<Section>) => app.commit(updateSection(app.doc,section.id,patch),[section.id]);
-  field("name","Section name",section.name,name => change({name}));
-  node.append(action(section.collapsed ? "Open section" : "Collapse section",() => collapseSections(app,!section.collapsed,section.id)));
-  const {boundary} = sectionLayout(app.doc).sections.get(section.id)!;
-  if (boundary.length) node.append(element("h4","","Ports"),element("p","note","Each port serves one pipe. Connect to the pipe to add a branch."));
-  for (const {line,which} of boundary) {
-    const other = which === "from" ? line.to : line.from;
-    field("port-"+line.id,connected(app.doc,line[which],line.id,names)+" to "+connected(app.doc,other,line.id,names),portName(section,line.id) ?? "",name => {
+  field("name","Name",section.name,name => change({name}));
+  node.append(action(section.collapsed ? "Open sub-schematic" : "Collapse sub-schematic",() => collapseSections(app,!section.collapsed,section.id)));
+  const ports = portTexts(app,section);
+  if (ports.length) node.append(element("h4","",ports.length === 1 ? "Port name" : "Port names"));
+  for (const {line,text} of ports) {
+    const row = field("port-"+line,text,portName(section,line) ?? "",name => {
       const portNames = {...app.doc.sections?.find(s => s.id === section.id)?.portNames};
-      if (name) portNames[line.id] = name; else delete portNames[line.id];
+      if (name) portNames[line] = name; else delete portNames[line];
       change({portNames});
     });
+    row.title = "The name shows in the box when the sub-schematic is collapsed.";
+    // The pipe of the port lights up, so that the user sees which port this is.
+    const light = (on: boolean) => { app.hover = on ? line : null; app.invalidate(); };
+    for (const [event,on] of [["pointerenter",true],["pointerleave",false],["focusin",true],["focusout",false]] as const)
+      row.addEventListener(event,() => light(on));
   }
-  node.append(action("Duplicate section",() => { duplicateSection(app); }),action("Ungroup",() => ungroup(app,section)));
+  node.append(action("Duplicate sub-schematic",() => { duplicateSection(app); }),action("Ungroup",() => ungroup(app,section)));
   return node;
 }

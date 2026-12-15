@@ -5,12 +5,10 @@ import type { App } from "./app";
 import type { View } from "./view";
 import type { Size } from "./layout";
 import { toPage } from "./view";
-import type { Document, Rect, Vec } from "../core/model";
-import { partBounds } from "../core/geometry";
-import { documentBounds } from "../core/route";
+import type { Document, Rect, Section, Vec } from "../core/model";
+import { partBounds, rectsOverlap } from "../core/geometry";
 import { sectionLayout, sectionSource, visibleFootprint } from "../core/section";
 import type { Page } from "./actions";
-import { fitView } from "./layout";
 import type { Layers } from "./render";
 import { svg } from "./symbol";
 
@@ -53,6 +51,30 @@ export function glide(app: App, to: View, size: Size): void {
   };
   moves.set(app, move);
   move.frame = requestAnimationFrame(step);
+}
+
+/** The view after sub-schematics open or collapse. The zoom stays the same, and so does the place of the one
+ *  that changed. When it is off the screen, or when several change, the item nearest to the middle stays. */
+function steadyView(view: View, before: Document, after: Document, sections: readonly Section[], page: Page): View {
+  const was = (sectionSource(before) ?? before).sections ?? [];
+  const changed = sections.filter(s => was.some(old => old.id === s.id && old.collapsed !== s.collapsed)).map(s => s.id);
+  const boxes = (doc: Document) => {
+    const out = new Map<string,Rect>(doc.parts.map(p => [p.id,partBounds(p,doc)]));
+    const layouts = sectionLayout(sectionSource(doc) ?? doc).sections;
+    for (const id of changed) { const info = layouts.get(id); if (info && !info.section.collapsed) out.set(id,visibleFootprint(doc,info)); }
+    return out;
+  };
+  const old = boxes(before), next = boxes(after), size = page.size(), room = page.room(true);
+  const [x0,y0] = toPage(view,[room.left,room.top]), [x1,y1] = toPage(view,[size.w-room.right,size.h-room.bottom]);
+  const middle = [(x0+x1)/2,(y0+y1)/2] as const;
+  const away = (r: Rect) => Math.hypot(Math.max(r.x0-middle[0],middle[0]-r.x1,0),Math.max(r.y0-middle[1],middle[1]-r.y1,0));
+  let anchor: string | undefined;
+  const only = changed.length === 1 ? old.get(changed[0]!) : undefined;
+  if (only && next.has(changed[0]!) && rectsOverlap(only,{x0,y0,x1,y1})) anchor = changed[0];
+  else for (const [id,r] of old) if (next.has(id) && (!anchor || away(r) < away(old.get(anchor)!))) anchor = id;
+  if (!anchor) return view;
+  const a = old.get(anchor)!, b = next.get(anchor)!;
+  return {...view,x:view.x+(a.x0+a.x1-b.x0-b.x1)/2*view.scale,y:view.y+(a.y0+a.y1-b.y0-b.y1)/2*view.scale};
 }
 
 interface Item { node: SVGElement; at: Vec; box?: Rect; size?: Vec }
@@ -105,10 +127,11 @@ export function installSectionGlide(app: App,layers: Layers,sheet: HTMLElement,p
   for (const event of ["pointerdown","wheel","keydown"]) window.addEventListener(event,stop,{capture:true,passive:true});
   app.sectionsChanged = before => {
     stop();
+    const resting = restingView(app);
     cancelAnimationFrame(moves.get(app)?.frame ?? 0);
     moves.delete(app);
     const from = app.view, after = app.canvasDoc;
-    const to = fitView(documentBounds(after),page.size(),page.room(true),0);
+    const to = steadyView(resting,before,after,app.doc.sections ?? [],page);
     app.view = to;
     const duration = 350*animationFactor();
     if (!duration) return;

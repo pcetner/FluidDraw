@@ -123,7 +123,7 @@ describe("step 2: writing a file", () => {
   ],
   "revisions": [],
   "children": [],
-  "library": {"types": [], "symbols": [], "naming": {"style": "fluiddraw-2"}}
+  "library": {"types": [], "symbols": [], "naming": {"style": "fluiddraw-3"}}
 }
 `);
   });

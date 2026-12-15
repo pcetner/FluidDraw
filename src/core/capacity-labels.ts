@@ -1,4 +1,5 @@
-import type { Document, DrawingNote, Part, Rect, StyleId, Vec } from "./model";
+import { noteEdge, outlineBoxes } from "./outlines";
+import type { Document, Part, Rect, StyleId, Vec } from "./model";
 import { builtInType } from "./model";
 import { add, grow, partBounds, rectOf, rectsOverlap, rotate } from "./geometry";
 import type { Label, LabelMemory, LabelSide, Wanted } from "./labels";
@@ -80,27 +81,20 @@ function outside(body: Rect, name: Label | undefined, width: number, height: num
     name:name && row(block.y0,name.box.x1-name.box.x0,nameHeight)};
 }
 
-/** The visible outline of a note. Its empty inside stays free, so a frame around a tank blocks nothing. */
-function outline(n: DrawingNote): Rect[] {
-  const {x0,y0,x1,y1} = noteBounds(n), cx = (x0+x1)/2, cy = (y0+y1)/2, steps = 32;
-  const points: Vec[] = n.kind === "ellipse"
-    ? Array.from({length:steps+1},(_,i) => { const t = i*2*Math.PI/steps; return [cx+(x1-x0)/2*Math.cos(t),cy+(y1-y0)/2*Math.sin(t)]; })
-    : [[x0,y0],[x1,y0],[x1,y1],[x0,y1],[x0,y0]];
-  return points.slice(1).map((q,i) => grow(rectOf([points[i]!,q]),2+n.weight/2));
-}
-
 /** Names and state changes get their usual placement before capacity labels. */
 export function drawingLabels(doc: Document, wanted: Wanted[], style: StyleId, size: number,
   choice: DisplayChoice = "as typed", memory?: LabelMemory, measure = drawingTextWidth, marks: readonly Rect[] = []): Label[] {
   const tanks = doc.parts.filter(p => p.tank?.capacity && p.tank.showCapacity && builtInType(p.type,doc) === "tank");
   if (!tanks.length && !wanted.length) return placeLabels(doc,wanted,memory);
-  const fixed = obstacles(doc,style), labels = placeLabels(doc,wanted,memory,fixed,marks);
+  // Only the edge of an outline is in the way. A frame around a tank leaves its inside free.
+  const barriers = [...marks,...outlineBoxes(doc)];
+  const fixed = obstacles(doc,style), labels = placeLabels(doc,wanted,memory,fixed,barriers);
   if (!tanks.length) return labels;
-  const text = [...labels.map(l => grow(l.box,3)),...marks];
+  const text = [...labels.map(l => grow(l.box,3)),...barriers];
   for (const n of doc.notes ?? []) {
     if (n.layer === "front" && n.fill !== "none") text.push(noteBounds(n));
     if (n.kind === "line") text.push(grow(noteBounds(n),2+n.weight/2));
-    if (n.kind !== "line" && !n.noOutline) text.push(...outline(n));
+    if (n.kind === "text" && !n.noOutline) text.push(...noteEdge(n));
     if (n.kind === "text") for (const row of textRows(n)) text.push(grow({x0:row.x,y0:row.y-n.textSize,
       x1:row.x+(row.width ?? measure(row.text,n.textSize)),y1:row.y+n.textSize*.2},2));
   }

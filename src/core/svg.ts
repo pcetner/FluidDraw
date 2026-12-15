@@ -127,8 +127,8 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
   const color = (key: string) => key === "paper" ? inside?.paper ?? (!inside && theme === "light" ? "#ffffff" : themed(key)) : themed(key);
   const levels = levelsIn(file.states,state.id);
   const wire = (id?: string) => fluidColor(findFluid(file.fluids, id), color("water"), color("air"),color) ?? color("ink");
-  const ways = doc === file.doc ? new Map() : portWays(file,(id,line) =>
-    id === state.id && inside && flow ? flow.lines[inside.path+line] : flowOf(file,id).lines[line]);
+  const ways = doc === file.doc ? new Map() : portWays(file,line => file.states.map(({id}) =>
+    id === state.id && inside && flow ? flow.lines[inside.path+line] : flowOf(file,id).lines[line]));
   const nodes: string[] = [], marks: string[] = [], points: Vec[] = [];
   const dot = (at: Vec, r: number, fill: string, stroke: string, width: number) =>
     element("circle", {cx: at[0], cy: at[1], r, fill, stroke, "stroke-width": width});

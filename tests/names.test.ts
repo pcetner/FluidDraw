@@ -634,6 +634,19 @@ describe("the letters of a new drawing and of an earlier one", () => {
     expect(write(app.file()).replace(/"lastId".*/, "")).toBe(text.replace(/"lastId".*/, ""));
   });
 
+  it("gives a new check valve CV, and keeps the name WCK-001 of one in an earlier drawing", () => {
+    const app = new App();
+    app.load(opened(JSON.stringify({ format: "fluiddraw", version: 1, title: "Second", library: { naming: { style: "fluiddraw-2" } },
+      parts: [{ id: "p1", type: "pump", at: [0, 0] }, { id: "p2", type: "check-valve", at: [200, 0] }],
+      lines: [water("l1", "p1", "out", "p2", "in")] })));
+    expect(appNames(app)).toEqual(["WP-001", "WCK-001"]);
+    place(app, "check-valve", 900);
+    expect(appNames(app)).toEqual(["WP-001", "WCK-001", "CV-001"]);
+    expect(app.naming.style).toBe("fluiddraw-3");
+    const example = exampleName({ fluids: BUILT_IN_FLUIDS, naming: NEW_DRAWING_NAMING }, "check-valve");
+    expect(example).toBe("CV-001");
+  });
+
   it("does the same for a program that edits the file, and leaves ISA names alone", () => {
     const add = [{ op: "add_part", type: "pump", at: [0, 400] }], result = operations(earlier(), add);
     if (!result.ok) throw Error(result.message);
@@ -646,10 +659,10 @@ describe("the letters of a new drawing and of an earlier one", () => {
 
   it("lists the earlier letters in the settings only for a drawing that uses them", () => {
     const app = new App(); app.load(earlier());
-    expect(nameSettings(app).styles.map((s) => s.id)).toEqual(["fluiddraw", "fluiddraw-2", "isa", "iso"]);
-    chooseNameStyle(app, "fluiddraw-2");
+    expect(nameSettings(app).styles.map((s) => s.id)).toEqual(["fluiddraw", "fluiddraw-3", "isa", "iso"]);
+    chooseNameStyle(app, "fluiddraw-3");
     expect(appNames(app)).toEqual(["WP-001", "WV-001", "PG-001", "Drain"]);
-    expect(nameSettings(app).styles.map((s) => s.id)).toEqual(["fluiddraw-2", "isa", "iso"]);
+    expect(nameSettings(app).styles.map((s) => s.id)).toEqual(["fluiddraw-3", "isa", "iso"]);
   });
 });
 
@@ -668,10 +681,10 @@ describe("step 5: names and fluids in the file", () => {
     expect(text).toContain('    {"id": "p1", "type": "pump", "number": 1, "at": [0, 0]},\n');
     expect(text).toContain('    {"id": "p3", "type": "ball-valve", "number": 2, "name": "Drain \\"A\\" <b>", "at": [400, 0]},\n');
     expect(text).toContain('"bends": [], "fluid": "air"}\n');
-    expect(text).toContain('  "library": {"types": [], "symbols": [], "naming": {"style": "fluiddraw-2", "letters": {"pressure-gauge": "PI"}, "area": 1}}\n');
+    expect(text).toContain('  "library": {"types": [], "symbols": [], "naming": {"style": "fluiddraw-3", "letters": {"pressure-gauge": "PI"}, "area": 1}}\n');
     const file = opened(text);
     expect(write(file)).toBe(text);
-    expect(file.naming).toEqual({ style: "fluiddraw-2", letters: { "pressure-gauge": "PI" }, area: 1 });
+    expect(file.naming).toEqual({ style: "fluiddraw-3", letters: { "pressure-gauge": "PI" }, area: 1 });
     const again = new App();
     again.load(file);
     expect(appNames(again)).toEqual(["AP-101", "AV-101", 'Drain "A" <b>', "PI-101"]);
@@ -679,7 +692,7 @@ describe("step 5: names and fluids in the file", () => {
     // Undo of each change goes back to the plain drawing, and the file says so.
     for (let i = 0; i < 5; i++) app.undo();
     const plain = write(app.file());
-    expect(plain).toContain('"naming": {"style": "fluiddraw-2"}}');
+    expect(plain).toContain('"naming": {"style": "fluiddraw-3"}}');
     expect(plain).not.toContain('"fluid"');
     expect(plain).not.toContain('"name": "Drain');
   });
@@ -766,7 +779,7 @@ describe("step 5: names and fluids in the file", () => {
     ["two fluids with one ID", (d) => { d.fluids.push({ id: "water", name: "More water", letter: "M" }); },
       ['The fluid ID "water" is used twice. Every fluid needs its own ID. Change all but one.']],
     ["a name style that FluidDraw does not have", (d) => { d.library.naming = { style: "din" }; },
-      ['"library": "naming": "style" is "din", but this FluidDraw has no such name style. The name styles are "fluiddraw", "fluiddraw-2", "isa" and "iso". Remove "style" to use "fluiddraw".']],
+      ['"library": "naming": "style" is "din", but this FluidDraw has no such name style. The name styles are "fluiddraw", "fluiddraw-2", "fluiddraw-3", "isa" and "iso". Remove "style" to use "fluiddraw".']],
     ["letters for a part type that FluidDraw does not have", (d) => { d.library.naming = { letters: { strainer: "ST" } }; },
       [expect.stringContaining('"library": "naming": "letters" names the part type "strainer", but this FluidDraw has no such part type.') as unknown as string]],
     ["letters with a space", (d) => { d.library.naming = { letters: { pump: "P U" } }; },

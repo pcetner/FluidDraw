@@ -101,7 +101,7 @@ export function lineName(fluids: readonly Fluid[], line: Line): string {
 
 // ------------------------------------------------------------ name styles
 
-export type NameStyleId = "fluiddraw" | "fluiddraw-2" | "isa" | "iso";
+export type NameStyleId = "fluiddraw" | "fluiddraw-2" | "fluiddraw-3" | "isa" | "iso";
 
 /** One way to name parts, with its default letters. */
 export interface NameStyle {
@@ -128,6 +128,8 @@ const hyphenForm = (prefix: string, area: number, number: number): string => `${
 const NOT_ISA = "Not from ISA-5.1";
 const ISO_OTHER = "The letter for all other equipment";
 
+const presentAbout = (own: string) => "The first letter comes from the fluid of the line. A water pump is WP, a water valve is WV, an air valve is AV, and an air solenoid valve is ASV. "
+  + `A part on a line with no fluid has no first letter. ${own} always use only their own letters.`;
 const waterParts = [...instruments,reverseOsmosisUnit,...fittings];
 const waterLetters = Object.fromEntries(waterParts.map(t => [t.type,t.letters!]));
 const earlierLetters = {
@@ -137,9 +139,10 @@ const earlierLetters = {
   "pressure-reducing-valve": "PRV", "automated-ball-valve": "ABV", "last-chance-filter": "LCF", "water-softener": "SF",
   "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
 };
+const secondLetters = { ...earlierLetters, "pump": "P", "aodd-pump": "P", "ball-valve": "V", "automated-ball-valve": "V", "three-way-ball-valve": "V", "last-chance-filter": "STR" };
 export const nameStyles: readonly NameStyle[] = [
   {
-    // The style of a file that names no style. New drawings use the next one.
+    // The style of a file that names no style. New drawings use "fluiddraw-3".
     id: "fluiddraw",
     name: "FluidDraw, earlier letters",
     about: "The first letter comes from the fluid of the line. Water gives W, so a water flow meter is WFM. A part on a line with no fluid has no first letter. A muffler always uses its own letters.",
@@ -150,13 +153,23 @@ export const nameStyles: readonly NameStyle[] = [
     form: hyphenForm,
   },
   {
+    // As the next style, but a water check valve is WCK.
     id: "fluiddraw-2",
-    name: "FluidDraw",
-    about: "The first letter comes from the fluid of the line. A water pump is WP, a water valve is WV, an air valve is AV, and an air solenoid valve is ASV. "
-      + "A part on a line with no fluid has no first letter. A muffler and an orifice always use only their own letters.",
+    name: "FluidDraw, check valve CK",
+    about: presentAbout("A muffler and an orifice"),
     fluid: true,
     noFluid: ["muffler", "orifice"],
-    letters: { ...earlierLetters, "pump": "P", "aodd-pump": "P", "ball-valve": "V", "automated-ball-valve": "V", "three-way-ball-valve": "V", "last-chance-filter": "STR" },
+    letters: secondLetters,
+    notes: {},
+    form: hyphenForm,
+  },
+  {
+    id: "fluiddraw-3",
+    name: "FluidDraw",
+    about: presentAbout("A check valve (CV), a muffler and an orifice"),
+    fluid: true,
+    noFluid: ["muffler", "orifice", "check-valve"],
+    letters: { ...secondLetters, "check-valve": "CV" },
     notes: {},
     form: hyphenForm,
   },
@@ -235,7 +248,9 @@ export interface Naming {
 
 /** The naming of a file that names no style. */
 export const DEFAULT_NAMING: Naming = { style: DEFAULT_NAME_STYLE, letters: {}, area: 0 };
-export const NEW_DRAWING_NAMING: Naming = { ...DEFAULT_NAMING, style: "fluiddraw-2" };
+export const NEW_DRAWING_NAMING: Naming = { ...DEFAULT_NAMING, style: "fluiddraw-3" };
+/** Styles that a drawing leaves when it gets a new part. The settings list one only while the drawing uses it. */
+export const earlierStyle = (id: NameStyleId): boolean => id === "fluiddraw" || id === "fluiddraw-2";
 export const MAX_AREA = 9;
 /** The letters of a part type have at most this many characters. */
 export const MAX_LETTERS = 6;
@@ -533,7 +548,7 @@ export function settle(doc: Document, names: Names, before?: { readonly doc: Doc
  * that the present letters would change becomes a typed name.
  */
 export function usePresentLetters(doc: Document, naming: Naming, before: { readonly doc: Document; readonly names: Names }): { readonly doc: Document; readonly naming: Naming } {
-  if (naming !== before.names.naming || naming.style !== DEFAULT_NAME_STYLE) return { doc, naming };
+  if (naming !== before.names.naming || !earlierStyle(naming.style)) return { doc, naming };
   const old = new Map(before.doc.parts.map((part) => [part.id, part]));
   if (doc.parts.every((part) => old.has(part.id))) return { doc, naming };
   const next: Naming = { ...naming, style: NEW_DRAWING_NAMING.style };

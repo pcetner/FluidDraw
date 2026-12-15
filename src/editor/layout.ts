@@ -20,7 +20,7 @@ export interface Bars {
   readonly hidden: boolean;
   /** True while the parts library is open. */
   readonly library: boolean;
-  /** Reserve the properties panel when centering a selected item. */
+  /** Leave the room of the properties panel: it is open, or an item that opens it goes to the middle. */
   readonly properties?: boolean;
 }
 
@@ -39,9 +39,8 @@ export const TIGHT = 900;
 const GAP = 14;
 
 /**
- * The room that `Fit` leaves free. The properties panel always has its room in
- * a wide window, so a click on a part does not put the panel on that part.
- * In a narrow window the panel covers a part of the drawing.
+ * The room that `Fit` leaves free. The properties panel has its room only while it is open.
+ * When it opens over the selected part, the drawing moves aside: see `clearOf`.
  */
 export function fitRoom(bars: Bars): Room {
   if (bars.hidden) return { left: 40, top: 40, right: 40, bottom: 40 };
@@ -49,7 +48,7 @@ export function fitRoom(bars: Bars): Room {
   return {
     left: bars.library ? EDGE + (small ? NARROW_LIBRARY_WIDTH : libraryWidth(bars.width)) + GAP : 26,
     top: TOP_BAR + 16,
-    right: bars.width < TIGHT && !bars.properties ? 20 : EDGE + SIDE_WIDTH + GAP + 2,
+    right: !bars.properties ? 20 : EDGE + SIDE_WIDTH + GAP + 2,
     bottom: small ? 112 : 66,
   };
 }
@@ -67,13 +66,13 @@ export function freeCentre(size: Size, room: Room): Vec {
  * free. An empty page gets scale 1, with the page origin in the middle of
  * that part.
  */
-export function fitView(bounds: Rect | undefined, size: Size, room: Room, minScale = MIN_SCALE): View {
+export function fitView(bounds: Rect | undefined, size: Size, room: Room): View {
   const centre = freeCentre(size, room);
   if (!bounds) return { scale: 1, x: Math.round(centre[0]), y: Math.round(centre[1]) };
   const pad = 24;
   const w = Math.max(bounds.x1 - bounds.x0, 1), h = Math.max(bounds.y1 - bounds.y0, 1);
   const freeW = Math.max(size.w - room.left - room.right - 2 * pad, 40), freeH = Math.max(size.h - room.top - room.bottom - 2 * pad, 40);
-  const scale = clamp(Math.min(freeW / w, freeH / h, 2), minScale, MAX_SCALE);
+  const scale = clamp(Math.min(freeW / w, freeH / h, 2), MIN_SCALE, MAX_SCALE);
   return {
     scale,
     x: centre[0] - ((bounds.x0 + bounds.x1) / 2) * scale,
@@ -102,7 +101,7 @@ export const zoomText = (view: View): string => `${Math.round(view.scale * 100)}
 export interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 
 /**
- * A narrow window: the properties panel covers the item that it is about. The
+ * The properties panel covers the item that it is about. The
  * view moves sideways so that the item is beside the panel. Returns the same
  * view if the item is clear of the panel, or if the window has no room.
  */

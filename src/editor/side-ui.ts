@@ -5,6 +5,7 @@ import { keyHint, options } from "./options";
 // parts that change. The content comes from selection-actions.ts and
 // state-actions.ts. This file only makes the markup.
 
+import { sectionLayout, visibleFootprint } from "../core/section";
 import { sectionPanel, sectionTools } from "./section-panel";
 import { noteBounds } from "../core/notes";
 import { replaceLine } from "../core/edit";
@@ -29,7 +30,8 @@ import type { App } from "./app";
 import type { NoticeOptions } from "./chrome";
 import { afterPanelClick, button, byId, element, focusIn, keepFocus } from "./dom";
 import { icon, iconButton } from "./icons";
-import { TIGHT, clearOf } from "./layout";
+import { clearOf } from "./layout";
+import { glide } from "./glide";
 import { PART_NAME_MESSAGES, chooseFluid, fluidChoices, labelOf, renamePart, useSuggestedName } from "./name-actions";
 import { menuLine, openMenu, seg } from "./overlay-ui";
 import { startCopy } from "./value-actions";
@@ -454,18 +456,23 @@ export function installSide(app: App, host: SideHost): void {
     }))));
   }
 
-  /** In a narrow window the panel covers a part of the drawing. The drawing moves so that the selected item stays visible. */
+  function sectionBounds(id: string) {
+    const info = sectionLayout(app.doc).sections.get(id), box = findPart(app.canvasDoc,id);
+    return box ? partBounds(box,app.canvasDoc) : info ? visibleFootprint(app.canvasDoc,info) : null;
+  }
+
+  /** The panel can open over a part of the drawing. The drawing then moves so that the selected item stays visible. */
   function keepClear(model: Panel): void {
-    const id = model.kind === "part" ? model.part.id : model.kind === "note" ? JSON.stringify(model.note) : null;
+    const id = model.kind === "part" ? model.part.id : model.kind === "note" ? JSON.stringify(model.note) : model.kind === "section" ? model.section.id : null;
     if (id === null || id === cleared || app.busy) return;
     cleared = id;
-    if (app.keepSelectionView || host.page.size().w >= TIGHT) return;
+    if (app.keepSelectionView) return;
     const bounds = model.kind === "part" ? partBounds(findPart(app.canvasDoc,model.part.id) ?? model.part,app.canvasDoc) :
-      model.kind === "note" ? noteBounds(model.note) : null;
+      model.kind === "note" ? noteBounds(model.note) : model.kind === "section" ? sectionBounds(model.section.id) : null;
     if (!bounds) return;
     const box = side.getBoundingClientRect();
     const next = clearOf(app.view, bounds, { x: box.left, y: box.top, w: box.width, h: box.height });
-    if (next !== app.view) { app.view = next; app.invalidate(); }
+    if (next !== app.view) glide(app,next,host.page.size());
   }
 
   app.draw(afterPanelClick([side], () => {
