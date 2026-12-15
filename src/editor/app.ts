@@ -55,7 +55,7 @@ export class App {
   revisionPanel = false;
   pendingNames?: Promise<void>;
   revisionCompare: RevisionComparison | null = null;
-  askRename: AskRename = (_question, answer) => answer(false);
+  askRename: AskRename = (_question, answer) => answer([]);
   readOnlyMessage(): void { this.message("The drawing is read-only while you compare revisions. Choose Done to edit it."); }
   displayUnits: DisplayChoice = savedDisplay();
   copy: CopyRun | null = null;
@@ -246,7 +246,8 @@ export class App {
         const pending = confirmNames(this.file(), doc, {fluids, naming}, this.askRename, apply);
         if (pending) {
           this.pendingNames = pending;
-          return pending.finally(() => { if (this.pendingNames === pending) this.pendingNames = undefined; });
+          return pending.catch(error => this.message((error as Error).message))
+            .finally(() => { if (this.pendingNames === pending) this.pendingNames = undefined; });
         }
       }
       catch (error) { this.message((error as Error).message); }

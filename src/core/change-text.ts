@@ -7,14 +7,14 @@ import { normalise } from "./edit";
 import { add, same, sameRoute, sub, throughPairs } from "./geometry";
 import { equalData } from "./json";
 import type { End, Line } from "./model";
-import { findLine, findPart, isPortEnd } from "./model";
+import { findJunction, findLine, findPart, isPortEnd } from "./model";
 import { lineName, partLabel, partNames } from "./names";
 import { allTypes, findPosition, partType, styles } from "./parts";
 import { positionOf } from "./states";
 
 export interface ChangeRow {
   difference: Difference;
-  /** Line records covered by a joined-pipe sentence. */
+  /** Other differences covered by the same sentence. */
   related?: Difference[];
   text: string;
   /** The item to select on the drawing, if this change has one. */
@@ -34,15 +34,18 @@ function value(v: unknown): string {
   return String(v);
 }
 
-function endLabel(file: Schematic, end: End): string {
-  if (isPortEnd(end)) return partLabel(file.doc, file, findPart(file.doc, end.part)!);
-  return "junction" in end ? "a junction" : "a loose end";
+function endLabel(file: Schematic, end: End, detail = false): string {
+  if (isPortEnd(end)) return partLabel(file.doc, file, findPart(file.doc, end.part)!) + (detail ? " port " + end.port : "");
+  const junction = "junction" in end;
+  const label = junction ? "a junction" : "a loose end";
+  return detail ? label + " at (" + value(junction ? findJunction(file.doc,end.junction)!.at : end.point) + ")" : label;
 }
 
-function lineSubject(file: Schematic, id: string): string {
+function lineSubject(file: Schematic, id: string, ends = false, detail = false): string {
   const line = findLine(file.doc, id)!;
   const name = lineName(file.fluids, line);
-  return name === "Line" ? `the line from ${endLabel(file, line.from)} to ${endLabel(file, line.to)}` : "the " + name;
+  const subject = "the " + (name === "Line" ? "line" : name);
+  return ends || name === "Line" ? `${subject} from ${endLabel(file,line.from,detail)} to ${endLabel(file,line.to,detail)}` : subject;
 }
 
 function positionName(file: Schematic, partId: string, position: unknown): string {
@@ -67,17 +70,17 @@ function symbolName(file: Schematic, id: string): string {
   return `the ${partType(symbol.type, file.doc).name.toLowerCase()} symbol in the ${style} style`;
 }
 
-function describe(d: Difference, before: Schematic, after: Schematic, joined?: Line[]): ChangeRow {
+function describe(d: Difference, before: Schematic, after: Schematic, joined?: Line[], qualified?: string): ChangeRow {
   const file = d.kind === "removed" ? before : after;
   const part = d.entity === "part" ? findPart(file.doc, d.id) : undefined;
   const item = ["part", "junction", "line"].includes(d.entity) ? d.id : undefined;
   const typeName = part && partType(part.type, file.doc).name.toLowerCase();
-  const subject = part ? "the " + typeName + (typeName === d.name.toLowerCase() ? "" : " " + d.name)
+  const subject = qualified ?? (part ? "the " + typeName + (typeName === d.name.toLowerCase() ? "" : " " + d.name)
     : d.entity === "line" ? lineSubject(file, d.id)
     : d.entity === "junction" ? "a junction"
     : d.entity === "symbol" ? symbolName(file, d.id)
     : d.entity === "drawing" ? "the drawing"
-    : (d.entity === "type" ? "the part type" : "the " + d.entity) + " " + d.name;
+    : (d.entity === "type" ? "the part type" : "the " + d.entity) + " " + d.name);
   const row = (text: string): ChangeRow => ({difference: d, item, text});
   if (!d.field) {
     const verb = d.kind === "added" ? "Added" : "Removed";
@@ -123,6 +126,43 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
 }
 
 const routeField = (field?: string) => field === "from" || field === "to" || field === "bends";
+
+/** Qualify the lines in the visible list. Multiple edits to one line use the same name. */
+function qualifyLines(rows: ChangeRow[], before: Schematic, after: Schematic): void {
+  const lines = new Map<string, {file: Schematic; subject: string}>();
+  for (const {difference:d} of rows) {
+    if (d.entity !== "line" || lines.has(d.id)) continue;
+    const file = d.kind === "removed" ? before : after;
+    lines.set(d.id, {file, subject:lineSubject(file, d.id)});
+  }
+  // Use the part names first. Add port names or coordinates if the ends still match.
+  for (const detail of [false, true]) {
+    const used = new Set<string>(), repeated = new Set<string>();
+    for (const {subject} of lines.values()) {
+      if (used.has(subject)) repeated.add(subject);
+      used.add(subject);
+    }
+    if (!repeated.size && !detail) return;
+    if (!repeated.size) break;
+    for (const [id, line] of lines) if (repeated.has(line.subject)) {
+      line.subject = lineSubject(line.file, id, true, detail);
+    }
+  }
+  for (const row of rows) {
+    const d = row.difference, line = lines.get(d.id);
+    if (d.entity === "line" && line) row.text = describe(d, before, after, undefined, line.subject).text;
+  }
+}
+
+function recordLocation(file: Schematic, d: Difference): string {
+  if (d.entity === "drawing") return "drawing settings";
+  const records = {part:file.doc.parts, junction:file.doc.junctions, line:file.doc.lines, state:file.states,
+    fluid:file.fluids, type:file.doc.library?.types ?? []};
+  const index = d.entity === "symbol"
+    ? file.doc.library!.symbols.findIndex(s => s.type + "/" + s.style === d.id)
+    : records[d.entity].findIndex(r => r.id === d.id);
+  return `${d.entity === "type" ? "part type" : d.entity} ${index + 1} in the file`;
+}
 
 /** Match both outer ends, so an unrelated reconnection still gets its own sentence. */
 function joinedPipes(before: Schematic, after: Schematic, changes: readonly Difference[]) {
@@ -173,6 +213,10 @@ export function changeRows(before: Schematic, after: Schematic, options: { moved
     const row = describe(d, before, after, pipe);
     if (pipe) row.related = changes.filter(c => c.entity === "line" && lineOwners.get(c.id) === d.id && (c.kind === "removed" || routeField(c.field)));
     if (row.text.startsWith("Rerouted") && rows.some(r => r.item === row.item && r.text === row.text)) return;
+    if (row.text.startsWith("Changed additional settings")) {
+      const existing = rows.find(r => r.difference.entity === d.entity && r.difference.id === d.id && r.text === row.text);
+      if (existing) { (existing.related ??= []).push(d); return; }
+    }
     rows.push(row);
   }
   for (const d of changes) {
@@ -207,6 +251,17 @@ export function changeRows(before: Schematic, after: Schematic, options: { moved
       if (was !== now) add({entity:"state", kind:"changed", id:state.id, name:state.name, field:"position of " + part.id, before:was, after:now});
     }
   }
+  qualifyLines(rows, before, after);
+  const seen = new Set<string>(), repeated = new Set<string>();
+  for (const row of rows) {
+    if (seen.has(row.text)) repeated.add(row.text);
+    seen.add(row.text);
+  }
+  for (const row of rows) if (repeated.has(row.text)) {
+    const d = row.difference;
+    const place = recordLocation(d.kind === "removed" ? before : after, d);
+    row.text = row.text.slice(0, -1) + " (" + place + ").";
+  }
   return rows;
 }
 
@@ -237,5 +292,5 @@ export function fileDiff(before: Schematic, after: Schematic, rows: readonly Cha
     while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
     lines.push(...a.slice(start, endA).map(s => "- " + s.trim()), ...b.slice(start, endB).map(s => "+ " + s.trim()));
   }
-  return lines.join("\n") || "No changes.";
+  return lines.join("\n") || (rows.length ? "No file lines changed." : "No changes.");
 }

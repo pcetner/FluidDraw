@@ -1,9 +1,13 @@
 import { expect, it } from "vitest";
+import Ajv2020 from "ajv/dist/2020";
 import format from "../docs/format.md?raw";
 import { fileFields, newSchematic } from "../src/core/file";
 import { partTypes } from "../src/core/parts";
 import { problems } from "../src/core/problems";
 import { diff, diffText } from "../src/core/diff";
+import operationSource from "../src/core/operations.ts?raw";
+import { editDefinitions, operationsInput, operationSchema } from "../src/core/operation-schema";
+import { operations } from "../src/core/operations";
 import { describe } from "../src/core/describe";
 import { renderSvg } from "../src/core/svg";
 import { drainMode, edited, load, loop } from "./access-fixtures";
@@ -17,10 +21,36 @@ it("describes port endpoints, marked values, geometry, inherited positions and s
     "WPU-001 changes from running to stopped", "Open valves: WBV-001, WBV-002", "Closed valves: WBV-002"]) expect(text).toContain(value);
 });
 
-it("reads and checks both complete format examples and verifies the reference tables", () => {
+it("publishes every implemented operation in the tool schema", () => {
+  const implemented = new Set([...operationSource.matchAll(/case\s+"(\w+)"\s*:/g)].map(m => m[1]));
+  const published = new Set<string>();
+  type Alternative = {properties?: {op?: {const: string}}; oneOf?: Alternative[]};
+  function visit(schema: Alternative) {
+    if (schema.properties?.op) published.add(schema.properties.op.const);
+    schema.oneOf?.forEach(visit);
+  }
+  visit(operationSchema.json);
+  expect(implemented.size).toBeGreaterThan(0);
+  expect(published).toEqual(implemented);
+});
+
+it("reads each documented drawing and operation example and verifies the reference tables", () => {
   const examples = [...format.matchAll(/```json\r?\n([\s\S]*?)```/g)];
-  expect(examples).toHaveLength(2);
-  for (const [, example] of examples) expect(problems(load(example!))).toEqual([]);
+  const validate = new Ajv2020({strict:false}).compile({...operationsInput, $defs:editDefinitions});
+  let drawings = 0, batches = 0;
+  for (const [, example] of examples) {
+    const raw = JSON.parse(example!);
+    if (Array.isArray(raw)) {
+      expect(validate(raw), JSON.stringify(validate.errors)).toBe(true);
+      expect(operations(newSchematic(),raw)).toMatchObject({ok:true});
+      batches++;
+    } else {
+      expect(problems(load(example!))).toEqual([]);
+      drawings++;
+    }
+  }
+  expect(drawings).toBeGreaterThanOrEqual(2);
+  expect(batches).toBeGreaterThan(0);
   const rows = format.split(/\r?\n/).filter((l) => l.startsWith("|")).map((l) => l.split("|").slice(1,-1).map((s) => s.trim()));
   const expected = Object.entries(fileFields).map(([name, fields]) => [name, fields.join(", ")]);
   expect(rows.filter((r) => r.length === 2 && !["Object", "---"].includes(r[0]!))).toEqual(expected);

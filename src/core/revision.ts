@@ -1,5 +1,5 @@
 import type { Json, JsonObject, Schematic } from "./file";
-import { read, write, MAX_SIZE } from "./file";
+import { decodeDrawing, parseFileText, read, write, MAX_SIZE } from "./file";
 import { changeRows } from "./change-text";
 
 export type Revision = JsonObject & {
@@ -19,52 +19,101 @@ const index = (v: unknown, limit: number): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v < limit;
 const singleLine = (s: unknown): s is string => typeof s === "string" && !!s.trim() && !/[\r\n]/.test(s);
 const validLabel = (s: unknown): s is string => singleLine(s) && s === s.trim() && s.toLowerCase() !== "now";
+const validDate = (s: string) => /^\d{4}-\d\d-\d\dT\d\d:\d\d.*(?:Z|[+-]\d\d:\d\d)$/.test(s) && Number.isFinite(Date.parse(s));
 
 export function isRevision(value: Json): value is Revision {
-  return object(value) && ("snapshot" in value || ("label" in value && "content" in value));
+  return object(value) && typeof value.label === "string" && typeof value.date === "string" &&
+    typeof value.snapshot === "number" && Array.isArray(value.content) &&
+    Array.isArray(value.changes) && value.changes.every(s => typeof s === "string");
 }
 
 export function revisions(file: Schematic): Revision[] {
   return file.revisions.filter(isRevision);
 }
 
-// Each record in content has a permanent zero-based index across the blocks.
-// A manifest references the header and one ordered list of record indices per collection.
+interface Archive {
+  pool: Json[];
+  damaged: Set<number>;
+  copies: Map<number, Schematic>;
+  sizes: Map<number, number>;
+}
+const archives = new WeakMap<readonly Json[], Archive>();
+
 export function checkRevisionBlocks(blocks: readonly Json[]): string | undefined {
+  if (!blocks.length || archives.has(blocks)) return;
   const pool: Json[] = [], labels = new Set<string>(), checkedLists = new Set<number>(), checkedGroups = new Set<number>();
+  const archive: Archive = {pool, damaged:new Set(), copies:new Map(), sizes:new Map()};
+  const checkedSnapshots = new Set<number>();
+  function validList(ref: Json | undefined, limit: number): boolean {
+    if (!index(ref, limit)) return false;
+    if (checkedLists.has(ref)) return true;
+    const groups = pool[ref];
+    if (!Array.isArray(groups)) return false;
+    for (const group of groups) {
+      if (!index(group, ref)) return false;
+      if (checkedGroups.has(group)) continue;
+      const rows = pool[group];
+      if (!Array.isArray(rows) || !rows.length || rows.length > GROUP_SIZE || !rows.every(i => index(i, group))) return false;
+      checkedGroups.add(group);
+    }
+    checkedLists.add(ref);
+    return true;
+  }
   for (const block of blocks) {
     if (!isRevision(block)) continue; // Preserve unknown entries from the reserved field in version 1.
     if (!validLabel(block.label) || labels.has(block.label)) return "Give each revision a unique label other than now.";
     labels.add(block.label);
     const issue = `Revision ${block.label} has`;
-    if (typeof block.date !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d.*(?:Z|[+-]\d\d:\d\d)$/.test(block.date) || !Number.isFinite(Date.parse(block.date))) return issue + " an invalid date.";
+    if (!validDate(block.date)) return issue + " an invalid date.";
     if (block.author !== undefined && !singleLine(block.author)) return issue + " an invalid author name.";
-    if (!Array.isArray(block.changes) || !block.changes.every(singleLine)) return issue + " an invalid list of changes.";
-    if (!Array.isArray(block.content)) return issue + " no content list.";
+    if (!block.changes.every(singleLine)) return issue + " an invalid list of changes.";
     for (const value of block.content) pool.push(value);
     const manifest = pool[block.snapshot];
-    if (!index(block.snapshot, pool.length) || !object(manifest) || !index(manifest.header, block.snapshot))
+    if (!index(block.snapshot, pool.length) || !object(manifest))
       return issue + " an invalid snapshot reference.";
-    const header = pool[manifest.header];
+    if (checkedSnapshots.has(block.snapshot)) continue;
+    const split = "fields" in manifest;
+    const header = split ? manifest.fields : index(manifest.header, block.snapshot) && pool[manifest.header];
     if (!object(header) || "revisions" in header || listKeys.some(key => key in header))
       return issue + " an invalid snapshot header.";
-    for (const key of listKeys) {
-      const ref = manifest[key];
-      if (!index(ref, block.snapshot)) return issue + ` an invalid reference for ${key}.`;
-      if (checkedLists.has(ref)) continue;
-      const groups = pool[ref];
-      if (!Array.isArray(groups)) return issue + ` an invalid list of ${key}.`;
-      for (const group of groups) {
-        if (!index(group, ref)) return issue + ` an invalid reference in ${key}.`;
-        if (checkedGroups.has(group)) continue;
-        const rows = pool[group];
-        if (!Array.isArray(rows) || !rows.length || rows.length > GROUP_SIZE || !rows.every(i => index(i, group)))
-          return issue + ` an invalid group of ${key}.`;
-        checkedGroups.add(group);
+    if (split) {
+      for (const [key, ref] of Object.entries(header)) {
+        if (!index(ref, block.snapshot)) return issue + ` an invalid reference for ${key}.`;
+        if (key !== "library") continue;
+        const library = pool[ref];
+        if (!object(library)) return issue + " an invalid library reference.";
+        for (const [name, i] of Object.entries(library)) {
+          if (name === "types" || name === "symbols" ? !validList(i, ref) : !index(i, ref))
+            return issue + ` an invalid reference for library.${name}.`;
+        }
       }
-      checkedLists.add(ref);
     }
+    for (const key of listKeys) {
+      if (!validList(manifest[key], block.snapshot)) return issue + ` an invalid reference for ${key}.`;
+    }
+    checkedSnapshots.add(block.snapshot);
+    try { decodeCopy(archive, block); }
+    catch { archive.damaged.add(block.snapshot); }
   }
+  archives.set(blocks, archive);
+}
+
+function archiveOf(file: Schematic): Archive {
+  const issue = checkRevisionBlocks(file.revisions);
+  if (issue) throw new Error(issue);
+  return archives.get(file.revisions)!;
+}
+
+export function revisionDamaged(file: Schematic, block: Revision): boolean {
+  return archiveOf(file).damaged.has(block.snapshot);
+}
+
+export function damageMessage(label: string): string {
+  return `Revision ${label} is damaged and cannot be opened or compared.`;
+}
+
+export function lastReadable(file: Schematic): Revision | undefined {
+  return revisions(file).reverse().find(r => !revisionDamaged(file, r));
 }
 
 export function nextLabel(file: Schematic): string {
@@ -84,45 +133,58 @@ function openCopy(text: string): Schematic {
   return result.file;
 }
 
-// Keep at most two decoded copies per history.
-const copies = new WeakMap<readonly Json[], Map<number, Schematic>>();
 export function revisionCopy(file: Schematic, label: string): Schematic {
   if (label === "now") return openCopy(write(withoutHistory(file)));
   const history = revisions(file), block = history.find(r => r.label === label);
   if (!block) throw new Error(`There is no revision labeled "${label}".`);
-  const cache = copies.get(file.revisions) ?? new Map<number, Schematic>();
-  const known = cache.get(block.snapshot);
-  if (known) return known;
-  const pool: Json[] = [];
-  for (const r of history) {
-    for (const value of r.content) pool.push(value);
-    if (r === block) break;
+  const archive = archiveOf(file);
+  if (archive.damaged.has(block.snapshot)) throw new Error(damageMessage(label));
+  return archive.copies.get(block.snapshot) ?? decodeCopy(archive, block);
+}
+
+function decodeCopy({pool, sizes, copies}: Archive, block: Revision): Schematic {
+  const manifest = pool[block.snapshot] as JsonObject;
+  let length = 0;
+  function entry(ref: number): Json {
+    const value = pool[ref]!;
+    let size = sizes.get(ref);
+    if (size === undefined) { size = JSON.stringify(value).length; sizes.set(ref, size); }
+    length += size;
+    if (length > MAX_SIZE) throw new Error("The revision is too large to open.");
+    return value;
   }
-  const manifest = pool[block.snapshot] as Record<string, number>;
-  const raw = { ...pool[manifest.header!] as JsonObject };
-  // Bound the expanded file before constructing its text. A damaged file can repeat references.
-  let length = JSON.stringify(raw).length;
-  for (const key of listKeys) {
+  function list(ref: number) {
     const rows: Json[] = [];
-    for (const group of pool[manifest[key]!] as number[]) for (const i of pool[group] as number[]) {
-      const value = pool[i]!;
-      length += JSON.stringify(value).length + 1;
-      if (length > MAX_SIZE) throw new Error(`The copy in revision ${label} is too large to open.`);
-      rows.push(value);
+    for (const group of pool[ref] as number[]) for (const i of pool[group] as number[]) {
+      if (rows.length) length++;
+      rows.push(entry(i));
     }
-    raw[key] = rows;
+    return rows;
   }
-  const result = read(JSON.stringify(raw));
-  if (!result.ok) throw new Error(`Revision ${label} cannot open. ${result.problems.join(" ")}`);
-  if (cache.size >= 2) cache.delete(cache.keys().next().value!);
-  cache.set(block.snapshot, result.file);
-  copies.set(file.revisions, cache);
+  const raw: Record<string, Json> = {};
+  if (object(manifest.fields)) {
+    for (const [key, ref] of Object.entries(manifest.fields)) {
+      if (key === "library") {
+        const fields = pool[ref as number] as Record<string, number>;
+        raw.library = Object.fromEntries(Object.entries(fields).map(([k, i]) =>
+          [k, k === "types" || k === "symbols" ? list(i) : entry(i)]));
+      } else raw[key] = entry(ref as number);
+    }
+  } else Object.assign(raw, entry(manifest.header as number));
+  for (const key of listKeys) raw[key] = list(manifest[key] as number);
+  // The expansion limit also includes the keys and punctuation of the assembled objects.
+  if (JSON.stringify(raw).length > MAX_SIZE) throw new Error("The revision is too large to open.");
+  const result = decodeDrawing(raw);
+  if (!result.ok) throw new Error(result.problems.join(" "));
+  if (copies.size >= 2) copies.delete(copies.keys().next().value!);
+  copies.set(block.snapshot, result.file);
   return result.file;
 }
 
 function draftFrom(file: Schematic, latest: Schematic): string[] {
-  const last = revisions(file).at(-1);
-  return last ? changeRows(revisionCopy(file, last.label), latest).map(row => row.text) : ["First revision."];
+  const last = lastReadable(file);
+  if (last) return changeRows(revisionCopy(file, last.label), latest).map(row => row.text);
+  return [revisions(file).length ? "Saved the current drawing." : "First revision."];
 }
 export function revisionDraft(file: Schematic): string[] {
   return draftFrom(file, revisionCopy(file, "now"));
@@ -140,8 +202,8 @@ export function saveRevision(file: Schematic, options: SaveOptions = {}): Schema
   if (history.some(r => r.label === label)) throw new Error(`Revision ${label} already exists. Choose another label.`);
   // Compare and archive the same representation, including the writer's coordinate precision.
   const text = write(withoutHistory(file));
-  const draft = draftFrom(file, openCopy(text));
-  if (!draft.length) throw new Error(`No changes since revision ${history.at(-1)!.label}.`);
+  const latest = openCopy(text), draft = draftFrom(file, latest);
+  if (!draft.length) throw new Error(`No changes since revision ${lastReadable(file)!.label}.`);
   const author = options.author?.trim();
   if (author && !singleLine(author)) throw new Error("Type the author name on one line.");
   const changes = (options.changes ?? draft).map(s => s.trim()).filter(Boolean);
@@ -150,9 +212,10 @@ export function saveRevision(file: Schematic, options: SaveOptions = {}): Schema
   const content: Json[] = [], seen = new Map<string, number>();
   let count = 0;
   for (const r of history) for (const value of r.content) seen.set(JSON.stringify(value), count++);
-  function intern(value: Json): number {
+  function intern(value: Json, refs: readonly number[] = []): number {
     const key = JSON.stringify(value), old = seen.get(key);
-    if (old !== undefined) return old;
+    // A data record can look like a list of references. Every reference must point backward.
+    if (old !== undefined && refs.every(ref => ref < old)) return old;
     const i = count++;
     seen.set(key, i);
     content.push(value);
@@ -160,18 +223,36 @@ export function saveRevision(file: Schematic, options: SaveOptions = {}): Schema
   }
   const raw = JSON.parse(text) as Record<string, Json>;
   delete raw.revisions;
-  const manifest: Record<string, number> = {};
+  const lists: Record<string, number> = {};
+  function internList(rows: readonly Json[]) {
+    const indices = rows.map(row => intern(row)), groups: number[] = [];
+    for (let i = 0; i < indices.length; i += GROUP_SIZE) {
+      const group = indices.slice(i, i + GROUP_SIZE);
+      groups.push(intern(group, group));
+    }
+    return intern(groups, groups);
+  }
   for (const key of listKeys) {
-    const indices = (raw[key] as Json[]).map(intern), groups: number[] = [];
-    for (let i = 0; i < indices.length; i += GROUP_SIZE) groups.push(intern(indices.slice(i, i + GROUP_SIZE)));
-    manifest[key] = intern(groups);
+    lists[key] = internList(raw[key] as Json[]);
     delete raw[key];
   }
-  manifest.header = intern(raw);
-  const snapshot = intern(manifest);
+  const fields: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "library") {
+      const library = Object.fromEntries(Object.entries(value as JsonObject).map(([k, v]) =>
+        [k, k === "types" || k === "symbols" ? internList(v as Json[]) : intern(v)]));
+      fields.library = intern(library, Object.values(library));
+    } else fields[key] = intern(value);
+  }
+  const snapshot = intern({...lists, fields}, [...Object.values(lists), ...Object.values(fields)]);
   const block: Revision = { label, date: (options.date ?? new Date()).toISOString(), ...(author && {author}), changes, content, snapshot };
+  if (!validDate(block.date)) throw new Error(`Revision ${label} has an invalid date.`);
   const result = { ...file, revisions: [...file.revisions, block] };
   // Check the size and nesting of the complete archive before an editor commits the undo step.
-  openCopy(write(result));
+  const checked = parseFileText(write(result));
+  if (!checked.ok) throw new Error(checked.problems.join(" "));
+  const prior = file.revisions.length ? archiveOf(file) : undefined;
+  archives.set(result.revisions, {pool:[...prior?.pool ?? [], ...content], damaged:new Set(prior?.damaged),
+    copies:new Map([[snapshot, latest]]), sizes:new Map()});
   return result;
 }

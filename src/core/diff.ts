@@ -2,6 +2,7 @@ import type { Schematic } from "./file";
 import type { End } from "./model";
 import { partNames } from "./names";
 import { equalData } from "./json";
+import { revisions } from "./revision";
 
 export interface Difference {
   kind: "added" | "removed" | "moved" | "changed";
@@ -63,9 +64,12 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
   compare("fluid", before.fluids, after.fluids, (f) => f.name);
   function settings(file: Schematic) {
     return {...file.more, title: file.title, style: file.style, library: {types: [], symbols: [], ...file.library, naming: file.naming},
-      extraMarks: file.doc.extraMarks, atmosphericPressure: file.doc.atmosphericPressure, children: file.children, revisions: file.revisions};
+      extraMarks: file.doc.extraMarks, atmosphericPressure: file.doc.atmosphericPressure, children: file.children};
   }
   fields({entity: "drawing", id: "", name: "Drawing"}, settings(before), settings(after));
+  if (!equalData(before.revisions, after.revisions))
+    list.push({entity:"drawing", id:"", name:"Drawing", kind:"changed", field:"revisions",
+      before:revisions(before).length, after:revisions(after).length});
   return list;
 }
 
@@ -78,6 +82,11 @@ function show(value: unknown): string {
 }
 export function diffText(list: readonly Difference[]): string {
   return list.map((d) => {
+    if (d.entity === "drawing" && d.field === "revisions") {
+      const delta = Number(d.after) - Number(d.before), count = Math.abs(delta);
+      return count ? `The second file has ${count} ${delta > 0 ? "more" : "fewer"} ${count === 1 ? "revision" : "revisions"}.`
+        : "The files have different revision histories.";
+    }
     const subject = d.name + (d.id ? ` (${d.id})` : "");
     if (!d.field) return `${subject} was ${d.kind}.`;
     if (d.kind === "moved" && d.field === "at") return `${subject} moved from ${show(d.before)} to ${show(d.after)}.`;

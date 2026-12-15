@@ -1,11 +1,11 @@
 import { fileDiff } from "../core/change-text";
 import { write } from "../core/file";
-import { revisions, revisionCopy } from "../core/revision";
+import { damageMessage, revisions, revisionCopy, revisionDamaged } from "../core/revision";
 import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
 import type { FilesUi } from "./drawings-ui";
 import type { GestureRunner } from "./gesture";
-import { byId, button, element } from "./dom";
+import { byId, button, element, inTextField } from "./dom";
 import { iconButton } from "./icons";
 import { closeMenu, openWindow, seg, windowIsOpen } from "./overlay-ui";
 import type { RevisionDraft } from "./revision-actions";
@@ -53,7 +53,7 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
     if (focus instanceof HTMLElement && focus.matches("input, textarea, select, [contenteditable=true]")) focus.blur();
     if (app.pendingNames) {
       const opened = app.loads;
-      void app.pendingNames.then(() => { if (app.loads === opened) save(); });
+      void app.pendingNames.then(() => { if (app.loads === opened) save(); }, () => { /* The edit reported its error. */ });
       return;
     }
     if (app.revisionCompare) { app.readOnlyMessage(); return; }
@@ -108,7 +108,8 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
   }
   function historyPanel() {
     const d = currentDraft(), file = app.file(), scroll = element("div", "scroll"), form = element("section");
-    form.append(element("h4", "", d.last ? "Changes since revision " + d.last : "Changes for the first revision"));
+    form.append(element("h4", "", d.last ? "Changes since revision " + d.last :
+      revisions(file).length ? "Changes for this revision" : "Changes for the first revision"));
     const notes = element("textarea", "field");
     notes.value = d.text;
     notes.addEventListener("input", () => { d.text = notes.value; });
@@ -134,6 +135,25 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
       section.append(element("h4", "", "Revision " + r.label), element("p", "muted", date + (r.author ? " · " + r.author : "")));
       const list = element("ul", "revision-notes");
       for (const line of r.changes.slice(0,3)) list.append(element("li", "", line));
+      section.append(list);
+      const more = r.changes.length - 3;
+      if (more > 0) {
+        const label = `and ${more} more ${more === 1 ? "change" : "changes"}`;
+        const expand = action(label, () => {
+          const open = expand.getAttribute("aria-expanded") === "true";
+          if (open) while (list.children.length > 3) list.lastElementChild!.remove();
+          else for (const line of r.changes.slice(3)) list.append(element("li", "", line));
+          expand.textContent = open ? label : "Show fewer changes";
+          expand.setAttribute("aria-expanded", String(!open));
+        });
+        expand.setAttribute("aria-expanded", "false");
+        section.append(expand);
+      }
+      scroll.append(section);
+      if (revisionDamaged(file, r)) {
+        section.append(element("p", "", damageMessage(r.label)));
+        continue;
+      }
       const buttons = element("div", "buttons");
       buttons.append(action("Compare", () => { raw = false; compare(r.label); }), action("Open as a copy", () => safe(() => {
         const copy = revisionCopy(file, r.label);
@@ -142,14 +162,14 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
           else if (result.problems.length) app.message(result.problems.join(" "));
         });
       })));
-      section.append(list, buttons);
-      scroll.append(section);
+      section.append(buttons);
     }
     side.replaceChildren(header("Revisions"), scroll);
   }
   function comparisonPanel() {
     const view = app.revisionCompare!;
-    const options: [string,string][] = revisions(app.file()).map(r => [r.label, "Revision " + r.label]);
+    const file = app.file();
+    const options: [string,string][] = revisions(file).filter(r => !revisionDamaged(file,r)).map(r => [r.label, "Revision " + r.label]);
     options.push(["now", "Now"]);
     function choose(next: Partial<Pick<typeof view, "from" | "to" | "moved" | "state">>) {
       const current = app.revisionCompare;
@@ -168,13 +188,18 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
     settings.append(field("Compare positions in", pick("Compare positions in", [["","All states"], ...states], view.state,
       state => choose({state}))), moves,
       seg("Changes", [{id:"list",label:"List",current:!raw},{id:"raw",label:"File text",current:raw}], id => { raw = id === "raw"; refresh(); }));
-    if (raw) {
+    if (view.hiddenMoves) {
+      const count = view.hiddenMoves, subject = count === 1 ? "part" : "parts", pronoun = count === 1 ? "it" : "them";
+      changes.append(element("p", "", `${count} ${subject} moved. Turn on Show moved parts to see ${pronoun}.`));
+    }
+    if (!view.rows.length) {
+      if (!view.hiddenMoves) changes.append(element("p", "second", "No changes."));
+    } else if (raw) {
       const pre = element("pre", "revision-text");
       for (const line of fileDiff(view.before, view.after, view.rows).split("\n"))
         pre.append(element("div", line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "", line));
       changes.append(pre);
     }
-    else if (!view.rows.length) changes.append(element("p", "second", "No changes."));
     else {
       const list = element("ul", "rows revision-changes");
       for (const row of view.rows) {
@@ -194,15 +219,30 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
   app.askRename = (question, answer) => {
     // Wait for the input change that requested the dialog to finish restoring its focus.
     queueMicrotask(() => {
-      const yes = button("btn", "Rename"), no = button("btn main", "Keep the old name");
-      let rename = false;
+      const yes = button("btn", "Rename all"), some = button("btn", "Rename selected parts"), no = button("btn main", "Keep all old names");
+      some.hidden = true;
+      const selected = new Set(question.renames.map(r => r.id));
+      let answerIds: string[] = [];
+      const rows = question.renames.map(r => {
+        const check = element("input");
+        check.type = "checkbox";
+        check.checked = true;
+        check.addEventListener("change", () => {
+          if (check.checked) selected.add(r.id); else selected.delete(r.id);
+          some.hidden = selected.size === 0 || selected.size === question.renames.length;
+        });
+        const row = element("label", "revision-moves");
+        row.append(check, r.before + " → " + r.after);
+        return row;
+      });
       const parent = document.querySelector<HTMLElement>("dialog[open]") ??
         document.querySelector<HTMLElement>('[aria-modal="true"]') ?? undefined;
-      const win = openWindow({title:"Rename this part?", width:380, parent, footer:[yes,no],
-        body:[element("p", "", `${question.before} is in revision ${question.label}. Rename it to ${question.after}?`)],
-        closed:() => answer(rename)});
+      const win = openWindow({title:"Rename parts?", width:480, parent, footer:[yes,some,no],
+        body:[element("p", "", `Select the parts to rename. Each row shows the name in revision ${question.label} and the proposed name.`), ...rows],
+        closed:() => answer(answerIds)});
       win.node.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); win.close(); } });
-      yes.onclick = () => { rename = true; win.close(); };
+      yes.onclick = () => { answerIds = question.renames.map(r => r.id); win.close(); };
+      some.onclick = () => { answerIds = [...selected]; win.close(); };
       no.onclick = () => win.close();
     });
   };
@@ -226,6 +266,7 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
   window.addEventListener("keydown", e => {
     if (windowIsOpen() || document.querySelector("dialog[open]") || runner.running || document.body.classList.contains("loading")) return;
     if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === "KeyS") {
+      if (e.getModifierState("AltGraph") || inTextField(e.target) || inTextField(document.activeElement)) return;
       e.preventDefault(); e.stopImmediatePropagation(); save(); return;
     }
     if (!app.revisionPanel) return;

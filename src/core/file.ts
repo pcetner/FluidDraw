@@ -109,7 +109,7 @@ export const fileFields = {
   "End alternatives": END, State: STATE, Library: Object.keys(defaultLibrary()), Naming: NAMING,
   "Value entry": ["value", "marks"] satisfies (keyof ValueEntry)[],
   Revision: ["label", "date", "author", "changes", "content", "snapshot"],
-  "Revision snapshot": ["parts", "junctions", "lines", "states", "fluids", "children", "header"],
+  "Revision snapshot": ["parts", "junctions", "lines", "states", "fluids", "children", "fields", "header"],
 };
 
 type Pair = readonly [name: string, text: string];
@@ -399,14 +399,16 @@ function* objects(list: readonly Json[], name: string, example: string, problems
 
 const endShape = 'one of {"part": "p1", "port": "out"}, {"junction": "j1"} and {"point": [200, 100]}';
 
-function readChecked(text: string, exactNumbers: boolean): ReadResult {
+export function parseFileText(text: string, exactNumbers = false): ReturnType<typeof parseJson> {
   if (typeof text !== "string") return { ok: false, problems: ["The file has no text."] };
   if (text.length > MAX_SIZE) {
     return { ok: false, problems: [`The file is too large: ${(text.length / 1024 / 1024).toFixed(1)} MB. FluidDraw opens files of up to ${MAX_SIZE / 1024 / 1024} MB.`] };
   }
-  const parsed = parseJson(text, exactNumbers);
-  if (!parsed.ok) return parsed;
-  const top = parsed.value;
+  return parseJson(text, exactNumbers);
+}
+
+/** Decode a drawing from records already checked by the JSON reader. */
+export function decodeDrawing(top: Json): ReadResult {
   if (!isObject(top)) {
     return { ok: false, problems: [`A FluidDraw file is one object in braces: { ... }. This file is ${isList(top) ? "a list" : `only the value ${show(top)}`}.`] };
   }
@@ -853,7 +855,8 @@ function readChecked(text: string, exactNumbers: boolean): ReadResult {
 /** Check a file text. Gives the schematic, or the problems that keep it from opening. */
 export function read(text: string, exactNumbers = false): ReadResult {
   try {
-    return readChecked(text, exactNumbers);
+    const parsed = parseFileText(text, exactNumbers);
+    return parsed.ok ? decodeDrawing(parsed.value) : parsed;
   } catch (error) {
     return { ok: false, problems: [`FluidDraw could not read the file (${error instanceof Error ? error.message : String(error)}).`] };
   }

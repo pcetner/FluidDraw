@@ -116,6 +116,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     await shot(page,"revision-draft-"+width);
     await notes.fill("Replaced the tank with a pump.\nChecked the return valve.");
     await side.getByLabel("Revision label").fill("A");
+    await side.getByRole("button",{name:"Save revision A",exact:true}).focus();
     await page.keyboard.press("Control+Alt+s");
     await side.getByText("Replaced the tank with a pump.",{exact:true}).waitFor();
     if (width === 1440) {
@@ -202,12 +203,12 @@ test("opens 200 revisions of 300 parts through the file control", {timeout:30000
   assert.ok(ms < 1000);
 });
 
-test("the name question keeps or changes an issued valve name in one undo step", async t => {
+test("the name question lists both issued names and applies checkbox choices in one undo step", async t => {
   const page = await browser.newPage();
   t.after(()=>page.close());
   await page.goto(url);
   await page.waitForFunction(()=>window.fluiddraw && !document.body.classList.contains("loading"));
-  const file = {...drawing, parts:drawing.parts.map(({name,...part},i) => i===0 ? part : {...part,name}),
+  const file = {...drawing, parts:drawing.parts.map(({name,...part}) => part),
     lines:drawing.lines.map(line=>({...line,fluid:"water"}))};
   await page.locator("#file-input").setInputFiles({name:"names.fluid.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(file))});
   await page.waitForFunction(()=>window.fluiddraw.names().p1==="WBV-001");
@@ -218,17 +219,113 @@ test("the name question keeps or changes an issued valve name in one undo step",
   async function change() {
     await fluid.click();
     await page.getByRole("menuitemradio",{name:"Compressed air"}).click();
-    const win = page.getByRole("dialog",{name:"Rename this part?"});
-    await win.getByText("WBV-001 is in revision 1. Rename it to ABV-001?").waitFor();
+    const win = page.getByRole("dialog",{name:"Rename parts?"});
+    await win.getByRole("checkbox",{name:"WBV-001 → ABV-001"}).waitFor();
+    assert.equal(await win.getByRole("checkbox",{name:"WTK-001 → ATK-001"}).count(),1);
     assert.equal(await page.evaluate(()=>window.fluiddraw.document().lines[0].fluid),"water");
     await shot(page,"revision-name-question");
     return win;
   }
-  await (await change()).getByRole("button",{name:"Keep the old name"}).click();
+  await (await change()).getByRole("button",{name:"Keep all old names"}).click();
   await page.waitForFunction(()=>window.fluiddraw.document().lines[0].fluid==="air");
   assert.equal(await page.evaluate(()=>window.fluiddraw.names().p1),"WBV-001");
   await page.locator("#undo").click();
-  await (await change()).getByRole("button",{name:"Rename",exact:true}).click();
+  const win = await change();
+  assert.equal(await win.getByRole("button",{name:"Rename all",exact:true}).count(),1);
+  await win.getByRole("checkbox",{name:"WTK-001 → ATK-001"}).uncheck();
+  await win.getByRole("button",{name:"Rename selected parts"}).click();
   await page.waitForFunction(()=>window.fluiddraw.names().p1==="ABV-001");
-  assert.equal(await page.evaluate(()=>window.fluiddraw.names().p2),"Tank");
+  assert.equal(await page.evaluate(()=>window.fluiddraw.names().p2),"WTK-001");
+  await page.locator("#undo").click();
+  await page.waitForFunction(()=>window.fluiddraw.names().p1==="WBV-001" && window.fluiddraw.document().lines[0].fluid==="water");
+  await (await change()).getByRole("button",{name:"Rename all",exact:true}).click();
+  await page.waitForFunction(()=>window.fluiddraw.names().p1==="ABV-001" && window.fluiddraw.names().p2==="ATK-001");
+});
+
+async function openDrawing(t, text) {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  page.setDefaultTimeout(3000);
+  await page.goto(url);
+  await page.waitForFunction(() => window.fluiddraw && !document.body.classList.contains("loading"));
+  await page.locator("#file-input").setInputFiles({name:"review.fluid.json",mimeType:"application/json",buffer:Buffer.from(text)});
+  await page.waitForFunction(() => window.fluiddraw.document().parts.length > 0);
+  return page;
+}
+
+test("the revision shortcut leaves AltGraph and text controls alone", async t => {
+  const page = await openDrawing(t, JSON.stringify(drawing));
+  const results = await page.evaluate(() => {
+    function press(target, altGraph = false) {
+      target.focus();
+      return target.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyS",key:"s",ctrlKey:true,altKey:true,
+        modifierAltGraph:altGraph,bubbles:true,cancelable:true}));
+    }
+    const results = [press(document.querySelector("#revisions-button"), true), press(document.querySelector("#title"))];
+    for (const tag of ["textarea", "select", "div"]) {
+      const node = document.createElement(tag);
+      if (tag === "div") node.contentEditable = "true";
+      document.body.append(node);
+      results.push(press(node));
+      node.remove();
+    }
+    return results;
+  });
+  assert.deepEqual(results, [true,true,true,true,true]);
+  assert.equal(await page.evaluate(() => JSON.parse(window.fluiddraw.text()).revisions.length),0);
+  await page.locator("#revisions-button").focus();
+  await page.keyboard.press("Control+Alt+s");
+  await page.waitForFunction(() => document.querySelector("#revisions-button").textContent === "Revision 1");
+});
+
+async function revisionFixture() {
+  const {edited, add} = await server.ssrLoadModule("/tests/access-fixtures.ts");
+  const {saveRevision} = await server.ssrLoadModule("/src/core/revision.ts");
+  const {write} = await server.ssrLoadModule("/src/core/file.ts");
+  const changes = Array.from({length:7}, (_,i) => "Change " + (i+1));
+  const first = saveRevision(edited([add("pump",0),add("tank",120),add("pump",240)]), {changes});
+  const moved = edited(first.doc.parts.map(p => ({op:"move_part",part:p.id,at:[p.at[0],40]})), first);
+  return {write, moved, saveRevision};
+}
+
+test("shows the hidden moves in a move-only comparison", async t => {
+  const {write,moved} = await revisionFixture();
+  const page = await openDrawing(t,write(moved));
+  await page.locator("#revisions-button").click();
+  await page.locator("#side").getByRole("button",{name:"Compare",exact:true}).click();
+  const side = page.locator("#side");
+  await side.getByText("3 parts moved. Turn on Show moved parts to see them.").waitFor();
+  for (const tab of ["File text","List"]) {
+    await side.getByRole("button",{name:tab,exact:true}).click();
+    assert.equal(await side.getByText("No changes.",{exact:true}).count(),0);
+  }
+  await side.getByLabel("Show moved parts").check();
+  await side.getByRole("button",{name:/^Moved /}).nth(2).waitFor();
+  assert.equal(await side.getByRole("button",{name:/^Moved /}).count(),3);
+});
+
+test("expands the remaining revision notes", async t => {
+  const {write,moved} = await revisionFixture();
+  const page = await openDrawing(t,write(moved));
+  await page.locator("#revisions-button").click();
+  const side = page.locator("#side");
+  assert.equal(await side.getByText("Change 7",{exact:true}).count(),0);
+  await side.getByRole("button",{name:"and 4 more changes"}).click();
+  assert.deepEqual(await side.locator(".revision-notes li").allTextContents(),Array.from({length:7},(_,i)=>"Change "+(i+1)));
+});
+
+test("lists a damaged revision and permits saving after it", async t => {
+  const {write,moved,saveRevision} = await revisionFixture();
+  const raw = JSON.parse(write(saveRevision(moved,{label:"3"})));
+  raw.revisions[1].content.find(v => v?.id === "p1").at = "bad";
+  const page = await openDrawing(t,JSON.stringify(raw));
+  await page.locator("#revisions-button").click();
+  const side = page.locator("#side");
+  await side.getByText("Revision 3 is damaged and cannot be opened or compared.").waitFor();
+  await side.getByRole("button",{name:"Compare",exact:true}).click();
+  assert.equal(await page.getByLabel("From revision").locator('option[value="3"]').count(),0);
+  await page.getByRole("button",{name:"Done",exact:true}).click();
+  await side.getByRole("button",{name:"Save revision 4"}).click();
+  await page.waitForFunction(() => JSON.parse(window.fluiddraw.text()).revisions.length === 3);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(window.fluiddraw.text()).revisions[1]),raw.revisions[1]);
 });

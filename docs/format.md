@@ -16,7 +16,7 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Naming | style, letters, area |
 | Value entry | value, marks |
 | Revision | label, date, author, changes, content, snapshot |
-| Revision snapshot | parts, junctions, lines, states, fluids, children, header |
+| Revision snapshot | parts, junctions, lines, states, fluids, children, fields, header |
 
 Use `"format":"fluiddraw"` and numeric `"version":1`. Give the drawing a title. The symbol style is `custom` (default), `iso1219` or `isa`. The four `lastId` counts record the highest numbers issued, including deleted items. The reader supplies omitted counts. Omit revisions or use an empty list for a drawing without saved revisions. Use an empty list for children. The library holds the drawing's own types and any replacement symbols. Naming style is `fluiddraw`, `isa` or `iso`. The letters object maps part types to replacement codes. The area digit is 0 through 9. Omit the part name to get a suggested name from its number, fluid and naming settings. Omit its number to allocate one.
 
@@ -65,6 +65,16 @@ For `change_type`, the optional `renamedPorts` object maps old port names to new
 
 Use `delete` with `id` to remove a part, line, or junction. When a part in a pipe is deleted, the pipe closes again if both sides carry the same fluid. The first line keeps its values, and a message names the values that were removed.
 
+This edit adds a pump and connects its outlet to a tank.
+
+```json
+[
+  {"op":"add_part","type":"pump","at":[0,0]},
+  {"op":"add_part","type":"tank","at":{"right_of":"PU-001","gap":80}},
+  {"op":"connect","from":{"part":"PU-001","port":"out"},"to":{"part":"TK-001","port":"left"},"fluid":"water"}
+]
+```
+
 ### States and values
 
 The first state is the default. Its set object maps **part identifiers** to positions. A missing default entry uses the first position of the type. Later states inherit missing entries from the default. A ball or solenoid valve can have a hardware normal position of open or closed. A check valve passes flow from in to out.
@@ -75,9 +85,15 @@ Size and length accept millimeters (mm), centimeters (cm), meters (m), inches (i
 
 **Revision history**
 
-The revisions array runs from oldest to newest. Each block has a unique text label, a timestamp with a time zone, optional author text, and an ordered list of change sentences. FluidDraw writes dates in Coordinated Universal Time. The word `now` refers to the working drawing. Earlier version 1 files open directly. The suggested label starts at the number of saved revisions plus one and skips labels already in use. Choosing **Keep the old name** stores that name on the part.
+The revisions array runs from oldest to newest. Each block has a unique text label, a timestamp with a time zone, optional author text, and an ordered list of change sentences. FluidDraw writes dates in Coordinated Universal Time. The word `now` refers to the working drawing. The suggested label starts at the number of saved revisions plus one and skips labels already in use. If an edit changes suggested part names, the editor lists their names in the latest readable revision and their proposed names. Clear a checkbox to keep that part's old name, or choose **Keep all old names**. The editor stores each old name you keep on its part.
 
-Each block appends new records to `content`. Number these records from zero across all blocks, in file order. The integer `snapshot` points to a record that describes the complete copy. Its `header` points to all top-level fields except revisions and the six lists in the snapshot table. Each of the six list fields points to an ordered array of group numbers. Each group contains up to 32 numbers that point to original file entries. Empty lists have no groups. References use records already present when the revision was saved. Two identical copies share the same snapshot number. A changed part adds one part record. Older blocks keep their text.
+Each block appends new records to `content`. Number the records from zero across all blocks in file order. The integer `snapshot` points to the record for the complete drawing. Each of its six lists points to an ordered array of group numbers. Each group holds up to 32 record numbers. Empty lists have no groups.
+
+The snapshot's `fields` object maps the remaining drawing fields, except revisions, to their record numbers. The library record maps its fields the same way. Its type and symbol lists use groups, with a separate record for each definition. Naming, units, and other settings each have their own record. Earlier version 1 snapshots use a single `header` record for the remaining drawing fields. FluidDraw reads both layouts in the same file.
+
+Identical records can be reused across revisions. Changing one part can add a part record, its group, the list of groups, and the snapshot. Adding a part can also change the identifier counts and state records. Older blocks keep their text. If a saved drawing cannot be decoded, FluidDraw keeps its block and uses the newest readable revision for the next comparison of changes.
+
+In the editor, turn on **Show moved parts** to include part moves in the comparison list. The `compare` tool includes part moves by default.
 
 **A tank with a pressure gauge**
 

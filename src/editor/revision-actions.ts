@@ -3,8 +3,8 @@ import type { ChangeRow } from "../core/change-text";
 import type { Schematic } from "../core/file";
 import type { Document } from "../core/model";
 import type { Names } from "../core/names";
-import { partNames, setPartName, settle } from "../core/names";
-import { nextLabel, revisionDraft, revisions, revisionCopy, saveRevision } from "../core/revision";
+import { duplicatePartNames, partNames, settle } from "../core/names";
+import { lastReadable, nextLabel, revisionDraft, revisionCopy, saveRevision } from "../core/revision";
 import type { App } from "./app";
 import type { Page } from "./actions";
 import { centreView } from "./layout";
@@ -24,7 +24,7 @@ export interface RevisionDraft {
 /** Keep the user's edits when further drawing changes add or remove suggested lines. */
 export function prepareDraft(app: App, previous?: RevisionDraft): RevisionDraft {
   if (previous?.drawing === app.drawing && previous.title === app.title) return previous;
-  const file = app.file(), last = revisions(file).at(-1)?.label, auto = revisionDraft(file);
+  const file = app.file(), last = lastReadable(file)?.label, auto = revisionDraft(file);
   let text = auto.join("\n"), label = nextLabel(file);
   if (previous?.loads === app.loads && previous.last === last) {
     label = previous.label;
@@ -41,41 +41,39 @@ export function saveDraftRevision(app: App, draft: RevisionDraft, author: string
   app.commitRevision(next.revisions);
 }
 
-export interface RenameQuestion { label: string; before: string; after: string }
-export type AskRename = (question: RenameQuestion, answer: (rename: boolean) => void) => void;
+interface Rename { id: string; before: string; after: string }
+export interface RenameQuestion { label: string; renames: Rename[] }
+export type AskRename = (question: RenameQuestion, answer: (renameIds: readonly string[]) => void) => void;
 
 /** Resolve automatic name changes before publishing the edit. Keeping a name reserves it during renumbering. */
 export function confirmNames(file: Schematic, proposed: Document, names: Names, ask: AskRename, commit: (doc: Document) => void): void | Promise<void> {
-  const last = revisions(file).at(-1);
+  const last = lastReadable(file);
   if (!last) { commit(proposed); return; }
-  const label = last.label;
-  const saved = new Set(revisionCopy(file, label).doc.parts.map(p => p.id));
-  const old = partNames(file.doc, file), automatic = new Set(file.doc.parts.filter(p => !p.name && saved.has(p.id)).map(p => p.id));
-  const accepted = new Map<string, string>();
-  let pending: Promise<void> | undefined, finish: (() => void) | undefined;
-  function review(doc: Document) {
-    const next = partNames(doc, names);
-    for (const part of doc.parts) {
-      if (!automatic.has(part.id) || part.name !== undefined) continue;
-      const before = old.get(part.id)!, after = next.get(part.id)!;
-      if (before === after || accepted.get(part.id) === after) continue;
-      pending ??= new Promise<void>(resolve => { finish = resolve; });
-      ask({label, before, after}, rename => {
-        if (rename) { accepted.set(part.id, after); review(doc); }
-        else review(settle(setPartName(doc, part.id, before), names));
-      });
-      return;
-    }
-    commit(doc);
-    finish?.();
+  const saved = revisionCopy(file, last.label), issued = partNames(saved.doc, saved);
+  const current = partNames(file.doc, file), next = partNames(proposed, names);
+  const automatic = new Set(file.doc.parts.filter(p => !p.name).map(p => p.id));
+  const renames: Rename[] = [];
+  for (const {id, name} of proposed.parts) {
+    const before = issued.get(id), after = next.get(id)!;
+    if (!name && automatic.has(id) && before && before !== after && current.get(id) !== after)
+      renames.push({id, before, after});
   }
-  review(proposed);
-  return pending;
+  if (!renames.length) { commit(proposed); return; }
+  return new Promise<void>((resolve, reject) => ask({label:last.label, renames}, ids => {
+    const selected = new Set(ids);
+    const keep = new Map(renames.filter(r => !selected.has(r.id)).map(r => [r.id, r.before]));
+    const doc = keep.size ? settle({...proposed, parts:proposed.parts.map(p =>
+      keep.has(p.id) ? {...p, name:keep.get(p.id)!} : p)}, names) : proposed;
+    const conflict = duplicatePartNames(doc, names)[0];
+    if (conflict) { reject(new Error(`Another part already uses the name "${conflict.name}".`)); return; }
+    commit(doc);
+    resolve();
+  }));
 }
 
 export interface RevisionComparison {
   from: string; to: string; state: string; moved: boolean;
-  before: Schematic; after: Schematic; rows: ChangeRow[];
+  before: Schematic; after: Schematic; rows: ChangeRow[]; hiddenMoves: number;
   colors: ReadonlyMap<string, string>;
   originalView: App["view"];
   originalSelection: App["selection"];
@@ -83,12 +81,14 @@ export interface RevisionComparison {
 export function compareRevisions(app: App, from: string, to: string, moved = false, state = ""): void {
   const file = app.file(), before = revisionCopy(file, from), after = revisionCopy(file, to);
   if (!after.states.some(s => s.id === state) && !before.states.some(s => s.id === state)) state = "";
-  const rows = changeRows(before, after, {moved, state}), colors = new Map<string, string>();
+  const all = changeRows(before, after, {moved:moved || undefined, state});
+  const rows = moved ? all : all.filter(r => !(r.difference.entity === "part" && r.difference.field === "at"));
+  const hiddenMoves = all.length - rows.length, colors = new Map<string, string>();
   for (const row of rows) {
     const {kind, entity, id} = row.difference;
     const color = kind === "added" || kind === "removed" ? kind : "changed";
     if (row.item) colors.set(row.item, color);
-    for (const line of row.related ?? []) colors.set(line.id, line.kind === "removed" ? "removed" : "changed");
+    for (const line of row.related ?? []) if (line.entity === "line") colors.set(line.id, line.kind === "removed" ? "removed" : "changed");
     if (entity === "type" || entity === "symbol") {
       const type = entity === "type" ? id : id.split("/")[0];
       if (entity === "symbol" && id !== type + "/" + after.style) continue;
@@ -105,7 +105,7 @@ export function compareRevisions(app: App, from: string, to: string, moved = fal
   app.show(null);
   if (app.revisionCompare?.from !== from || app.revisionCompare?.to !== to) app.select([]);
   app.revisionPanel = true;
-  app.revisionCompare = {from, to, state, moved, before, after, rows, colors, originalView, originalSelection};
+  app.revisionCompare = {from, to, state, moved, before, after, rows, hiddenMoves, colors, originalView, originalSelection};
   app.invalidate();
 }
 

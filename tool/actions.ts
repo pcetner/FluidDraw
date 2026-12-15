@@ -8,7 +8,7 @@ import { renderSvg } from "../src/core/svg";
 import { endName, stateRef } from "../src/core/references";
 import { findJunction, findLine, findPart } from "../src/core/model";
 import { changeRows } from "../src/core/change-text";
-import { revisions, revisionCopy, saveRevision } from "../src/core/revision";
+import { damageMessage, revisions, revisionCopy, revisionDamaged, saveRevision } from "../src/core/revision";
 import { array, choice, object, optional, string } from "../src/core/schema";
 import type { Schema } from "../src/core/schema";
 import { checkedText, editing, Files, save, Usage } from "./files";
@@ -85,8 +85,9 @@ export const tools = {
       return {text: dest, errors};
     }),
   revisions: tool("List saved revisions, newest first.", source, async (files, args) => {
-    const history = revisions((await files.load(args.path)).file);
-    return {text: history.reverse().map(r => [`Revision ${r.label}  ${r.date}${r.author ? "  " + r.author : ""}`, ...r.changes].join("\n")).join("\n\n") || "No revisions yet."};
+    const {file} = await files.load(args.path);
+    return {text: revisions(file).reverse().map(r => [`Revision ${r.label}  ${r.date}${r.author ? "  " + r.author : ""}`,
+      ...(revisionDamaged(file,r) ? [damageMessage(r.label)] : []), ...r.changes].join("\n")).join("\n\n") || "No revisions yet."};
   }),
   save_revision: tool("Save a revision. Omit changes to use the draft.", object({path, label: optional(string), author: optional(string), changes: optional(array(string))}), async (files, args) => {
     const dest = await files.path(args.path, ".fluid.json");

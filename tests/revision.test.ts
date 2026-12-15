@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { changeRows, fileDiff } from "../src/core/change-text";
+import { diff, diffText } from "../src/core/diff";
 import { checkedWrite, newSchematic, read, write } from "../src/core/file";
 import type { Schematic } from "../src/core/file";
 import type { Part } from "../src/core/model";
@@ -54,13 +55,112 @@ it("opens old files and rejects dangling references and duplicate labels", () =>
   expect(read(JSON.stringify(raw))).toMatchObject({ok:false});
 });
 
+it("adds less than 3 KB per pump revision with forty own types", () => {
+  const shapes = Array.from({length:60}, (_,i) => ({kind:"polygon", fill:"none",
+    points:[[-29+i%20,-10],[-24+i%20,-7],[-20+i%20,-1],[-29+i%20,1]]} as const));
+  const types = Array.from({length:40}, (_,i) => ({...cross, id:"own-" + i, name:"Own " + i,
+    letters:String.fromCharCode(65+Math.floor(i/10),65+i%10), shapes}));
+  const base = {...newSchematic(), more:{units:{pressure:"bar"}}};
+  let file = saveRevision({...base, doc:{...base.doc, library:{types, symbols:[]}}});
+  const sizes: number[] = [];
+  for (let i = 0; i < 10; i++) {
+    const start = Buffer.byteLength(write(file));
+    file = saveRevision(edited([add("pump", i * 100)], file));
+    sizes.push(Buffer.byteLength(write(file)) - start);
+  }
+  expect(Math.max(...sizes)).toBeLessThan(3000);
+  expect(write(revisionCopy(load(write(file)), "11"))).toBe(write(withoutHistory(file)));
+  console.log("Bytes added per pump revision:", sizes.join(", "));
+}, 30000);
+
+it("reads the original version 1 header and appends to its history", () => {
+  const raw = JSON.parse(write(loop));
+  const {revisions:unused, ...header} = raw;
+  const content: unknown[] = [];
+  const append = (v: unknown) => content.push(v) - 1;
+  const manifest: Record<string, number> = {};
+  for (const key of ["parts","junctions","lines","states","fluids","children"]) {
+    const indices = header[key].map(append);
+    manifest[key] = append(indices.length ? [append(indices)] : []);
+    delete header[key];
+  }
+  manifest.header = append(header);
+  raw.revisions = [{label:"Old", date:"2026-01-01T00:00:00Z", changes:[], content, snapshot:append(manifest)}];
+  const next = saveRevision({...load(JSON.stringify(raw)), title:"New"});
+  expect(write(revisionCopy(load(write(next)), "Old"))).toBe(write(loop));
+  expect(next.revisions[0]).toEqual(raw.revisions[0]);
+});
+
+it("stores only the changed library entries alongside new references", () => {
+  const base = edited([{op:"add_type",type:cross},{op:"add_type",type:threeWay},
+    {op:"set_symbol",type:"pump",style:"custom",shapes:cross.shapes}]);
+  const start = saveRevision({...base,more:{units:{pressure:"pascals"}},library:{...base.library, note:"Library extension"}});
+  const after = saveRevision(edited([{op:"change_type",type:{...threeWay, name:"Three-port valve"}}],start));
+  const content = JSON.stringify(revisions(after)[1]!.content);
+  expect(content).toContain("Three-port valve");
+  for (const old of ["Cross", '"pump"', "pascals", "Library extension"]) expect(content).not.toContain(old);
+  expect(write(revisionCopy(load(write(after)), "2"))).toBe(write(withoutHistory(after)));
+});
+
+it("does not reuse an earlier data array as a forward reference", () => {
+  const raw = JSON.parse(write(saveRevision(newSchematic())));
+  const records = raw.revisions[0].content;
+  records.push([records.length + 1]);
+  const next = saveRevision(edited([add("pump",0)],load(JSON.stringify(raw))));
+  expect(write(revisionCopy(load(write(next)),"2"))).toBe(write(withoutHistory(next)));
+});
+
+it("skips damaged snapshots for edits, name review and the next revision", () => {
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  try {
+    const first = saveRevision(loop);
+    const raw = JSON.parse(write(saveRevision(edited([{op:"move_part",part:"p1",at:[40,50]}],first))));
+    raw.revisions[1].content.find((v: Part) => v?.id === "p1").at = "bad";
+    const app = new App();
+    app.load(load(JSON.stringify(raw)));
+    const asked: string[] = [];
+    app.askRename = (q, reply) => { asked.push(q.label); reply(q.renames.map(r => r.id)); };
+    app.commitNames({naming:setLetters(app.naming,"pump","PP",app.doc)});
+    expect(asked).toEqual(["1"]);
+    const next = load(write(saveRevision(app.file())));
+    expect(next.revisions[1]).toEqual(raw.revisions[1]);
+    expect(revisionCopy(next,"3").naming).toEqual(app.naming);
+    expect(() => revisionCopy(next,"2")).toThrow("Revision 2 is damaged and cannot be opened or compared.");
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("round-trips reserved entries that only resemble revisions", () => {
+  const entries: Schematic["revisions"] = [{label:"draft",content:"old note"}, {snapshot:3}, {label:7, date:"today", changes:[], content:[], snapshot:0}];
+  const file = load(write({...loop, revisions:entries}));
+  expect(revisions(file)).toEqual([]);
+  expect(load(write(saveRevision(file))).revisions.slice(0,3)).toEqual(entries);
+});
+
+it("saves a readable revision after a history with no readable copy", () => {
+  const raw = JSON.parse(write(saveRevision(loop)));
+  raw.revisions[0].content.find((v: Part) => v?.id === "p1").at = "bad";
+  const file = load(JSON.stringify(raw));
+  const next = saveRevision(edited([add("pump",400)],file));
+  const restored = load(write(next));
+  expect(restored.revisions[0]).toEqual(file.revisions[0]);
+  expect(revisionCopy(restored,"2").doc.parts).toHaveLength(4);
+});
+
+it("summarizes different revision histories in file comparisons", () => {
+  const first = saveRevision(loop);
+  const second = saveRevision({...first, title:"Second"});
+  expect(diffText(diff({...second,revisions:[]}, second))).toBe("The second file has 2 more revisions.");
+  expect(diffText(diff(first, {...first,revisions:[]}))).toBe("The second file has 1 fewer revision.");
+  expect(diffText(diff(first, saveRevision(loop, {label:"B"})))).toBe("The files have different revision histories.");
+});
+
 it("describes parts, endpoints, line values, routes, states, and inherited positions", () => {
   const rows = (a: Schematic,b: Schematic) => changeRows(a,b).map(r => r.text);
   const empty = newSchematic(), added = rows(empty, loop), removed = rows(loop, empty);
   expect(added).toContain("Added the ball valve WBV-001 between WPU-001 and WTK-001.");
   expect(removed).toContain("Removed the ball valve WBV-001 between WPU-001 and WTK-001.");
-  expect(added).toContain("Added the Water line.");
-  expect(removed).toContain("Removed the Water line.");
+  expect(added).toContain("Added the Water line from WPU-001 to WBV-001.");
+  expect(removed).toContain("Removed the Water line from WPU-001 to WBV-001.");
   const old = edited([{op:"set_line",line:"l1",size:"1 in"},{op:"add_state",name:"Drain mode"}], loop);
   const next = edited([{op:"move_part",part:"p2",at:[150,40]}, {op:"turn_part",part:"p2",by:90},
     {op:"rename_part",part:"p1",name:"Feed pump"}, {op:"set_line",line:"l1",size:"2 in"},
@@ -129,17 +229,41 @@ it("names unnamed lines from their ends and keeps independent changes to a joine
     "Changed the size of the Water line from unspecified to 2 in."]);
 });
 
+it("names every changed line in a fluid circuit by its ends", () => {
+  const air = edited([{op:"set_line",line:"l1",fluid:"air"}],loop);
+  const rows = changeRows(air,loop).filter(r => r.difference.field === "fluid");
+  expect(rows.map(r => r.text)).toEqual([
+    "Changed the fluid of the Water line from WPU-001 to WBV-001 from Compressed air to Water.",
+    "Changed the fluid of the Water line from WBV-001 to WTK-001 from Compressed air to Water.",
+    "Changed the fluid of the Water line from WTK-001 to WPU-001 from Compressed air to Water."
+  ]);
+});
+
+it("distinguishes records that share a display name or both line ends", () => {
+  const fluids = [{id:"rinse-a",name:"Rinse",letter:"R"}, {id:"rinse-b",name:"Rinse",letter:"R"}];
+  const base = {...newSchematic(), fluids};
+  const lines = ["one","two"].map(id => ({id,from:{point:[0,0] as const},to:{point:[40,20] as const},bends:[]}));
+  const next = {...base, fluids:fluids.map(f => ({...f,letter:"W"})), doc:{...base.doc,lines}};
+  const rows = changeRows(base,next).map(r => r.text);
+  expect(rows).toHaveLength(4);
+  expect(new Set(rows).size).toBe(4);
+});
+
 it("uses display names throughout random sequences of drawing and state edits", () => {
   vi.stubGlobal("requestAnimationFrame", () => 1);
   const positions = new Set(partTypes.flatMap(t => t.positions?.map(p=>p.id) ?? []));
   const internal = new RegExp("\\b(?:[pljs]\\d+|" + [...positions].join("|") + ")\\b");
   try {
     for (let seed = 1; seed <= 40; seed++) {
-      const app = new App();
+      const app = new App(), initial = app.file();
       for (const [step, op] of randomOpsWithStates(seed).entries()) {
         const before = app.file();
         applyToApp(app,op);
-        for (const row of changeRows(before,app.file())) expect(row.text,`seed ${seed}, step ${step}`).not.toMatch(internal);
+        const texts = changeRows(before,app.file()).map(r => r.text);
+        expect(new Set(texts).size, `seed ${seed}, step ${step}: ${texts.join(" ")}`).toBe(texts.length);
+        for (const text of texts) expect(text,`seed ${seed}, step ${step}`).not.toMatch(internal);
+        const batch = changeRows(initial,app.file()).map(r => r.text);
+        expect(new Set(batch).size, `seed ${seed}, step ${step}: ${batch.join(" ")}`).toBe(batch.length);
       }
     }
   } finally { vi.unstubAllGlobals(); }
@@ -175,19 +299,19 @@ it("asks before applying automatic names to issued parts, supports both answers 
     const app = new App();
     app.load(saveRevision(edited([{op:"rename_part",part:"p1",name:"Feed pump"}],loop)));
     const before = app.drawing, questions: string[] = [];
-    let reply: ((rename:boolean) => void) | undefined;
-    app.askRename = (q,answer) => { questions.push(q.label + ": " + q.before + " to " + q.after); reply = answer; };
+    let reply: ((ids:readonly string[]) => void) | undefined;
+    app.askRename = (q,answer) => { questions.push(...q.renames.map(r => q.label + ": " + r.before + " to " + r.after)); reply = answer; };
     const change = () => app.commitNames({naming:setLetters(app.naming,"ball-valve","VV",app.doc)});
     change();
     expect(questions).toEqual(["1: WBV-001 to WVV-001"]);
     expect(app.drawing).toBe(before);
-    reply!(false);
+    reply!([]);
     expect(revisionDraft(app.file())).toContain("Kept WBV-001 as the fixed name of the part.");
     expect(partNames(app.doc,app.names).get("p2")).toBe("WBV-001");
     app.undo();
     expect(app.drawing).toBe(before);
     change();
-    reply!(true);
+    reply!(["p2"]);
     expect(partNames(app.doc,app.names).get("p2")).toBe("WVV-001");
     expect(partNames(app.doc,app.names).get("p1")).toBe("Feed pump");
     compareRevisions(app,"1","now");
@@ -209,14 +333,35 @@ it("asks about issued parts during renumbering and leaves new parts free to chan
     const initial = edited([{op:"add_part",type:"pump",at:[100,0]}, {op:"add_part",type:"pump",at:[0,0]}]);
     app.load(saveRevision(initial));
     const asked: string[] = [];
-    app.askRename = (q,reply) => { asked.push(q.before); reply(false); };
+    app.askRename = (q,reply) => { asked.push(q.renames.map(r => r.before).join(", ")); reply([]); };
     app.commitNames({doc:numberAgain(app.doc,app.names)});
-    expect(asked).toEqual(["PU-001"]);
+    expect(asked).toEqual(["PU-001, PU-002"]);
     expect([...partNames(app.doc, app.names).values()]).toEqual(["PU-001","PU-002"]);
     app.commit({...app.doc, parts:[...app.doc.parts,{id:"p3",type:"tank",angle:0,at:[250,0]}]});
     app.commitNames({naming:setLetters(app.naming,"tank","RT",app.doc)});
     expect(asked).toHaveLength(1);
     expect(partNames(app.doc, app.names).get("p3")).toBe("RT-001");
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("reviews all proposed names once, using the saved names after an earlier rename", () => {
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  try {
+    const app = new App();
+    app.load(saveRevision(edited([add("pump",0), add("pump",150)])));
+    const questions: string[][] = [];
+    app.askRename = (q, reply) => {
+      questions.push(q.renames.map(r => r.before + " → " + r.after));
+      reply(questions.length === 1 ? ["p1","p2"] : ["p2"]);
+    };
+    const change = (letters: string) => app.commitNames({naming:setLetters(app.naming,"pump",letters,app.doc)});
+    change("PP");
+    const before = app.drawing;
+    change("FP");
+    expect(questions).toEqual([["PU-001 → PP-001","PU-002 → PP-002"], ["PU-001 → FP-001","PU-002 → FP-002"]]);
+    expect([...partNames(app.doc,app.names).values()]).toEqual(["PU-001","FP-002"]);
+    app.undo();
+    expect(app.drawing).toBe(before);
   } finally { vi.unstubAllGlobals(); }
 });
 
