@@ -76,3 +76,29 @@ test("open a drawing without positions, tidy selected parts, and undo", async t 
   assert.deepEqual(await read(),before);
   assert.deepEqual(errors,[]);
 });
+
+test("tidy and arrange the annotated pump bank and undo each command", async t => {
+  const page = await browser.newPage({viewport:{width:1440,height:900}});
+  t.after(() => page.close());
+  await ready(page);
+  await page.locator("#file-input").setInputFiles("tests/alder-works.fluid.json");
+  await page.waitForFunction(() => window.fluiddraw.document().parts.some(p => p.id==="pool"));
+  const read = () => page.evaluate(() => JSON.parse(window.fluiddraw.text()));
+  const before = await read();
+  for (const name of ["Tidy the layout","Arrange again from the start"]) {
+    await page.locator("#brand").click();
+    await page.getByRole("menuitem",{name}).click();
+    const notice = page.getByRole("status").filter({hasText:/Tidied the layout|Arranged the layout/});
+    await notice.waitFor();
+    const after = await read();
+    const at = d => d.parts.find(p => p.id==="pool").at;
+    const delta = at(after).map((v,i) => v-at(before)[i]);
+    assert.notDeepEqual(delta,[0,0]);
+    for (const n of before.drawingNotes.slice(0,7)) {
+      const next = after.drawingNotes.find(m => m.id===n.id);
+      assert.deepEqual(next.at,n.at.map((v,i) => v+delta[i]),n.id);
+    }
+    await notice.getByRole("button",{name:"Undo"}).click();
+    assert.deepEqual(await read(),before);
+  }
+});

@@ -140,7 +140,7 @@ const turnPart = {...oneOf(op("turn_part", {part:ref, by:turnBy}), op("turn_part
   json:{...op("turn_part",{part:ref, by:optional(turnBy), angle:optional(angle)}).json,
     minProperties:3,maxProperties:3}};
 const specs = {
-  layout: op("layout", {parts: optional(array(ref))}),
+  layout: op("layout", {parts: optional(array(ref)), mode: optional(choice(["tidy","arrange"]))}),
   put_note: op("put_note",{note}),
   add_type: op("add_type", {type: typeDefinition}),
   change_type: op("change_type", {type: typeDefinition,renamedPorts:optional(renamedPorts)}),

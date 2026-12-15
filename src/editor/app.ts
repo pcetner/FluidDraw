@@ -19,6 +19,7 @@ import { History } from "./history";
 import type { Label } from "../core/labels";
 import type { Pending } from "./pending";
 import type { View } from "./view";
+import type { Found } from "./render";
 import type { DisplayChoice } from "../core/units";
 import type { CopyRun } from "./value-actions";
 import { joinMessage, splitMessage } from "../core/value-notes";
@@ -102,6 +103,8 @@ export class App {
   selection: ReadonlySet<string> = new Set();
   /** The part, line or junction under the pointer. It is drawn in the colour of the selection. */
   hover: string | null = null;
+  /** The matches of the open Find window. The rest of the drawing is faint. */
+  found: Found | null = null;
   /** Keep a restored selection at its previous screen position. */
   keepSelectionView = false;
   view: View = { scale: 1, x: 0, y: 0 };

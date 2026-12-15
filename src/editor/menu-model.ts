@@ -79,6 +79,7 @@ export function selectFor(app: App, target: Target): void {
 /** What the page does for the right-click menu. */
 export interface ContextHost {
   tidy?(parts: readonly string[]): void;
+  arrange?(parts: readonly string[]): void;
   editSymbol?(part: string): void;
   /** Show the whole drawing. */
   fit(): void;
@@ -104,6 +105,7 @@ function partItems(app: App, at: Vec): Entry[] {
 export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost): Entry[] {
   const selected = app.selected();
   const tidy: Entry[] = selected.parts.length && host.tidy ? [{kind:"item", id:"tidy", label:"Tidy the layout", run:() => host.tidy!(selected.parts)}] : [];
+  if (selected.parts.length && host.arrange) tidy.push({kind:"item",id:"arrange",label:"Arrange again from the start",run:() => host.arrange!(selected.parts)});
   const remove: Entry = { kind: "item", id: "delete", label: "Delete", icon: "trash", keys: "Delete", run: () => deleteSelection(app) };
   const route = (): Entry => {
     const own = hasOwnRoute(app.doc, selected.lines);
@@ -194,6 +196,7 @@ export function stateMenu(app: App, id: string, host: StateHost): Entry[] {
 
 export interface MainHost {
   tidy?(): void;
+  arrange?(): void;
   newDrawing(): void;
   openFile(): void;
   settings(): void;
@@ -213,6 +216,7 @@ export function mainMenu(host: MainHost): Entry[] {
     { kind: "item", id: "new", label: "New drawing", icon: "file", run: () => host.newDrawing() },
     { kind: "item", id: "open", label: "Open file", icon: "open", keys: "Ctrl+O", run: () => host.openFile() },
     ...(host.tidy ? [{kind:"item", id:"tidy", label:"Tidy the layout", run:host.tidy} as const] : []),
+    ...(host.arrange ? [{kind:"item", id:"arrange", label:"Arrange again from the start", run:host.arrange} as const] : []),
     separator,
     { kind: "item", id: "settings", label: "Drawing settings", icon: "gear", run: () => host.settings() },
     { kind: "item", id: "shortcuts", label: "Shortcuts", icon: "keys", keys: "?", run: () => host.shortcuts() },

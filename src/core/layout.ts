@@ -1,6 +1,6 @@
 import type { Document, Port, Rect, Vec } from "./model";
 import { ANGLES, add, dot, grow, rectOf, rectsOverlap, rotate, routeBetween, same, scale, snapPoint, sub } from "./geometry";
-import { MAX_COORDINATE } from "./file";
+import { fileCoordinate, MAX_COORDINATE } from "./file";
 import { noteBounds } from "./notes";
 import type { Names } from "./names";
 import { partNames } from "./names";
@@ -8,6 +8,7 @@ import type { Link, Site } from "./layout-graph";
 import { instrumentTap, layoutGraph, runs, sideReturn, sizeSite, systems } from "./layout-graph";
 
 const GAP = 50;
+export const shifted = (p: Vec,d: Vec): Vec => [fileCoordinate(p[0]+d[0]),fileCoordinate(p[1]+d[1])];
 const up = (value: number) => Math.ceil(value / 10) * 10;
 const offset = (s: Site, port?: Port): Vec => port ? rotate(port.at, s.angle) : [0,0];
 const shift = (b: Rect, [x,y]: Vec): Rect => ({x0:b.x0+x, y0:b.y0+y, x1:b.x1+x, y1:b.y1+y});
@@ -183,13 +184,9 @@ function extent(sites: Site[]): Rect {
   return {x0,y0,x1,y1};
 }
 
-/** With a selection, only those parts can move. Loose ends and notes are
- * always anchors. A whole-drawing layout can also move pipe junctions. */
-export function layout(doc: Document, selected?: ReadonlySet<string>, names?: Names): Document {
-  if (!doc.parts.length || selected?.size === 0) return doc;
-  const sites = layoutGraph(doc,selected), labels = names && partNames(doc,names);
+export function placeSites(sites: Map<string,Site>,doc: Document,occupied: Obstacle[],selected?: ReadonlySet<string>,
+  labels?: ReadonlyMap<string,string>) {
   const groups = systems(sites.values()).filter(g => g.some(s => !s.fixed));
-  const occupied: Obstacle[] = (doc.notes ?? []).map(n => grow(noteBounds(n),n.weight/2+5));
   if (selected) for (const l of doc.lines) {
     if (!l.bends.length || [l.from,l.to].some(end => "part" in end && selected.has(end.part))) continue;
     const pipe = routeBetween(doc,l.from,l.to,l.bends);
@@ -230,6 +227,15 @@ export function layout(doc: Document, selected?: ReadonlySet<string>, names?: Na
     bottom = Math.max(bottom,placed.y1);
     if (offsets.size) top = bottom+100;
   }
+}
+
+/** With a selection, only those parts can move. Loose ends and notes are
+ * always anchors. A whole-drawing layout can also move pipe junctions. */
+export function layout(doc: Document, selected?: ReadonlySet<string>, names?: Names): Document {
+  if (!doc.parts.length || selected?.size === 0) return doc;
+  const sites = layoutGraph(doc,selected), labels = names && partNames(doc,names);
+  const occupied: Obstacle[] = (doc.notes ?? []).map(n => grow(noteBounds(n),n.weight/2+5));
+  placeSites(sites,doc,occupied,selected,labels);
   const moved = new Set<string>();
   const parts = doc.parts.map(p => {
     const s = sites.get(p.id)!;

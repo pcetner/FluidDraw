@@ -100,6 +100,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
         newDrawing: files.newDrawing,
         openFile: files.openFile,
         tidy: () => tidyLayout(app,chrome),
+        arrange: () => tidyLayout(app,chrome,undefined,"arrange"),
         settings: () => openSettings(app),
         shortcuts,
         theme: chrome.toggleTheme,
@@ -140,6 +141,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
       anchor: client, side: "at", width: 236, label, quiet,
       fill: (node, menu) => fillMenu(node, menu, contextMenu(app, target, page, { fit: () => fit(app, chrome.page), tell: states.tell,
         tidy: parts => tidyLayout(app,chrome,parts),
+        arrange: parts => tidyLayout(app,chrome,parts,"arrange"),
         editSymbol(id) {
           const part = findPart(app.doc,id);
           if (part) void openSymbol(app,part.type,() => {

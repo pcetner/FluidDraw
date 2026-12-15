@@ -6,7 +6,7 @@ import { childDetails } from "../core/svg";
 import { drawNote, noteHandles } from "../core/notes";
 import { builtInType } from "../core/model";
 import { partPorts } from "../core/geometry";
-import type { Angle, Document, Part, PartType, StyleId } from "../core/model";
+import type { Angle, Document, Part, PartType, Rect, StyleId, Vec } from "../core/model";
 import { falseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
 import { GRID, partBounds } from "../core/geometry";
@@ -37,7 +37,12 @@ export interface Layers {
   readonly marks: SVGGElement;
 }
 
+/** One match of Find: its place, and the box of its part. `id` has the path of a part inside a child. */
+export interface FoundMark { readonly id: string; readonly at: Vec; readonly box?: Rect | undefined }
+export interface Found { readonly marks: ReadonlyMap<string, FoundMark>; readonly current: string | null }
+
 export interface Scene {
+  readonly found?: Found | null;
   readonly displayUnits?: DisplayChoice;
   state?: string;
   childFocus?: string;
@@ -73,7 +78,7 @@ export function fluidColour(fluid: Fluid | undefined): string | null {
 
 // Sizes in screen pixels. They stay the same at every zoom.
 const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10, FALSE_R = 9;
-const SET_MARK_R = 3, SET_MARK_GAP = 3, DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6;
+const SET_MARK_R = 3, SET_MARK_GAP = 3, DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6, FOUND_GAP = 4;
 
 const memories = new WeakMap<SVGGElement, { drawing: number | undefined; sides: LabelMemory }>();
 /** The dots of the paper are at least this many screen pixels apart. */
@@ -113,7 +118,8 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
       nodes.set(part.id, node);
     }
     const names = classes("part", selection.has(part.id) && "selected", scene.hover === part.id && "hover", overlay.ghosts.includes(part.id) && "ghost-part",
-      scene.revision?.colors.get(part.id), !scene.revision && shown && `role-${shown.role}`, differs.has(part.id) && "differs");
+      scene.revision?.colors.get(part.id), !scene.revision && shown && `role-${shown.role}`, differs.has(part.id) && "differs", scene.found?.marks.has(part.id) && "found",
+      isUse(part) && [...scene.found?.marks.keys() ?? []].some((id) => id.startsWith(part.id + "/")) && "holds-found");
     if (names !== node.classes) { node.g.setAttribute("class", names); node.classes = names; }
     const transform = `translate(${part.at[0]} ${part.at[1]}) rotate(${part.angle})`;
     if (transform !== node.transform) { node.g.setAttribute("transform", transform); node.transform = transform; }
@@ -131,6 +137,8 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
         node.g.append(g);
         node.content=g; node.childKey=key;
       }
+      for (const el of node.content?.querySelectorAll("[data-part-path]") ?? [])
+        el.classList.toggle("found",!!scene.found?.marks.has(el.getAttribute("data-part-path")!));
     }
     return node.g;
   });
@@ -187,7 +195,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
     if (route.length < 2) return [];
     const node = svg("polyline", {
       points: pointList(route), ...(line.fluid && {"data-fluid":line.fluid}),
-      class: classes("line", scene.revision?.colors.get(line.id), selection.has(line.id) && "selected", scene.hover === line.id && "hover", targetLines.has(line.id) && "target"),
+      class: classes("line", scene.revision?.colors.get(line.id), selection.has(line.id) && "selected", scene.hover === line.id && "hover", scene.found?.marks.has(line.id) && "found", targetLines.has(line.id) && "target"),
     });
     const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid));
     if (colour) node.style.setProperty("--wire", colour);
@@ -199,6 +207,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   layers.world.classList.toggle("comparing", differences !== null);
   renderParts(layers.parts, scene, new Set(differences?.map((d) => d.part.id)));
 
+  layers.world.classList.toggle("finding", !!scene.found);
   const marks: SVGElement[] = scene.revision ? removedItems(scene.revision, selection, px, !!scene.names) : [];
   layers.world.classList.toggle("revision-view", !!scene.revision);
   // A dot at the corner of a part whose position is set in the state on the screen, and not in the Default State.
@@ -231,13 +240,23 @@ export function render(layers: Layers, scene: Scene): Label[] {
   let memory = memories.get(layers.marks);
   if (!memory || memory.drawing !== scene.drawing) { memory = { drawing: scene.drawing, sides: new Map() }; memories.set(layers.marks, memory); }
   const labels = drawingLabels(doc,wanted,scene.style,nameFont,scene.displayUnits,memory.sides,textWidth);
+  // A mark around each match of Find and its name. The match that the arrow keys chose has a stronger mark.
+  const nameBoxes = new Map(scene.found ? labels.filter((l) => l.kind === "name").map((l) => [l.part, l.box]) : []);
+  for (const {id, at, box} of scene.found?.marks.values() ?? []) {
+    const name = nameBoxes.get(id);
+    const b = box ?? {x0: at[0], y0: at[1], x1: at[0], y1: at[1]}, gap = FOUND_GAP * px;
+    const x0 = Math.min(b.x0, name?.x0 ?? b.x0) - gap, y0 = Math.min(b.y0, name?.y0 ?? b.y0) - gap;
+    const x1 = Math.max(b.x1, name?.x1 ?? b.x1) + gap, y1 = Math.max(b.y1, name?.y1 ?? b.y1) + gap;
+    marks.push(svg("rect", {x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: HALO_ROUND * px,
+      class: classes("found-mark", scene.found!.current === id && "current")}));
+  }
   for (const label of labels) {
     const change = label.kind === "change";
     const node = svg("text", {
       x: (label.box.x0 + label.box.x1) / 2, y: (label.box.y0 + label.box.y1) / 2, dy: "0.36em", "text-anchor": "middle",
       ...(label.kind === "capacity" && {textLength:label.box.x1-label.box.x0,lengthAdjust:"spacingAndGlyphs"}),
       "font-size": change ? changeFont : nameFont, "stroke-width": (change ? 4 : 3) * px,
-      class: change ? "differ-label" : classes("name-label", scene.revision?.colors.get(label.part), selection.has(label.part) && "selected", scene.hover === label.part && "hover", differing.has(label.part) && "differs"),
+      class: change ? "differ-label" : classes("name-label", scene.revision?.colors.get(label.part), selection.has(label.part) && "selected", scene.hover === label.part && "hover", differing.has(label.part) && "differs", scene.found?.marks.has(label.part) && "found"),
     });
     node.textContent = label.text;
     marks.push(node);
@@ -288,7 +307,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   for (const note of notes) {
     const change = scene.revision?.colors.get(note.id);
     const ink = change === "added" ? "var(--go)" : change === "removed" ? "var(--stop)" : change ? "var(--change)" : "var(--ink)";
-    const g = svg("g",{"data-note-id":note.id,class:classes("drawing-note",change)});
+    const g = svg("g",{"data-note-id":note.id,class:classes("drawing-note",change,scene.found?.marks.has(note.id) && "found")});
     for (const el of drawNote(change ? {...note,stroke:"ink"} : note,ink)) {
       const node = svg(el.tag,el.attrs);
       if (el.text) node.textContent = el.text;

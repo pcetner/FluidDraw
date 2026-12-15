@@ -96,17 +96,12 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navig
   await page.keyboard.press("Control+f");
   const childQuery=page.getByLabel("Find parts");
   await childQuery.fill("Filter skid B / Skid valve");
-  assert.match(await page.locator(".find-result[aria-current=true] small").textContent(),/Ball valve, closed/);
-  // The zoom of the wheel stays when the next result is inside the same child.
-  await childQuery.fill("valve");
-  while (!/ \/ /.test(await page.locator(".find-result[aria-current=true]").textContent())) await page.keyboard.press("ArrowDown");
-  const childScale=await page.evaluate(()=>window.fluiddraw.view().scale);
-  await page.mouse.move(width*0.45,height*0.7);
-  await page.mouse.wheel(0,-300);
-  await page.waitForFunction(scale=>window.fluiddraw.view().scale>scale*1.2,childScale);
-  const ownScale=await page.evaluate(()=>window.fluiddraw.view().scale);
-  await page.keyboard.press("ArrowDown");
-  assert.ok(Math.abs(await page.evaluate(()=>window.fluiddraw.view().scale)-ownScale)<1e-9);
+  assert.match(await page.locator(".find-result small").first().textContent(),/Ball valve, closed/);
+  // A result inside a block is marked at the block, and the drawing does not move to it before an arrow key.
+  await page.locator(".found-mark").first().waitFor();
+  const blockView=await page.evaluate(()=>window.fluiddraw.view());
+  assert.equal(await page.locator(".found-mark").count(),1);
+  assert.deepEqual(await page.evaluate(()=>window.fluiddraw.view()),blockView);
   await childQuery.press("Escape");
   await find(page,"Filter skid A");
   const position=()=>page.evaluate(()=>window.fluiddraw.document().parts.find(p=>p.id==="near").at);
@@ -126,6 +121,20 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navig
   await side.getByText("Filter skid A / Skid valve",{exact:true}).waitFor();
   await side.getByText("Ball valve, open. Read-only.",{exact:true}).waitFor();
   await shot(page,"child-in-place-"+width);
+  // A pipe inside the child opens the child, and the pipe is in the window.
+  await page.keyboard.press("Control+f");
+  await childQuery.fill("pipe");
+  await page.waitForFunction(()=>document.querySelector(".find-result"));
+  const inside=page.locator(".find-result").filter({hasText:"Filter skid A /"}).first();
+  assert.ok(await inside.count());
+  await inside.click();
+  await page.getByRole("navigation",{name:"Schematic path"}).waitFor();
+  await page.waitForTimeout(1000);
+  const pipe=await page.locator("#lines>.line.selected").boundingBox();
+  assert.ok(pipe && pipe.x+pipe.width>0 && pipe.x<width && pipe.y+pipe.height>0 && pipe.y<height);
+  await page.getByRole("navigation",{name:"Schematic path"}).getByRole("button").first().click();
+  await find(page,"Feed pump");await page.keyboard.press("Control+ArrowRight");
+  await side.getByText("Filter skid A / Skid valve",{exact:true}).waitFor();
   await page.keyboard.press("Control+ArrowLeft");
   assert.deepEqual(await page.evaluate(()=>window.fluiddraw.selection()),["pump"]);
   await find(page,"Filter skid A");await side.getByRole("button",{name:"Open schematic",exact:true}).click();
@@ -256,84 +265,123 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     await page.mouse.move(width-48,height*0.55,{steps:8});
     await page.mouse.up({button:"middle"});
     const original=await snapshot(), dialog=page.getByRole("dialog",{name:"Find",exact:true});
-    const field=dialog.getByRole("searchbox"), marked=dialog.locator('[aria-current="true"]');
+    const field=dialog.getByRole("searchbox"), marked=dialog.locator('[aria-current="true"]'), first=dialog.locator(".find-result").first();
+    const hint=dialog.locator(".find-hint"), still=()=>page.evaluate(async()=>{
+      let last;
+      for (;;) {
+        const now=JSON.stringify(window.fluiddraw.view());
+        if (now===last) return;
+        last=now;
+        await new Promise(r=>setTimeout(r,80));
+      }
+    });
+    // Opening and typing never move the drawing.
     await page.keyboard.press("Control+f");
-    for (const [query,name] of [["WV22","WV-022"],["wv-22","WV-022"],["wv 022","WV-022"],["wv_022","WV-022"],["22","WV-022"],
-      ["bv7","WBV-007"],["ball valve","WV-022"],["camlock","Fill coupling"],["MX500","WV-022"],["2 in","WV-022"],
+    assert.deepEqual(await snapshot(),original);
+    for (const [query,name] of [["WV22","WV-022"],["wv-22","WV-022"],["wv 022","WV-022"],["wv_022","WV-022"],["WV-02","WV-022"],["wv0","WV-022"],["22","WV-022"],
+      ["bv7","WBV-007"],["ball valve","WBV-007"],["camlock","Fill coupling"],["MX500","WV-022"],["2 in","WV-022"],
       ["150 psig","Water line"],["North header","Return link"],["before draining","Check before draining"],["Washdown","Washdown"]]) {
       await field.fill(query);
-      assert.equal(await marked.locator("span").textContent(),name,query);
+      assert.equal(await first.locator("span").textContent(),name,query);
+      assert.equal(await marked.count(),0);
     }
-    assert.equal(await marked.locator("small").textContent(),"State");
-    assert.equal((await snapshot()).state,"s2");
+    assert.equal(await first.locator("small").textContent(),"State");
     await field.fill("Filter");
     const order=await dialog.locator(".find-result>span").allTextContents();
     const ranked=["Filter","Filter room","Pre-filter station","Strainer","Plug"].map(n=>order.indexOf(n));
     assert.ok(ranked.every((n,i)=>n>=0 && (!i || n>ranked[i-1])),JSON.stringify(order));
     await field.fill("ball valve");
-    assert.equal(await marked.locator("small").textContent(),"Ball valve, closed");
-    assert.deepEqual((await snapshot()).selection,["v22"]);
+    const matches=await dialog.locator(".find-result").count();
+    assert.equal(await hint.textContent(),matches+" matches. Use the up and down arrows to move between them.");
+    assert.deepEqual(await snapshot(),original);
+    // The matches are strong and have a mark. Everything else is faint.
+    await page.locator(".found-mark").first().waitFor();
+    const opacity=selector=>page.locator(selector).first().evaluate(n=>Number(getComputedStyle(n).opacity));
+    assert.equal(await opacity("#parts>.part.found"),1);
+    assert.ok(await opacity("#parts>.part:not(.found,.holds-found)")<0.5);
+    assert.ok(await opacity("#lines>.line:not(.found)")<0.5);
+    await shot(page,"find-typed-"+width);
+    // Find has the place of the parts library.
     const popup=await dialog.boundingBox(), top=await page.locator("#top").boundingBox();
-    assert.ok(popup.y>=top.y+top.height && popup.y<top.height+24 && Math.abs(popup.x+popup.width/2-width/2)<=1);
+    assert.ok(popup.y>=top.y+top.height && popup.y<top.height+24 && popup.x===10 && popup.width===212 && popup.y+popup.height<=height);
+    assert.equal(await page.locator("#library").isVisible(),false);
     assert.equal(await dialog.evaluate(n=>getComputedStyle(n.parentElement).backgroundColor),"rgba(0, 0, 0, 0)");
-    await page.keyboard.press("ArrowDown");
+    // An arrow key moves in small steps, at the same zoom, to a place that nothing covers.
+    const seen=await page.evaluate(async()=>{
+      const views=[window.fluiddraw.view()], field=document.querySelector('[aria-label="Find parts"]');
+      field.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true,cancelable:true}));
+      for (let i=0;i<80;i++) {await new Promise(requestAnimationFrame);views.push(window.fluiddraw.view());}
+      return views;
+    });
+    const way=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), whole=way(seen[0],seen.at(-1));
+    assert.ok(whole>50 && seen.filter((v,i)=>i && way(v,seen[i-1])>0.01).length>8);
+    await still();
+    assert.equal((await snapshot()).view.scale,original.view.scale);
     assert.equal(await marked.locator("span").textContent(),"WBV-007");
-    assert.deepEqual((await snapshot()).selection,["v7"]);
-    const point=await page.evaluate(()=>window.fluiddraw.toScreen([700,0]));
-    await page.locator("#parts>.part.selected").waitFor();
-    await page.locator("#side").waitFor();
-    const side=await page.locator("#side").boundingBox(), library=await page.locator("#library").boundingBox();
-    assert.ok(point[0]>(library ? library.x+library.width : 0) && point[0]<side.x && point[1]>popup.y+popup.height);
-    assert.equal(await page.locator("#parts>.part.selected").count(),1);
+    assert.equal(await page.locator(".found-mark.current").count(),1);
+    const point=await page.evaluate(()=>window.fluiddraw.toScreen(window.fluiddraw.document().parts.find(p=>p.id==="v7").at));
+    assert.ok(point[0]>popup.x+popup.width && point[0]<width && point[1]>top.y+top.height && point[1]<height);
     await shot(page,"find-preview-"+width);
-    await page.keyboard.press("ArrowUp");
-    assert.deepEqual((await snapshot()).selection,["v22"]);
+    await page.keyboard.press("ArrowDown");await still();
+    assert.equal(await marked.locator("span").textContent(),"WV-022");
+    await page.keyboard.press("ArrowUp");await still();
+    assert.equal(await marked.locator("span").textContent(),"WBV-007");
+    // Arrow keys in quick succession interrupt a move. The zoom at the end is the zoom of the person.
+    await page.mouse.move(width*0.45,height*0.7);
+    const near=(await snapshot()).view.scale;
+    await page.mouse.wheel(0,-900);
+    await page.waitForFunction(scale=>window.fluiddraw.view().scale>scale*1.5,near);
+    const close=(await snapshot()).view.scale;
+    for (let i=0;i<7;i++) {await page.keyboard.press("ArrowDown");await page.waitForTimeout(150);}
+    await still();
+    assert.equal((await snapshot()).view.scale,close);
+    await page.mouse.wheel(0,900);
+    await page.waitForFunction(scale=>window.fluiddraw.view().scale<scale*1.01,near);
+    await field.fill("ball valve");
+    await page.keyboard.press("ArrowDown");await still();
+    // The wheel zooms while Find is open, and the drawing stays there after Escape.
+    const before=await snapshot();
+    await page.mouse.move(width*0.45,height*0.7);
+    await page.mouse.wheel(0,-300);
+    await page.waitForFunction(scale=>window.fluiddraw.view().scale>scale*1.2,before.view.scale);
+    const zoomed=await snapshot();
     await page.keyboard.press("Control+f");
     assert.deepEqual(await field.evaluate(e=>[e.selectionStart,e.selectionEnd]),[0,10]);
     await page.keyboard.press("Escape");
     assert.equal(await dialog.count(),0);
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    assert.deepEqual(await snapshot(),original);
+    assert.equal(await page.locator("#library").isVisible(),true);
+    await page.waitForFunction(()=>!document.querySelector(".finding,.found-mark"));
+    assert.deepEqual(await snapshot(),zoomed);
     assert.equal(await page.evaluate(()=>document.activeElement.id),"canvas");
+    // Enter selects the marked match and the drawing stays. Without an arrow key, it goes to the first match.
     await page.keyboard.press("Control+f");
     assert.equal(await field.inputValue(),"ball valve");
-    assert.deepEqual(await field.evaluate(e=>[e.selectionStart,e.selectionEnd]),[0,10]);
-    await field.fill("Skid valve");
-    assert.match(await marked.textContent(),/Filter skid A \/ Skid valve/);
-    await marked.focus();await page.keyboard.press("Escape");
-    assert.deepEqual(await snapshot(),original);
+    await page.keyboard.press("ArrowDown");await still();
+    const there=await snapshot();
+    await page.keyboard.press("Enter");await still();
+    assert.deepEqual((await snapshot()).selection,["v7"]);
+    assert.deepEqual((await snapshot()).view,there.view);
     await page.keyboard.press("Control+f");await field.fill("before draining");
-    assert.equal(await marked.locator("small").textContent(),"Text note");
+    assert.equal(await first.locator("small").textContent(),"Text note");
     await page.keyboard.press("Enter");
     assert.deepEqual((await snapshot()).selection,["note"]);
+    // A click on the drawing closes Find and selects what is there.
+    await still();
+    await page.keyboard.press("Control+f");await field.fill("ball valve");await page.keyboard.press("ArrowDown");await still();
+    const at=await page.evaluate(()=>window.fluiddraw.toScreen(window.fluiddraw.document().parts.find(p=>p.id==="v7").at));
+    await page.mouse.click(at[0],at[1]);
+    assert.equal(await dialog.count(),0);
+    assert.deepEqual((await snapshot()).selection,["v7"]);
     await find(page,"Washdown");
     assert.equal((await snapshot()).state,"s2");
     await page.keyboard.press("Control+f");await field.fill("wv22");
-    assert.equal(await marked.locator("small").textContent(),"Ball valve, open");
+    assert.equal(await first.locator("small").textContent(),"Ball valve, open");
     await field.press("Enter");
     await page.keyboard.press("Alt+ArrowLeft");
     assert.equal((await snapshot()).state,"s1");
     assert.deepEqual((await snapshot()).selection,["v22"]);
     await page.keyboard.press("Alt+ArrowRight");
     assert.equal((await snapshot()).state,"s2");
-    // Opening Find moves nothing, and the wheel zooms the drawing as before.
-    await page.keyboard.press("Control+f");
-    await field.fill("");await page.keyboard.press("Escape");
-    const still=await snapshot();
-    await page.keyboard.press("Control+f");
-    assert.deepEqual(await snapshot(),still);
-    await page.mouse.move(width*0.45,height*0.6);
-    await page.mouse.wheel(0,-300);
-    await page.waitForFunction(scale=>window.fluiddraw.view().scale>scale*1.2,still.view.scale);
-    const zoomed=await snapshot();
-    await page.keyboard.press("Escape");
-    assert.deepEqual(await snapshot(),zoomed);
-    await page.keyboard.press("Control+f");await field.fill("wv22");
-    const found=await snapshot();
-    await page.keyboard.press("Enter");
-    assert.deepEqual(await snapshot(),found);
-    await page.mouse.wheel(0,300);
-    await page.waitForFunction(scale=>window.fluiddraw.view().scale<scale,found.view.scale);
     for (const keys of ["Control+Shift+f","Control+Alt+f"]) {
       await page.keyboard.press(keys);assert.equal(await dialog.count(),0);
     }
@@ -348,6 +396,19 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     await page.locator("#new-symbol").click();
     await page.getByRole("dialog",{name:"Symbol editor",exact:true}).waitFor();
     await page.keyboard.press("Control+f");assert.equal(await dialog.count(),0);
+  });
+
+  if (width===800) test("Find keeps a match clear of the panels in a window of 500 pixels",async t=>{
+    const page=await browser.newPage({viewport:{width:500,height:700}});t.after(()=>page.close());
+    await open(page);await upload(page,"#file-input",findFixture(),"Valve search");
+    await find(page,"Feed pump");await page.waitForTimeout(1000);
+    await page.keyboard.press("Control+f");await page.getByLabel("Find parts").fill("ball valve");
+    await page.keyboard.press("ArrowDown");await page.waitForTimeout(1000);
+    const box=await page.locator("#parts>.part.found").first().boundingBox();
+    assert.ok(box);
+    const point=await page.evaluate(()=>window.fluiddraw.toScreen(window.fluiddraw.document().parts.find(p=>p.id==="v7").at));
+    assert.ok(point[0]>222+20 && point[0]<480,String(point));
+    assert.equal(await page.locator("#side").isVisible(),false);
   });
 
   test("Open Find on 30 drawings of 300 parts at "+width+" by "+height,async t=>{
@@ -367,7 +428,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     t.diagnostic("Find opened in "+elapsed.toFixed(1)+" ms.");
     assert.ok(elapsed<200,"Find took "+elapsed+" ms.");
     assert.equal(await page.locator(".find-result").count(),50);
-    await page.getByText(/^[0-9]+ more results\. Type more to narrow the list\.$/).waitFor();
+    await page.getByText(/^[0-9]+ matches\. The list shows the first 50\./).waitFor();
     await page.getByLabel("Find parts").fill("not present 99999");
     await page.getByText("No matches.",{exact:true}).waitFor();
   });

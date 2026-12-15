@@ -138,12 +138,17 @@ body.bare .child-problems{display:none}
 .child-links [role=button]{pointer-events:auto;cursor:pointer;text-decoration:underline}
 .child-links [role=button]:hover,.child-links [role=button]:focus{fill:var(--sand)}
 .child-library .text,.child-results .text{display:block;width:100%;text-align:left;white-space:normal}
-.shade.find-shade{background:transparent;pointer-events:none;align-items:start;padding-top:54px}
-.find-shade>*{pointer-events:auto}
-.find-results{max-height:min(28vh,270px);overflow:auto;margin-top:6px}
-.find-result{display:flex;gap:12px;width:100%;text-align:left;align-items:baseline;padding:5px 8px}
-.find-result>span,.find-result>small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.find-result>small{margin-left:auto}
+/* Find stands in the place of the parts library while it is open. */
+.shade.find-shade{background:transparent;pointer-events:none;display:block;padding:0}
+.find-shade>.window{pointer-events:auto;position:absolute;left:10px;top:54px;width:212px;max-width:none;display:flex;flex-direction:column;
+  max-height:calc(100% - 64px - var(--problem-space,0px));animation:none}
+.find-shade>.window>header{padding:8px 6px 6px 12px}
+.find-shade>.window>.body{display:flex;flex-direction:column;min-height:0;padding:0 8px 8px}
+.find-open :is(#library,#library-show){display:none}
+@media (max-width:699px){.find-open #side{display:none}}
+.find-results{overflow-y:auto;min-height:0;margin-top:6px}
+.find-result{display:block;width:100%;text-align:left;padding:5px 8px}
+.find-result>span,.find-result>small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .find-result[aria-current=true]{background:var(--raise);box-shadow:inset 3px 0 var(--sand)}
 .child-port-row{display:flex;align-items:baseline;gap:12px;margin:4px 0}
 .child-port-row>span{flex:1;overflow-wrap:anywhere}
@@ -377,6 +382,15 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .name-label.hover,.name-label.selected{fill:var(--sand)}
 .comparing .name-label:not(.differs){opacity:.2}
 .differ-label{fill:var(--sand);stroke:var(--paper);paint-order:stroke;stroke-linejoin:round;font-family:var(--sans);font-weight:600}
+/* Find: the matches keep full strength and have a mark. The rest is faint. */
+.finding .line:not(.found),.finding .part:not(.found,.holds-found),.finding .junction,.finding .loose,.finding .set-mark,.finding .port-dot,
+.finding .false-ring,.finding .drawing-note:not(.found),.finding .name-label:not(.found){opacity:.28}
+.finding .holds-found:not(.found) [data-child-caption] :not(g,.found *){opacity:.28}
+.finding .name-label.found{fill:var(--ink)}
+.finding .line.found{stroke-width:4px}
+.found-mark{fill:var(--sand);fill-opacity:.16;stroke:var(--sand);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.found-mark.current{fill-opacity:.3;stroke-width:3.5px}
+.find-hint{margin:8px 4px 0}
 /* another state came on the screen: a ring shows for a moment at each part that changed */
 .flash-ring{fill:none;stroke:var(--sand);stroke-width:1.6px;vector-effect:non-scaling-stroke;opacity:0;animation:flash 1.3s ease-out}
 @keyframes flash{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
@@ -403,6 +417,7 @@ body.bare #toasts{top:12px;left:10px}
 }
 @media (max-width:759px){
   body{--library-width:74px}
+  .find-shade>.window{max-height:calc(100% - 164px)}
   #library .tiles{grid-template-columns:1fr}
   #library header .field{display:none}
   #library header{justify-content:flex-end}

@@ -1,5 +1,6 @@
 import type { App } from "./app";
 import { fit, showItem } from "./actions";
+import { restingView } from "./glide";
 import type { Page } from "./actions";
 import { centreView } from "./layout";
 import { read, write } from "../core/file";
@@ -42,6 +43,8 @@ export function acceptChildRevision(app:App,use:Use,source:Schematic,label:strin
   app.message(["Updated "+use.name+" to revision "+label+".",...notices].join(" "));
 }
 export function enterChild(app: App, page:Page, use: Use) {
+  // The way back leads to the end of a move that still runs.
+  app.view=restingView(app);
   app.openChild(use);
   fit(app,page);
 }

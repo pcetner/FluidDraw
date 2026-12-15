@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { loopOps } from "./access-fixtures";
+import { pumpBanks } from "./layout-workload";
 
 let folder: string, root: string, bundle: string;
 beforeAll(async () => {
@@ -61,6 +62,27 @@ it("adds a pinned child through the command line and changes the use independent
     expect(await readFile(join(root,child),"utf8")).toBe(original);
   }
 });
+
+for (const [parts,lines,limit] of [[100,150,700],[300,400,2000]] as const) {
+  it.each(["tidy","arrange"])("%s saves "+parts+" parts and "+lines+" pipes within budget", async mode => {
+    const times: number[] = [];
+    for (let trial=0;trial<3;trial++) {
+      const path = mode+"-"+parts+"-"+trial+".fluid.json", dest = join(root,path);
+      const raw = pumpBanks(parts,lines,trial*19000), before = JSON.parse(raw);
+      expect(before.parts).toHaveLength(parts);
+      expect(before.lines).toHaveLength(lines);
+      await writeFile(dest,raw,{flag:"wx"});
+      const start = performance.now(), run = cli(["layout",path,"--mode",mode]);
+      times.push(performance.now()-start);
+      expect(run.code,run.err).toBe(0);
+      const after = JSON.parse(await readFile(dest,"utf8"));
+      expect(after.parts.some((p: {at:number[]},i: number) =>
+        p.at.some((v,k) => v!==before.parts[i].at[k]))).toBe(true);
+    }
+    console.log(mode,parts,lines,"ms",times.map(Math.round));
+    expect(times.sort((a,b) => a-b)[1]).toBeLessThan(limit);
+  },30000);
+}
 
 it("runs the command-line examples and returns the documented exit codes", async () => {
   expect(cli(["--help"]).out).toContain("fluiddraw mcp");

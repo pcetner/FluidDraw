@@ -10,6 +10,7 @@
 import type { Document, Part, Rect, Vec } from "./model";
 import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap } from "./geometry";
 import { lineRoute } from "./route";
+import { layoutGroups, noteCoversName } from "./layout-groups";
 
 export type LabelSide = "below" | "above" | "right" | "left";
 export type LabelKind = "name" | "change";
@@ -107,6 +108,7 @@ export function obstacles(doc: Document): Obstacle[] {
 export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: LabelMemory = new Map(), fixed?: readonly Obstacle[]): Label[] {
   if (wanted.length === 0) { memory.clear(); return []; }
   const barriers = fixed ?? obstacles(doc);
+  const freeNotes = doc.notes?.length ? doc.notes.filter(n => !layoutGroups(doc).owned.has(n.id)) : [];
   const placed: Label[] = [];
   const next: LabelMemory = new Map();
   for (const want of wanted) {
@@ -117,6 +119,7 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
     const cost = (box: Rect): number => {
       let sum = 0;
       for (const item of barriers) if (item.part !== want.part.id && rectsOverlap(box, item.box)) sum += item.cost;
+      if (want.kind === "name") for (const note of freeNotes) if (noteCoversName(note,box)) sum += TEXT_COST;
       for (const other of placed) if (rectsOverlap(box, grow(other.box, CLEAR))) sum += TEXT_COST;
       return sum;
     };

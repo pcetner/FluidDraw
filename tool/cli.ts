@@ -30,7 +30,7 @@ const help = `FluidDraw reads and writes local schematic files. Each command acc
   fluiddraw save_revision loop.fluid.json [--label A] [--author "Sam"] [--changes "One change per line."]
   fluiddraw compare loop.fluid.json A now
   fluiddraw edit loop.fluid.json operations.json
-  fluiddraw layout loop.fluid.json [part-name ...]
+  fluiddraw layout loop.fluid.json [--mode tidy|arrange] [part-name ...]
   fluiddraw types [drawing.fluid.json]
   fluiddraw format
   fluiddraw mcp --root .
@@ -55,7 +55,7 @@ async function main(args: string[]) {
   if (args.includes("--help") || args[0] === "help") { console.log(help); return 0; }
   const [cmd, ...rest] = args;
   const flags = cmd === "add_child" ? ["name","x","y"] : cmd === "export" ? ["format", "state", "system", "units", "out"] : cmd === "render" ? ["state", "theme", "units", "out"] : cmd === "new" ? ["title"] : cmd === "save_revision" ? ["label", "author", "changes"] : [];
-  const {options, positional} = argumentsOf(rest, [...flags, "root"]);
+  const {options, positional} = argumentsOf(rest, [...flags, ...(cmd==="layout" ? ["mode"] : []), "root"]);
   const count = cmd === "set_child_state" ? 4 : ["set_child_display","add_child","compare"].includes(cmd!) ? 3 : cmd === "edit" || cmd === "diff" ? 2 : cmd === "types" ? Math.min(1, positional.length) : ["format", "mcp"].includes(cmd!) ? 0 : 1;
   if (cmd === "layout" && !positional.length) throw new Usage("Give the drawing path followed by any part names.");
   if (cmd !== "layout" && positional.length !== count) throw new Usage(`The ${cmd} command takes ${count} positional arguments.\n${help}`);
@@ -63,7 +63,7 @@ async function main(args: string[]) {
   const {root: _root, ...params} = options;
   let output;
   switch (cmd) {
-    case "layout": output = await tools.edit_schematic.call(files, {path, operations:[{op:"layout", ...(positional.length > 1 && {parts:positional.slice(1)})}]}); break;
+    case "layout": output = await tools.edit_schematic.call(files, {path, operations:[{op:"layout", ...params, ...(positional.length > 1 && {parts:positional.slice(1)})}]}); break;
     case "list_children": output = await tools.list_children.call(files,{path}); break;
     case "add_child": output = await tools.add_child.call(files,{path,source:other,revision:positional[2],name:params.name,
       x:params.x===undefined?undefined:Number(params.x),y:params.y===undefined?undefined:Number(params.y)}); break;

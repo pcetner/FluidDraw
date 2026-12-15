@@ -28,7 +28,7 @@ Each fluid has an identifier, display name and a naming prefix of one to three c
 
 The optional part position `at` is [x,y] in page units. Omit it to place the part automatically. Reading the file keeps supplied positions and reports how many parts it placed. Right and down are positive. Use up to six decimal places and coordinates from −10000000 to 10000000. The editor grid is 10 units. Angles are clockwise 0, 90, 180 or 270 degrees. Each line end is exactly one of {"part":"p1","port":"out"}, {"junction":"j1"} or {"point":[80,20]}. A point is a loose end. A crossing or coincident point makes no connection. Every junction needs a line. Bends are interior [x,y] points in order. An empty or omitted list selects automatic routing.
 
-Use `{"op":"layout"}` in an edit to tidy all parts and junctions. Use `{"op":"layout","parts":["Supply","p3"]}` to move only named parts or part identifiers. Both forms keep notes and loose ends in place. Lines attached to moved parts return to automatic routing. An `add_part` operation with neither `at` nor `from` places the new part in free space.
+Use `{"op":"layout"}` to tidy the current drawing or add `"mode":"arrange"` to place it again. Either command accepts a selection such as `"parts":["Supply","p3"]`. Touching parts, frame contents, and notes on a part keep their relative positions. Touching notes follow the same owner. Loose ends and independent notes stay fixed. Tidy can slide a branch junction along a header to straighten a run. An `add_part` operation with neither `at` nor `from` places the new part in free space.
 
 | Part type | Port names | State positions (initial first) |
 | --- | --- | --- |

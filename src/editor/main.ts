@@ -52,7 +52,7 @@ app.draw(() => {
     state:review?.state || app.stateId,childFocus:app.childFocus,
     revision: review, displayUnits:app.displayUnits,
     doc: shown?.doc ?? app.shown, style: shown?.style ?? app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
-    hover: review ? null : app.hover, overlay: app.overlay, view: app.view,
+    hover: review ? null : app.hover, found: app.found, overlay: app.overlay, view: app.view,
     position: (part) => shownPosition(shown?.states ?? app.states, review ? review.state || shown!.states[0]!.id : app.stateId, part, shown?.doc ?? app.shown),
     differences: comparison(app, app.shown.parts, app.shown)?.differences ?? null,
     // The names are those of the committed drawing, so no name changes in the middle of a drag.

@@ -1,5 +1,6 @@
 import { newNote, replaceNote, validateNote, orderNote, noteNames } from "./notes";
 import { layout } from "./layout";
+import { runLayout } from "./layout-command";
 import { configurePart, readPartSettings } from "./part-settings";
 import type { Schematic } from "./file";
 import { checkedWrite, reserveItemId } from "./file";
@@ -42,9 +43,9 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
   switch (op.op) {
     case "layout": {
       const selected = op.parts && new Set(op.parts.map(ref => partRef(file, ref).id));
-      const next = layout(doc, selected, file);
-      changes.push(next === doc ? "The layout is already tidy." : "Tidied the layout.");
-      return {...file, doc:next};
+      const next = runLayout(doc,op.mode,selected,file);
+      changes.push(next.message);
+      return {...file, doc:next.doc};
     }
     case "add_type": return edited(addType(file, op.type));
     case "change_type": return edited(changeType(file, op.type.id, op.type, op.renamedPorts));
