@@ -11,7 +11,7 @@ import { deleteSelection, flipSelection, selectAll, turnSelection } from "./acti
 import type { App } from "./app";
 import type { Hit } from "./hit";
 import type { IconName } from "./icons";
-import { addPartAt, autoRoute, hasOwnRoute } from "./selection-actions";
+import { addPartAt, autoRoute, hasOwnRoute, mergePipes, mergePlan, nameChoices, setNameSide } from "./selection-actions";
 import type { AlsoChanged, Removed } from "./state-actions";
 import { levelsIn } from "../core/states";
 import { isUse, childState } from "../core/child";
@@ -131,6 +131,14 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
       run: () => { autoRoute(app, selected.lines); },
     };
   };
+  const merge = (): Entry => {
+    const can = !!mergePlan(app, selected.lines);
+    return {
+      kind: "item", id: "merge-pipes", label: "Merge with the pipe beside it", icon: "line", disabled: !can,
+      help: can ? "Make one pipe of the part where the two pipes run along each other." : "No pipe from the same junction runs close beside this pipe.",
+      run: () => { mergePipes(app, selected.lines); },
+    };
+  };
   const note = selectedOutline(app);
   const section = selectedSection(app);
   if (section) return [...sectionCommands(app,section),
@@ -159,6 +167,10 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
         { kind: "item", id: "flip-horizontal", label: "Flip left to right", icon: "mirrorX", keys: keyText("flip-horizontal"), run: () => flipSelection(app, "horizontal") },
         { kind: "item", id: "flip-vertical", label: "Flip top to bottom", icon: "mirrorY", keys: keyText("flip-vertical"), run: () => flipSelection(app, "vertical") },
       );
+      const sides = nameChoices(app);
+      if (sides.length) entries.push({kind:"item",id:"name-position",label:"Name position",items:sides.map(s => ({
+        kind:"item" as const,id:"name-"+s.id,label:s.id === "automatic" ? "Automatic" : s.label,disabled:s.current,help:s.help,
+        run:() => setNameSide(app,s.id)}))});
       if (selected.lines.length > 0) entries.push(route());
       if (host.editSymbol && app.selection.size === 1) entries.push({ kind:"item", id:"edit-symbol", label:"Edit symbol", icon:"pen", run:()=>host.editSymbol!(target.id) });
       entries.push(...commands,...tidy, separator, remove);
@@ -168,6 +180,7 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
       return [
         ...(app.selection.size === 1 ? [{ kind: "item", id: "copy-line-data", label: "Copy line data", icon: "copy", keys: keyText("copy-line-data"), run: () => { startCopy(app); } } as const] : []),
         route(),
+        merge(),
         { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", help: "Put a part into this line", items: partItems(app, at) },
         ...tidy, separator, remove,
       ];

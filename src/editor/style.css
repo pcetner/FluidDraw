@@ -418,7 +418,7 @@ ol.problems+p{margin-top:10px}
 /* The picture of the drawing is larger than the window, so a pan shows its other parts at once. It has a
    background, because the browser needs much more time to put text on a transparent layer. */
 #sheet{--margin:1500px;position:absolute;inset:calc(-1*var(--margin));background:var(--paper);will-change:transform;transform-origin:var(--margin) var(--margin)}
-#sheet.moving :is(.flow-beads,#state-outlines .symbol){animation-play-state:paused}
+#sheet:is(.moving,.gliding) :is(.flow-beads,#state-outlines .symbol){animation-play-state:paused}
 #canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
 #origin{transform:translate(var(--margin),var(--margin))}
 #paper{x:calc(-1*var(--margin));y:calc(-1*var(--margin))}
@@ -487,6 +487,15 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .found-mark.current{fill-opacity:.3;stroke-width:3.5px}
 .find-hint{margin:8px 4px 0}
 /* A state change briefly outlines each part that moved to a new position. */
+/* The change of a sub-schematic between open and collapsed. glide.ts animates the variables. */
+@property --glide-x{syntax:"<length>";inherits:false;initial-value:0px}
+@property --glide-y{syntax:"<length>";inherits:false;initial-value:0px}
+@property --glide-o{syntax:"<number>";inherits:false;initial-value:1}
+.gliding-move{translate:var(--glide-x) var(--glide-y)}
+.gliding-away{visibility:hidden}
+/* A copy of a tank uses the clip path of the hidden tank. */
+.gliding-away clipPath *{visibility:visible}
+.gliding-fade{opacity:var(--glide-o)!important}
 /* The animation changes a variable and not the opacity. For an animated opacity the browser makes a separate
    picture of each outline and of all that lies over it, and that takes more than 100 ms on a large drawing. */
 @property --outline{syntax:"<number>";inherits:false;initial-value:0}

@@ -9,10 +9,12 @@ import { findJunction, findPart, isPortEnd } from "../core/model";
 import { looseEnds, partIsFree, portIsFree } from "../core/connect";
 import type { LooseEnd } from "../core/connect";
 import { addPart, dockPorts, idSource, insertPart, moveItems, setEnd, teePart } from "../core/edit";
-import { GRID, add, distance, nearestOnRoute, partPorts, snapPoint, snapToGrid, sub } from "../core/geometry";
+import { moveGroup, withJunctions } from "../core/group-drag";
+import { GRID, add, distance, nearestOnRoute, partBounds, partPorts, snapPoint, snapToGrid, sub } from "../core/geometry";
 import { floatParts, lineRoute } from "../core/route";
 import type { WorldPort } from "../core/geometry";
 import { partType } from "../core/parts";
+import { configurePart } from "../core/part-settings";
 import type { InlineRun } from "../core/slide";
 import { distanceToRun, inlineRun, slideJunction, slideTap, tapOf, teeAt } from "../core/slide";
 import type { App, Overlay } from "./app";
@@ -69,7 +71,8 @@ export interface Plan {
   commit(): Document;
 }
 
-export function makeDrag(base: Document, moved: Selection, anchor: Anchor | null): Drag {
+export function makeDrag(base: Document, selected: Selection, anchor: Anchor | null): Drag {
+  const moved = withJunctions(base, selected);
   const part = anchor?.kind === "part" ? findPart(base, anchor.id) : undefined;
   const junction = anchor?.kind === "junction" ? findJunction(base, anchor.id) : undefined;
   const origin: Vec = part?.at ?? junction?.at ?? [0, 0];
@@ -141,7 +144,7 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
   }
   let delta = sub(snapped.at,drag.origin);
   if (moved.parts.some(id => base.sections?.some(s => s.collapsed && s.id === id))) delta = snapPoint(delta);
-  const preview = moveItems(base, moved, delta);
+  const preview = moveGroup(base, moved, delta);
   const float = (d: Document): Document => (single && drag.free ? floatParts(d, [single.id]) : d);
   const shown = float(preview);
   const plain: Plan = { preview: shown, overlay: { ...noOverlay, guides: snapped.guides }, commit: () => preview };
@@ -241,6 +244,23 @@ export function moveGesture(app: App, grab: Vec, moved: Selection, anchor: Ancho
       app.show(plan.preview, plan.overlay);
     },
     finish() { if (plan) app.commitDrop(plan.commit(),moved.parts); },
+  };
+}
+
+/** Drag the name of a part to one of its sides. Over the part itself the name keeps its place. */
+export function nameGesture(app: App, id: string): Gesture {
+  const base = app.canvasDoc, part = findPart(base, id)!, body = partBounds(part, base);
+  let next = base;
+  return {
+    cursor: "grabbing",
+    update(p: Pointer) {
+      const [x, y] = p.page;
+      const dx = Math.max(body.x0 - x, x - body.x1), dy = Math.max(body.y0 - y, y - body.y1);
+      next = Math.max(dx, dy) <= 0 ? base : configurePart(base, part, {namePosition:
+        dx > dy ? x < body.x0 ? "left" : "right" : y < body.y0 ? "above" : "below"}).doc;
+      app.show(next);
+    },
+    finish() { if (next !== base) app.commit(next); },
   };
 }
 

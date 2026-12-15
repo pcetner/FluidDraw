@@ -6,7 +6,7 @@ import { connectorPartners } from "./part-settings";
 import type { Schematic } from "./file";
 import { linesAt, looseEnds, portIsFree } from "./connect";
 import { GRID, partBounds } from "./geometry";
-import { connectedLines, duplicatePartNames, findFluid, partNames } from "./names";
+import { canSeparate, connectedLines, duplicatePartNames, findFluid, partNames } from "./names";
 import { coveredNames, nameSize, wantedNames, type CoveredName } from "./labels";
 import { drawingLabels } from "./capacity-labels";
 import { drawingTextWidth } from "./notes";
@@ -137,13 +137,14 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
       if (positionOf(file.states, state.id, part, doc)?.position !== "running") continue;
       const closed = closedBoundary(file, part, state.id).map((p) => partInfo(file, p));
       if (closed.length) {
-        const coupling = closed.some(item => findPart(doc,item.id)?.type === "qd-coupling");
+        const separated = closed.map(item => findPart(doc,item.id)!).filter(p => canSeparate(p.type,doc));
+        const joint = separated.some(p => builtInType(p.type,doc) === "qd-coupling") ? "coupling" : "hose";
         const closedLeg = closed.some(item => partType(findPart(doc,item.id)!,doc).positions?.some(p => p.paths));
         const message = builtin === "aodd-pump"
           ? `In "${state.name}", ${name} stalls safely with its outlet blocked at ${closed.map(label).join(", ")}.`
           : 'In "' + state.name + '", running pump ' + name + ' has no outlet past the '
-          + (coupling || closedLeg ? 'closed path' : 'closed valves') + ' (' + closed.map(label).join(", ") + '), so review the '
-          + (coupling ? 'pump and coupling positions.' : 'pump and valve positions.');
+          + (separated.length || closedLeg ? 'closed path' : 'closed valves') + ' (' + closed.map(label).join(", ") + '), so review the '
+          + (separated.length ? 'pump and ' + joint + ' positions.' : 'pump and valve positions.');
         report("blocked-outlet", [info, ...closed], message, "warning", state.id);
       }
     }
@@ -153,8 +154,8 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
     report("duplicate-name", items, `Parts ${items.map((i) => i.id).join(", ")} share the name "${items[0]!.name}", so give each part a distinct name.`, "error");
   }
 
-  // A coupling can join two fluids in one state while isolating them in another.
-  const couplings = doc.parts.filter(part => builtInType(part.type,doc) === "qd-coupling");
+  // A coupling or a hose can join two fluids in one state while isolating them in another.
+  const couplings = doc.parts.filter(part => canSeparate(part.type,doc));
   const configurations = new Set<string>(), reportedPaths = new Set<string>();
   if (flow) for (const state of file.states) {
     const positions = {...file.states[0]!.set,...state.set};

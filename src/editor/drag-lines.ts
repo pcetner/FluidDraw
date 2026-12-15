@@ -9,6 +9,7 @@ import { overExit } from "../core/section-focus";
 import { partType } from "../core/parts";
 import type { EditResult, IdSource, LineJoin, Refusal, Which } from "../core/edit";
 import { addLine, joinLooseEnds, moveSegment, setEnd, splitLine } from "../core/edit";
+import { besides, mergeMoved } from "../core/merge-pipes";
 import { detachEnd } from "../core/slide";
 import { distance, same, snapToGrid } from "../core/geometry";
 import type { App, Overlay } from "./app";
@@ -227,20 +228,34 @@ export function looseEndGesture(app: App, lineId: string, which: Which): Gesture
   return lineGesture(app, (p) => planLooseEnd(app, base, lineId, which, p));
 }
 
-/** Drag one segment of a line across itself. */
+/** What the page says after two pipes became one. */
+export const MERGED = "The two pipes are one pipe where they ran along each other.";
+
+/** Drag one segment of a line across itself. On a pipe from the same junction, the two pipes merge. */
 export function segmentGesture(app: App, hit: LineHit, grab: Vec): Gesture {
   const base = app.canvasDoc;
   const axis = hit.horizontal ? 1 : 0;          // a horizontal segment moves in y
   const start = hit.from[axis];
-  let preview = base;
+  const beside = besides(base, hit.id, Infinity).filter(n => n.segment === hit.segment && n.offset);
+  let preview = base, merge: number | undefined;
   return {
     cursor: hit.horizontal ? "ns-resize" : "ew-resize",
     update(p: Pointer) {
       const raw = start + p.page[axis] - grab[axis];
-      const offset = (freeDrag(p.alt) ? Math.round(raw) : snapToGrid(raw)) - start;
-      preview = findLine(base, hit.id) ? moveSegment(base, hit.id, hit.segment, offset) : base;
-      app.show(preview);
+      let offset = (freeDrag(p.alt) ? Math.round(raw) : snapToGrid(raw)) - start;
+      // The pipe takes the place of a pipe that it can merge with, also when that pipe is not on the grid.
+      const near = beside.filter(n => Math.abs(n.offset - raw + start) <= LINE_TARGET_REACH / app.view.scale)
+        .sort((a, b) => Math.abs(a.offset - raw + start) - Math.abs(b.offset - raw + start))[0];
+      const merged = near && mergeMoved(base, hit.id, hit.segment, near.offset, previewIds());
+      merge = merged && near.offset;
+      if (near && merged) offset = near.offset;
+      preview = merged ?? (findLine(base, hit.id) ? moveSegment(base, hit.id, hit.segment, offset) : base);
+      app.show(preview, merged && findLine(merged, hit.id) ? { ...noOverlay, targetLines: [hit.id] } : noOverlay);
     },
-    finish() { app.commit(preview); },
+    finish() {
+      const joins: LineJoin[] = [];
+      const merged = merge !== undefined && mergeMoved(base, hit.id, hit.segment, merge, app.ids, (join) => joins.push(join));
+      if (merged) app.commit(merged, undefined, joins, [MERGED]); else app.commit(preview);
+    },
   };
 }

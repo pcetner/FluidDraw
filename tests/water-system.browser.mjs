@@ -193,6 +193,8 @@ for (const [width,height] of [[800,600],[1440,900]]) {
         {id:"air",from:{part:"tank",port:"right"},to:{point:[100,0]},fluid:"air"}],
         {states:[{id:"run",name:"Run",set:{}},{id:"vent",name:"Vent",set:{}}]});
       async function drop(query,label,at,type) {
+        // The panel of the last part can cover the place for the next one.
+        await page.mouse.click(...await page.evaluate(() => window.fluiddraw.toScreen([-60,180])));
         await page.locator("#library-search").fill(query);
         const tile = page.getByRole("button",{name:label,exact:true});
         const box = await tile.boundingBox();

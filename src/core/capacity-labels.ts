@@ -110,7 +110,9 @@ export function drawingLabels(doc: Document, wanted: Wanted[], style: StyleId, s
     if (!box) {
       const nameIndex = labels.findIndex(l => l.part === part.id && l.kind === "name"), name = labels[nameIndex];
       const body = partBounds(part,doc);
-      let pair = outside(body,name,width,height,blocked.filter((_,i) => i !== nameIndex));
+      // A name on the side that the user chose stays where it is.
+      let pair = part.namePosition ? outside(body,undefined,width,height,blocked)
+        : outside(body,name,width,height,blocked.filter((_,i) => i !== nameIndex));
       // If the pair would put the name nearer a different part, keep the
       // name in its clear place and fit the capacity separately.
       if (pair.name && !nearestToPart(doc,part,pair.name)) pair = outside(body,undefined,width,height,blocked);

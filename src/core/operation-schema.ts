@@ -74,9 +74,10 @@ function nullableText(text: Schema<string>) {
 const lineFields = {...fields(LINE_FIELDS), fluid: optional(nullableText(string))};
 const partFields = fields(PART_FIELDS);
 const sizes = choice(["normal","small","smallest"]);
-const symbolSize = optional({...sizes, json:{...sizes.json, description:"Pressure gauges accept normal and small. Ball valves also accept smallest."}});
+const symbolSize = optional({...sizes, json:{...sizes.json, description:"Only ball valves accept smallest."}});
 const settings = {mirrored:optional(boolean), tank: optional(tankSchema), symbolSize, connectorName: optional(string),
-  visibleLength: optional({...number, json:{...number.json, description:"Hoses only: even, 2 to 200 grid steps."}})};
+  visibleLength: optional({...number, json:{...number.json, description:"Hoses only: even, 2 to 200."}}),
+  namePosition: optional(choice(["automatic","above","below","left","right"] as const))};
 const partTypeId = defined("partType", textField({examples: partTypes.map(t => t.type)}));
 const part = {...settings, type: partTypeId, angle: optional(angle), name: optional(partName)};
 /** Reuse fields in open operation alternatives and in closed nested records. */

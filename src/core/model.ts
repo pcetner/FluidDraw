@@ -34,6 +34,9 @@ export const permanentId = () => globalThis.crypto?.randomUUID?.() ??
   Date.now().toString(36) + Math.random().toString(36).slice(2);
 export const childLink = Symbol("child revision");
 export interface ParentPort { readonly id: string; readonly name: string }
+/** A side of a part on the page. It does not turn with the part. */
+export type LabelSide = "below" | "above" | "right" | "left";
+
 export interface Part extends Pick<Values, Exclude<keyof Values,"material" | "pressure">> {
   readonly [childLink]?: import("./child").ChildLink;
   readonly parentPort?: ParentPort;
@@ -59,6 +62,8 @@ export interface Part extends Pick<Values, Exclude<keyof Values,"material" | "pr
   readonly number?: number;
   /** A name that the user typed. It is on the page in place of the suggested name, and it never changes by itself. */
   readonly name?: string;
+  /** The side for the name that the user chose. Without it FluidDraw finds a clear side. */
+  readonly namePosition?: LabelSide;
 }
 
 export type NoteKind = "text" | "rectangle" | "ellipse" | "line";

@@ -38,8 +38,8 @@ import { menuLine, openMenu, seg } from "./overlay-ui";
 import { startCopy } from "./value-actions";
 import { valueSection } from "./value-ui";
 import { fluidColour } from "./render";
-import type { EndInfo, Panel, PartPanel } from "./selection-actions";
-import { autoRoute, panel } from "./selection-actions";
+import type { EndInfo, NameSide, Panel, PartPanel } from "./selection-actions";
+import { autoRoute, nameChoices, panel, setNameSide } from "./selection-actions";
 import type { AlsoChanged, Card, Comparison } from "./state-actions";
 import { comparison, endCompare, followAgain, setNormalPosition, setPositions, switchPositionIn } from "./state-actions";
 
@@ -224,6 +224,16 @@ export function installSide(app: App, host: SideHost): void {
     return out;
   }
 
+  function nameSection(): HTMLElement[] {
+    const choices = nameChoices(app);
+    if (!choices.length) return [];
+    const box = section(element("h4", "", controls.namePosition),
+      seg(controls.namePosition, choices, id => setNameSide(app, id as NameSide), "name-position"));
+    box.classList.add("name-position");
+    if (!choices.some(c => c.current)) box.append(element("p", "note", "The selected parts have different name positions. A choice here sets all of them."));
+    return [box];
+  }
+
   function endRow(end: EndInfo): HTMLElement {
     const label = element("span", "", end.text);
     if (end.loose) label.prepend(element("i", "warn-dot loose-end-dot"));
@@ -329,6 +339,7 @@ export function installSide(app: App, host: SideHost): void {
         })));
         if (builtInType(model.part.type,app.doc)==="off-page-connector") scroll.append(parentPortField(app,model.part.id,"connector",model.part.parentPort));
         scroll.append(...partProperties(app,host.page,model.part,values.node));
+        scroll.append(...nameSection());
         if (hardware) scroll.append(hardware);
         scroll.append(links);
         const footer = foot(true), edit = button("text","Edit symbol");
@@ -421,6 +432,7 @@ export function installSide(app: App, host: SideHost): void {
         if (tanks.length === app.selection.size) scroll.append(levelFields(app,tanks));
         if (model.card) scroll.append(...positionSections(model.card, false));
         if (!values.node.hidden) scroll.append(values.node);
+        scroll.append(...nameSection());
         if (model.ownRoute) {
           const route = button("btn wide", "Use the automatic route", "Remove the corners that you made in the selected lines.");
           route.dataset.key = "auto-route";
@@ -503,7 +515,7 @@ export function installSide(app: App, host: SideHost): void {
     const sectionChanged = sectionDoc !== details;
     const next = JSON.stringify(compared
       ? ["compare", compared.from.name, compared.to.name, compared.rates, compared.differences.map((d) => [d.part.id, d.text])]
-      : [details ? model?.kind : model, details ? undefined : app.doc.sections, tankView, levels, options.get().bindings, model?.kind==="line" ? [model.line.from,model.line.to,pipeRate(model.line.id)] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.visibleLength,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
+      : [details ? model?.kind : model, details ? undefined : app.doc.sections, tankView, levels, nameChoices(app).find(c => c.current)?.id, options.get().bindings, model?.kind==="line" ? [model.line.from,model.line.to,pipeRate(model.line.id)] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.visibleLength,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
         field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
         : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
     if (next !== key || sectionChanged) {

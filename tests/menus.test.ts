@@ -87,14 +87,14 @@ describe("the right-click menu", () => {
     const target = targetOf({ kind: "part", id: "p2" });
     selectFor(app, target);
     expect([...app.selection]).toEqual(["p2"]);
-    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["[Open|Closed]", "-", "Turn right", "Turn left", "Flip left to right", "Flip top to bottom", "Make sub-schematic", "-", "Delete"]);
+    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["[Open|Closed]", "-", "Turn right", "Turn left", "Flip left to right", "Flip top to bottom", "Name position", "Make sub-schematic", "-", "Delete"]);
   });
 
   it("has no position for a part without positions", () => {
     const app = plant();
     const target = targetOf({ kind: "part", id: "p4" });
     selectFor(app, target);
-    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["Turn right", "Turn left", "Flip left to right", "Flip top to bottom", "Make sub-schematic", "-", "Delete"]);
+    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["Turn right", "Turn left", "Flip left to right", "Flip top to bottom", "Name position", "Make sub-schematic", "-", "Delete"]);
   });
 
   it("sets the position of the part in the state on the screen, and tells about the states that follow", () => {
@@ -148,7 +148,7 @@ describe("the right-click menu", () => {
     const app = plant();
     const target = { kind: "line", id: "l1" } as const;
     selectFor(app, target);
-    expect(labels(contextMenu(app, target, [100, 0], noHost))).toEqual(["Copy line data", "Automatic route", "Add a part here", "-", "Delete"]);
+    expect(labels(contextMenu(app, target, [100, 0], noHost))).toEqual(["Copy line data", "Automatic route", "Merge with the pipe beside it", "Add a part here", "-", "Delete"]);
     expect(find(contextMenu(app, target, [100, 0], noHost), "auto-route").disabled).toBe(true);
     const own = join(app, { part: "p2", port: "b" }, { part: "p3", port: "a" });
     // The user drags the middle of the line down.

@@ -231,7 +231,7 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
       }
       throttle(id, a, b, diameter, name, comments);
     } else {
-      pipe(id, a, b, {size: first?.size ?? second?.size ?? p.size, length: p.length}, name, type === "check-valve" ? "CV" : "OPEN");
+      pipe(id, a, b, {size: first?.size ?? second?.size ?? p.size, length: p.length}, name, type === "check-valve" ? "CV" : status);
       continue;
     }
     sections.STATUS.push(id + " " + status + " ; " + plain(name));

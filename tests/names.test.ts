@@ -409,7 +409,7 @@ describe("step 5: the fluid of a line", () => {
     // A line from the valve, which is on an air line.
     const second = join(app, port("p2", "b"), port("p3", "in"));
     expect(app.doc.lines.find((l) => l.id === second)!.fluid).toBe("air");
-    expect(appNames(app)).toEqual(["AP-001", "AV-001", "AFL-001"]);
+    expect(appNames(app)).toEqual(["AP-001", "AV-001", "AF-001"]);
     // A line that connects to nothing with a fluid has no fluid.
     place(app, "pump", 0, 300);
     place(app, "pump", 200, 300);
@@ -427,7 +427,7 @@ describe("step 5: the fluid of a line", () => {
     const next = insertPart({ ...app.doc, parts: [...app.doc.parts, part(id, "filter", [0, 0])] }, id, "l1", [100, 0], ids)!;
     const settled = settle(next, app.names, { doc: app.doc, names: app.names });
     expect(settled.lines.map((l) => l.fluid)).toEqual(["water", "water"]);
-    expect(partLabel(settled, app.names, settled.parts.find((p) => p.id === id)!)).toBe("WFL-001");
+    expect(partLabel(settled, app.names, settled.parts.find((p) => p.id === id)!)).toBe("WF-001");
   });
 
   it("does not give a line with no fluid a fluid again, until its ends change", () => {

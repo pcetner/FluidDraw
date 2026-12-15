@@ -12,14 +12,15 @@ import { rotate, sub, turn } from "../core/geometry";
 import type { Rect, Vec } from "../core/model";
 import { builtInType, findLine } from "../core/model";
 import { resetRoute } from "../core/edit";
-import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap, segmentInRect } from "../core/geometry";
+import { grow, inRect, partBounds, partPorts, rectOf } from "../core/geometry";
 import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
 import type { App, Overlay } from "./app";
 import { noOverlay } from "./app";
 import { connectGesture, lineToMove, looseEndGesture, reconnectGesture, refusals, segmentGesture } from "./drag-lines";
 import type { NewPart, Plan } from "./drag-parts";
-import { moveGesture, newPart } from "./drag-parts";
+import { between, withJunctions } from "../core/group-drag";
+import { moveGesture, nameGesture, newPart } from "./drag-parts";
 import type { Gesture, GestureRunner, Pointer } from "./gesture";
 import { capturePointer } from "./gesture";
 import { insidePart, isUse } from "../core/child-geometry";
@@ -96,16 +97,19 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
         const b = noteBounds(n);
         return inRect([b.x0,b.y0],rect) && inRect([b.x1,b.y1],rect);
       }).map(n => n.id),
-      ...doc.parts.filter((part) => rectsOverlap(partBounds(part, doc), rect)).map((part) => part.id),
+      ...doc.parts.filter((part) => {
+        const b = partBounds(part, doc);
+        return inRect([(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], rect);
+      }).map((part) => part.id),
       ...doc.junctions.filter((junction) => inRect(junction.at, rect)).map((junction) => junction.id),
       ...doc.lines.filter((line) => {
         const route = lineRoute(doc, line);
-        return route.some((p, i) => i + 1 < route.length && segmentInRect(p, route[i + 1]!, rect));
+        return route.length > 0 && route.every((p) => inRect(p, rect));
       }).map((line) => line.id),
     ];
   }
 
-  /** Shift-drag on the empty page: a box that adds what it touches to the selection. */
+  /** Shift-drag on the empty page: a box that adds to the selection each part whose middle is in it, and each pipe that is all in it. */
   function marqueeGesture(from: Vec): Gesture {
     const before = app.selection;
     return {
@@ -121,8 +125,22 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   }
 
   function dragSelection(p: Press, id: string, anchor: { kind: "part" | "junction"; id: string } | null): Gesture {
-    if (!app.selection.has(id)) app.select(p.shift ? [...app.selection, id] : [id]);
+    if (!app.selection.has(id)) app.select([id]);
     return moveGesture(app, p.page, app.selected(app.selection,app.canvasDoc), anchor);
+  }
+
+  /** True if a press is on the selected group: a part, a port, or a pipe or junction between its parts. */
+  function onGroup(hit: Hit): boolean {
+    const doc = app.canvasDoc, sel = app.selected(app.selection, doc);
+    if (sel.parts.length + sel.junctions.length + (sel.notes?.length ?? 0) < 2) return false;
+    const group = withJunctions(doc, sel);
+    switch (hit.kind) {
+      case "port": return group.parts.includes(hit.part);
+      case "junction": return group.junctions.includes(hit.id);
+      case "line": return app.selection.has(hit.id) || between(doc, group, hit.id);
+      case "loose": return app.selection.has(hit.line);
+      default: return false;
+    }
   }
 
   function startGesture(p: Press): Gesture {
@@ -145,6 +163,12 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
         next = stretchHose(base,part,port,pointer.page);
         app.show(next);
       },finish() {app.commit(next);}};
+    }
+    // Shift+drag always draws a box, also when it starts on a part or a pipe. Shift+click changes the selection.
+    if (p.shift && p.button === 0 && !p.resize && !p.hose) return marqueeGesture(p.page);
+    if (!p.resize && onGroup(hit)) {
+      const anchor = hit.kind === "port" ? { kind: "part", id: hit.part } as const : hit.kind === "junction" ? { kind: "junction", id: hit.id } as const : null;
+      return moveGesture(app, p.page, app.selected(app.selection, app.canvasDoc), anchor);
     }
     const block=hit.kind==="part" && app.canvasDoc.parts.find(part=>part.id===hit.id);
     if (block && isUse(block) && insidePart(block,p.page)) return panGesture(p.client);
@@ -182,13 +206,18 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
         return connectGesture(app, own, hit.at);
       }
       case "junction": return dragSelection(p, hit.id, { kind: "junction", id: hit.id });
-      case "part": return dragSelection(p, hit.id, { kind: "part", id: hit.id });
+      case "part":
+        if (hit.name && !(app.selection.size > 1 && app.selection.has(hit.id))) {
+          app.select([hit.id]);
+          return nameGesture(app,hit.id);
+        }
+        return dragSelection(p, hit.id, { kind: "part", id: hit.id });
       case "line":
         // A line that is one of several selected items moves with them. Else its segment moves.
         if (app.selection.has(hit.id) && app.selection.size > 1) return dragSelection(p, hit.id, null);
-        app.select(p.shift ? [...app.selection, hit.id] : [hit.id]);
+        app.select([hit.id]);
         return segmentGesture(app, hit, p.page);
-      case "empty": return p.shift ? marqueeGesture(p.page) : panGesture(p.client);
+      case "empty": return panGesture(p.client);
     }
   }
 

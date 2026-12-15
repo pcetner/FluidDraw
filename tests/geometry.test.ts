@@ -117,7 +117,10 @@ describe("automatic routes", () => {
           if (bodiesApart) {
             const outA = dot(sub(route[1]!, route[0]!), pa.direction);
             const outB = dot(sub(route[route.length - 2]!, route[route.length - 1]!), pb.direction);
-            if (!(outA > 0 && outB > 0) || (route.length > 2 && (outA < STUB || outB < STUB))) {
+            // Two ports that face each other share the space between them.
+            const gap = dot(sub(pb.at, pa.at), pa.direction), facing = dot(pa.direction, pb.direction) === -1;
+            const stub = facing && gap > 0 ? Math.min(STUB, gap / 2) : STUB;
+            if (!(outA > 0 && outB > 0) || (route.length > 2 && (outA < stub || outB < stub))) {
               throw new Error(`${ta}@${aa}.${pa.name} -> ${tb}@${ab}.${pb.name} at ${dx},${dy}: bad stub: ${JSON.stringify(route)}`);
             }
             withStub++;

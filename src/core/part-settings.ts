@@ -1,4 +1,4 @@
-import type { Document, End, Part, Vec } from "./model";
+import type { Document, End, LabelSide, Part, Vec } from "./model";
 import { builtInType } from "./model";
 import { checkTank, clampPlace, legacyTank, tankBounds, tankSchema } from "./part-geometry";
 import { normalise, replacePart } from "./edit";
@@ -10,14 +10,22 @@ import { partType } from "./parts";
 import { equalData } from "./json";
 import { matchPorts } from "./port-renames";
 
-export type PartSettings = Pick<Part, "mirrored" | "tank" | "connectorName" | "symbolSize" | "visibleLength">;
+export type PartSettings = Pick<Part, "mirrored" | "tank" | "connectorName" | "symbolSize" | "visibleLength" | "namePosition">;
+export const nameSides: readonly LabelSide[] = ["above","below","left","right"];
+/** A change of the settings. "automatic" removes the side that the user chose for the name. */
+export type SettingsChange = Omit<PartSettings,"namePosition"> & {readonly namePosition?: LabelSide | "automatic"};
 
 export function readPartSettings(type: string | undefined, raw: Record<string, unknown>, keepCapacityText = false): PartSettings {
-  const { tank, symbolSize, connectorName, mirrored, visibleLength } = raw;
+  const { tank, symbolSize, connectorName, mirrored, visibleLength, namePosition } = raw;
   const settings: { -readonly [K in keyof PartSettings]: PartSettings[K] } = {};
   if (mirrored !== undefined) {
     if (typeof mirrored !== "boolean") throw new Error("Use true or false for the mirror setting.");
     settings.mirrored = mirrored;
+  }
+  if (namePosition !== undefined && namePosition !== "automatic") {
+    const side = nameSides.find(s => s === namePosition);
+    if (!side) throw new Error('"namePosition" must be "above", "below", "left", or "right". Remove it to place the name automatically.');
+    settings.namePosition = side;
   }
   if (tank !== undefined) {
     if (type !== "tank") throw new Error("Only a tank can have tank geometry.");
@@ -59,12 +67,14 @@ export function stretchHose(doc: Document, part: Part, port: string, to: Vec): D
   return normalise(replacePart(doc,{...rest,at:add(part.at,rotate([side*(length*5-half),0],part.angle)),...(length !== HOSE && {visibleLength:length})}));
 }
 
-export function configurePart(doc: Document, part: Part, settings: PartSettings, renamed: Readonly<Record<string,string>> = {}) {
+export function configurePart(doc: Document, part: Part, settings: SettingsChange, renamed: Readonly<Record<string,string>> = {}) {
   const type = builtInType(part.type,doc), tank = settings.tank;
+  const {namePosition: _side,...unplaced} = part;
+  const kept: Part = settings.namePosition === undefined ? part : unplaced;
   if (!tank) {
     if (Object.keys(renamed).length) throw new Error("Supply the changed tank ports when renaming a port.");
-    const {visibleLength,...rest} = part;
-    const base = settings.visibleLength === undefined ? part : rest;
+    const {visibleLength,...rest} = kept;
+    const base = settings.visibleLength === undefined ? kept : rest;
     return {doc:normalise(replacePart(doc,{...base,...readPartSettings(type,settings)})), message:""};
   }
   const previous = part.tank ?? legacyTank, bounds = tankBounds(tank);
@@ -79,7 +89,7 @@ export function configurePart(doc: Document, part: Part, settings: PartSettings,
   });
   const pickLook = tank.useLook === undefined && (tank.shape !== previous.shape || tank.doubleWall !== previous.doubleWall)
     && doc.library?.symbols.some(s => s.type === part.type && s.style === "custom");
-  let updated = {...part,...readPartSettings(type,{...settings,tank:{...tank,...(pickLook && {useLook:true}),ports}},tank.capacity === previous.capacity)};
+  let updated = {...kept,...readPartSettings(type,{...settings,tank:{...tank,...(pickLook && {useLook:true}),ports}},tank.capacity === previous.capacity)};
   const resized = tank.width !== previous.width || tank.height !== previous.height;
   if (!resized && !Object.keys(renamed).length && updated.mirrored === part.mirrored && equalData(ports,previous.ports)) {
     // Appearance and volume do not move endpoints or change hand-routed bends.

@@ -190,6 +190,7 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
   if (field === "library") return row("Changed the drawing library settings.");
   if (field === "children") return row("Changed the child schematics.");
   const display = (v: unknown, f: Schematic) => field === "fluid" ? f.fluids.find(fluid => fluid.id === v)?.name ?? "unspecified"
+    : field === "namePosition" ? String(v ?? "automatic")
     : field === "normal" ? positionName(f, d.id, v)
     : field === "style" ? styles.find(s => s.id === v)?.name ?? "unspecified"
     : field === "type" && typeof v === "string" ? partType(v, f.doc).name : value(v);
