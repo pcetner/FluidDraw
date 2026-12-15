@@ -80,6 +80,6 @@ export function vessel(t: TankGeometry, b: Rect, ports: readonly Port[]): Shape[
     if (Math.hypot(x-end[0],y-end[1]) > .001) shapes.push(line(p.at,end));
   }
   const level = (b.y0+b.y1)/2;
-  if (t.use === "holds-water") shapes.push(line([liner.x0,level],[liner.x1,level]));
+  if (t.holdsLiquid !== false) shapes.push(line([liner.x0,level],[liner.x1,level]));
   return shapes;
 }

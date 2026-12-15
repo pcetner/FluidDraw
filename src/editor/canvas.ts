@@ -5,7 +5,7 @@ import { dragPoint } from "./snap";
 import { sectionLayout } from "../core/section";
 import { collapseSections, updateSection } from "./section-actions";
 import { legacyTank, nearestTankPort } from "../core/part-geometry";
-import { configurePart } from "../core/part-settings";
+import { configurePart, stretchHose } from "../core/part-settings";
 import { noteBounds, replaceNote, resizeNote } from "../core/notes";
 import { rotate, sub, turn } from "../core/geometry";
 import type { Rect, Vec } from "../core/model";
@@ -47,6 +47,8 @@ interface Press {
   readonly pending: Pending | null;
   readonly copy: App["copy"];
   readonly resize?: string;
+  /** The port at the end of the selected hose whose handle is under the pointer. */
+  readonly hose?: string;
 }
 
 interface Raw { readonly client: Vec; readonly alt: boolean; readonly shift: boolean }
@@ -65,6 +67,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   let lastClick: { id: string; time: number; client: Vec } | null = null;
   let armed: { part: NewPart; plan: Plan | null } | null = null;
   let hoverKey = "";
+  let hoverDoc = app.canvasDoc;
   /** The last pointer position on the drawing area. A pending connection is drawn to it. */
   let pointer: Raw | null = null;
   /** True while a pointer with no button down is over the drawing area. */
@@ -132,6 +135,14 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
         next = updateSection(base,id,{box:{at:box.at,width:Math.max(20,2*Math.abs(x)),height:Math.max(20,2*Math.abs(y))}});
         app.show(next);
       },finish() {app.commit(next,[id]);}};
+    }
+    if (p.hose) {
+      const base = app.canvasDoc, part = base.parts.find(part => app.selection.has(part.id))!, port = p.hose;
+      let next = base;
+      return {cursor:part.angle % 180 ? "ns-resize" : "ew-resize",update(pointer) {
+        next = stretchHose(base,part,port,pointer.page);
+        app.show(next);
+      },finish() {app.commit(next);}};
     }
     const block=hit.kind==="part" && app.canvasDoc.parts.find(part=>part.id===hit.id);
     if (block && isUse(block) && insidePart(block,p.page)) return panGesture(p.client);
@@ -279,6 +290,11 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   app.before(() => {
     const pending = livePending();
     if (!pending) {
+      // A change such as opening a section moves the parts away from the marks of the last hover.
+      if (!wasPending && app.overlay.portDots.length && hoverDoc !== app.canvasDoc && !app.preview && hovering && pointer && !press && !runner.running && !app.armed) {
+        hoverKey = "";
+        hover(runner.pointer(pointer));
+      }
       if (!wasPending) return;
       // It ended. The cursor and the hover marks of the committed document come back.
       wasPending = false;
@@ -361,6 +377,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     const section = app.doc.sections?.length ? [...sectionLayout(app.doc).sections.values()].find(info =>
       !info.section.collapsed && !info.section.outline && inRect(p.page,info.footprint)) : undefined;
     app.hoverSection = section?.section.id ?? null;
+    hoverDoc = doc;
     const key = cursor + (under ?? "") + (app.hoverSection ?? "") + JSON.stringify(dots);
     if (key === hoverKey) return;
     hoverKey = key;
@@ -404,6 +421,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       pointerId: e.pointerId, button: e.button, client: p.client, page: p.page, shift: e.shiftKey,
       hit: e.button === 0 && !app.armed ? hitTest(app.canvasDoc, p.page, app.view.scale, app.labels, app.selection) : { kind: "empty" },
       pending: livePending(), copy: app.copy, resize:target?.getAttribute("data-section-resize") ?? undefined,
+      hose:target?.getAttribute("data-hose-end") ?? undefined,
     };
     track(rawOf(e));   // a tap has no hover before it
   });

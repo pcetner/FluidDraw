@@ -8,6 +8,7 @@ import { defaultTank, legacyTank, nextTankPort, sides } from "../core/part-geome
 import { tankLooks, usesTankLook } from "../core/tank-looks";
 import { controls, fields, partOptions } from "../core/part-types/fields";
 import { partType } from "../core/parts";
+import { HOSE } from "../core/part-types/water-system";
 import { svg, symbol } from "./symbol";
 import { colorControl } from "./color-control";
 import { configurePart, connectorPartners } from "../core/part-settings";
@@ -114,7 +115,7 @@ function tankChoices(current: () => TankGeometry, inherited: boolean, pick: (sha
   for (const shape of keys) {
     const b = button(""), horizontal = shape === "horizontal" || shape === "flat-ends";
     const type = partType({type:"tank",tank:{...defaultTank,shape,doubleWall:t.doubleWall,
-      width:horizontal ? 9 : 6,height:horizontal ? 5 : 8,ports:[],use:t.use}});
+      width:horizontal ? 9 : 6,height:horizontal ? 5 : 8,ports:[],...(t.holdsLiquid === false && {holdsLiquid:false})}});
     b.tabIndex = -1;
     b.id = "tank-look-"+shape;
     b.setAttribute("role","radio");
@@ -223,11 +224,14 @@ export function partProperties(app: App, page: Page, part: Part, values: HTMLEle
     else box.append(element("p","note","Give another off-page connector the same name to join the paths."));
   } else if (builtin === "reverse-osmosis-unit") {
     box.append(element("h4","","Ports"),element("p","note",
-      "Water enters at Feed. Treated water leaves at Product. Reject and Flush have separate connections."));
+      "Liquid enters at Feed, and the treated liquid leaves at Product. Reject and Flush have separate connections."));
   } else if (builtin === "aodd-pump") {
     box.append(element("h4","","Ports"),element("p","note","Liquid flows from in to out. Connect compressed air to the air inlet."));
   } else if (builtin === "three-way-ball-valve") {
     box.append(element("h4","","Ports"),element("p","note","The common port connects to A or B in the selected position."));
+  } else if (builtin === "flexible-hose") {
+    box.append(input("Visible length in grid steps",part.visibleLength ?? HOSE,v => save({visibleLength:Number(v)})),
+      element("p","note","You can also drag the square at an end of the hose. This changes only the drawing. Type the real length in Hose length."));
   } else if (builtin === "filter") {
     box.append(element("h4","","Ports"),element("p","note","Flow passes from in to out. Connect a gauge or a vent to the top port as needed."));
   } else if (builtin === "differential-pressure-sensor") {
@@ -259,14 +263,13 @@ export function partProperties(app: App, page: Page, part: Part, values: HTMLEle
     const main = element("section","drawing-properties");
     main.dataset.owner = box.dataset.owner;
     main.append(capacity,check(controls.showCapacity,!!t.showCapacity,showCapacity => edit({showCapacity})),
-      select(controls.use,[["holds-water","Holds water"],["washed","Washed"]],t.use,use => edit({use})));
+      check(controls.holdsLiquid,t.holdsLiquid !== false,holds => edit({holdsLiquid:holds})));
     box.append(levelFields(app,[part]),input("Width in grid steps",t.width,v => edit({width:Number(v)})),
       input("Height in grid steps",t.height,v => edit({height:Number(v)})),
       tankChoices(tank,inherited,shape => chooseLook({shape})),check("Double wall",!!t.doubleWall,doubleWall => chooseLook({doubleWall})),
       ...(app.style !== "custom" ? [element("p","note","These looks apply in the FluidDraw symbol style.")]
         : inherited ? [element("p","note","This tank uses the library symbol. Choose a look to change this tank.")] : []));
-    if (t.use === "washed") box.append(element("p","note",levelOf(app.states,app.stateId,part.id) === undefined
-      ? "This tank ends a fluid path. It has no standing water." : "This tank ends a fluid path."));
+    if (t.holdsLiquid === false) main.append(element("p","note","This vessel drains at once, for example a wash chamber or a sink. Its ports share no liquid."));
     const details = element("details");
     details.open = true;
     details.append(element("summary","","Tank ports"));

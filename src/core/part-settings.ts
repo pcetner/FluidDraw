@@ -1,17 +1,19 @@
-import type { Document, End, Part } from "./model";
+import type { Document, End, Part, Vec } from "./model";
 import { builtInType } from "./model";
 import { checkTank, clampPlace, legacyTank, tankBounds, tankSchema } from "./part-geometry";
 import { normalise, replacePart } from "./edit";
 import { partOptions } from "./part-types/fields";
 import { readCapacity, writeValue } from "./units";
-import { add, inRect, partBounds, partPorts, portPosition } from "./geometry";
+import { add, inRect, partBounds, partPorts, portPosition, rotate, sub, turn } from "./geometry";
+import { HOSE, MAX_HOSE } from "./part-types/water-system";
+import { partType } from "./parts";
 import { equalData } from "./json";
 import { matchPorts } from "./port-renames";
 
-export type PartSettings = Pick<Part, "mirrored" | "tank" | "connectorName" | "symbolSize">;
+export type PartSettings = Pick<Part, "mirrored" | "tank" | "connectorName" | "symbolSize" | "visibleLength">;
 
 export function readPartSettings(type: string | undefined, raw: Record<string, unknown>, keepCapacityText = false): PartSettings {
-  const { tank, symbolSize, connectorName, mirrored } = raw;
+  const { tank, symbolSize, connectorName, mirrored, visibleLength } = raw;
   const settings: { -readonly [K in keyof PartSettings]: PartSettings[K] } = {};
   if (mirrored !== undefined) {
     if (typeof mirrored !== "boolean") throw new Error("Use true or false for the mirror setting.");
@@ -19,10 +21,11 @@ export function readPartSettings(type: string | undefined, raw: Record<string, u
   }
   if (tank !== undefined) {
     if (type !== "tank") throw new Error("Only a tank can have tank geometry.");
-    const {useLook,doubleWall,capacity,showCapacity,...geometry} = tankSchema.read(tank, "the tank");
+    const {useLook,doubleWall,capacity,showCapacity,use,holdsLiquid,...geometry} = tankSchema.read(tank, "the tank");
     const volume = capacity === undefined ? undefined : readCapacity(capacity);
     settings.tank = {...geometry, ...(useLook !== undefined && {useLook}), ...(doubleWall !== undefined && {doubleWall}),
-      ...(volume && {capacity:keepCapacityText ? capacity : writeValue(volume)}), ...(showCapacity !== undefined && {showCapacity})};
+      ...(volume && {capacity:keepCapacityText ? capacity : writeValue(volume)}), ...(showCapacity !== undefined && {showCapacity}),
+      ...((holdsLiquid ?? use !== "washed") ? {} : {holdsLiquid:false})};
     checkTank(settings.tank);
   }
   if (symbolSize !== undefined) {
@@ -31,6 +34,12 @@ export function readPartSettings(type: string | undefined, raw: Record<string, u
     if (symbolSize !== "normal" && symbolSize !== "small" && !(type !== "pressure-gauge" && symbolSize === "smallest"))
       throw new Error(type === "pressure-gauge" ? "Choose Normal or Small for a pressure gauge." : "Choose Normal, Small, or Smallest for a ball valve.");
     settings.symbolSize = symbolSize;
+  }
+  if (visibleLength !== undefined) {
+    if (type !== "flexible-hose") throw new Error("Only a flexible hose has a visible length.");
+    if (typeof visibleLength !== "number" || !Number.isInteger(visibleLength / 2) || visibleLength < 2 || visibleLength > MAX_HOSE)
+      throw new Error(`Give the visible length as an even number of grid steps from 2 to ${MAX_HOSE}.`);
+    if (visibleLength !== HOSE) settings.visibleLength = visibleLength;
   }
   if (connectorName !== undefined) {
     if (type !== "off-page-connector" || typeof connectorName !== "string" || connectorName !== connectorName.trim()
@@ -41,11 +50,22 @@ export function readPartSettings(type: string | undefined, raw: Record<string, u
   return settings;
 }
 
+/** Move one end of a hose along its axis. The other end stays in its place. */
+export function stretchHose(doc: Document, part: Part, port: string, to: Vec): Document {
+  const side = Math.sign(partType(part,doc).ports.find(p => p.name === port)!.at[0]);
+  const half = (part.visibleLength ?? HOSE) * 5, along = rotate(sub(to,part.at),turn(0,-part.angle))[0] * side;
+  const length = Math.max(2,Math.min(MAX_HOSE,Math.round((along+half)/20)*2));
+  const {visibleLength: _old,...rest} = part;
+  return normalise(replacePart(doc,{...rest,at:add(part.at,rotate([side*(length*5-half),0],part.angle)),...(length !== HOSE && {visibleLength:length})}));
+}
+
 export function configurePart(doc: Document, part: Part, settings: PartSettings, renamed: Readonly<Record<string,string>> = {}) {
   const type = builtInType(part.type,doc), tank = settings.tank;
   if (!tank) {
     if (Object.keys(renamed).length) throw new Error("Supply the changed tank ports when renaming a port.");
-    return {doc:normalise(replacePart(doc,{...part,...readPartSettings(type,settings)})), message:""};
+    const {visibleLength,...rest} = part;
+    const base = settings.visibleLength === undefined ? part : rest;
+    return {doc:normalise(replacePart(doc,{...base,...readPartSettings(type,settings)})), message:""};
   }
   const previous = part.tank ?? legacyTank, bounds = tankBounds(tank);
   const oldForNew = matchPorts(previous.ports,tank.ports,renamed);

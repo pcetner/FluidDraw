@@ -106,7 +106,7 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 
 const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "drawingNotes", "sections", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
-const PART_PROPERTIES = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "parentPort"];
+const PART_PROPERTIES = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "visibleLength", "parentPort"];
 const PART = [...PART_PROPERTIES,...PART_FIELDS];
 const FLUID = ["id", "name", "letter", "color"];
 const NAMING = ["style", "letters", "area"];
@@ -212,7 +212,7 @@ function partText(part: Part, doc: Document): string {
     ["at", position(part.at)],
     ...(part.angle ? [["angle", String(part.angle)] as const] : []),
     ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
-    ...(["mirrored","tank","connectorName","symbolSize","parentPort"] as const).flatMap((key): Pair[] =>
+    ...(["mirrored","tank","connectorName","symbolSize","visibleLength","parentPort"] as const).flatMap((key): Pair[] =>
       part[key] === undefined ? [] : [[key, compact(part[key] as unknown as Json)]]),
     ...valueFields(part, keys), ...unknown(part, PART_PROPERTIES, keys),
   ]);

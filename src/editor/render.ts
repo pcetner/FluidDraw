@@ -275,6 +275,12 @@ function removedItems(view: RevisionComparison, selected: ReadonlySet<string>, p
 }
 
 const TOGGLE = 18;
+function title(text: string): SVGElement {
+  const node = svg("title");
+  node.textContent = text;
+  return node;
+}
+
 /** The top left corner of the button that opens or collapses a section: a place at a corner of the section that covers no part and no text, and no pipe if possible. */
 function togglePlace(r: Rect, px: number, taken: readonly Rect[], pipes: readonly Rect[]): Vec {
   const size = TOGGLE*px, over = px, gap = 4*px, left = r.x0-over, right = r.x1-size+over;
@@ -351,6 +357,13 @@ export function render(layers: Layers, scene: Scene): Label[] {
     if (builtInType(part.type,doc) === "tank" && !scene.revision) {
       for (const port of partPorts(part,doc)) marks.push(pen.draw("circle",{cx:port.at[0],cy:port.at[1],r:PORT_R*px,class:"port-dot","data-port":port.name}));
     }
+    if (selection.size === 1 && builtInType(part.type,doc) === "flexible-hose" && !scene.revision) {
+      // Drag a handle to change the visible length. It lies beside the port, so that the port can still start a pipe.
+      const upright = part.angle % 180 === 0, off = 14*px;
+      for (const port of partPorts(part,doc)) marks.push(svg("rect",{"data-hose-end":port.name,width:8*px,height:8*px,
+        x:port.at[0]-4*px+(upright ? 0 : off),y:port.at[1]-4*px+(upright ? off : 0),class:"section-resize",style:"cursor:"+(upright ? "ew-resize" : "ns-resize")},
+        [title("Drag to change the visible length")]));
+    }
     const b = partBounds(part, doc), gap = HALO_GAP * px;
     marks.push(pen.draw("rect", {
       x: b.x0 - gap, y: b.y0 - gap, width: b.x1 - b.x0 + 2 * gap, height: b.y1 - b.y0 + 2 * gap, rx: HALO_ROUND * px, class: "halo",
@@ -425,9 +438,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   for (const dot of overlay.portDots) {
     const attrs = {cx: dot.at[0], cy: dot.at[1], r: (dot.hot ? HOT_PORT_R : PORT_R) * px, class: classes("port-dot", dot.hot && "hot")};
     if (!dot.hot || !dot.label) { marks.push(pen.draw("circle",attrs)); continue; }
-    const title = svg("title");
-    title.textContent = dot.label;
-    marks.push(svg("circle",{...attrs,"pointer-events":"all",style:"cursor:crosshair"},[title]));
+    marks.push(svg("circle",{...attrs,"pointer-events":"all",style:"cursor:crosshair"},[title(dot.label)]));
   }
   const hovered = overlay.portNames && doc.parts.find(part => part.id === overlay.portNames);
   // A part with two plain ports shows its direction in its symbol, so it has no port names.

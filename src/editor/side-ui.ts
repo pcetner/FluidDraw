@@ -13,17 +13,17 @@ import { withEndUse } from "../core/values";
 import { keepPropertyControl, levelFields, noteProperties, partProperties } from "./drawing-properties-ui";
 import { selectedUse } from "./child-actions";
 import { parentPortField } from "./child-ui";
-import { configurePart, connectorPartners } from "../core/part-settings";
+import { connectorPartners } from "../core/part-settings";
 import { openSymbol } from "./open-symbol-ui";
 import type { Part } from "../core/model";
 import { builtInType, findLine, findPart } from "../core/model";
 import { partBounds } from "../core/geometry";
-import { deleteSelection, showItem, turnSelection } from "./actions";
+import { deleteSelection, flipSelection, showItem, turnSelection } from "./actions";
 import type { Page } from "./actions";
 import type { App } from "./app";
 import type { NoticeOptions } from "./chrome";
 import { afterPanelClick, button, byId, element, focusIn, keepFocus } from "./dom";
-import { iconButton } from "./icons";
+import { icon, iconButton } from "./icons";
 import { TIGHT, clearOf } from "./layout";
 import { PART_NAME_MESSAGES, chooseFluid, fluidChoices, labelOf, renamePart, useSuggestedName } from "./name-actions";
 import { menuLine, openMenu, seg } from "./overlay-ui";
@@ -161,6 +161,16 @@ export function installSide(app: App, host: SideHost): void {
       left.addEventListener("click", () => turnSelection(app, -90));
       right.addEventListener("click", () => turnSelection(app, 90));
       footer.append(left, right);
+      const flips = element("div","flip-row");
+      for (const [key,label,name,axis] of [["flip-horizontal","Flip left to right","mirrorX","horizontal"],["flip-vertical","Flip top to bottom","mirrorY","vertical"]] as const) {
+        const flip = button("text","",keyHint(key,label));
+        flip.dataset.key = key;
+        flip.setAttribute("aria-label",label);
+        flip.append(icon(name),label);
+        flip.addEventListener("click",() => flipSelection(app,axis));
+        flips.append(flip);
+      }
+      footer.prepend(flips);
     }
     const remove = iconButton("trash", keyHint("delete","Delete"));
     remove.dataset.key = "delete";
@@ -287,12 +297,6 @@ export function installSide(app: App, host: SideHost): void {
           const part = findPart(app.doc,partId);
           if (part) void openSymbol(app,part.type,() => side.querySelector<HTMLElement>('[data-key="edit-symbol"]')?.focus());
         });
-        const mirror = iconButton("mirrorX","Mirror the part across its local vertical axis.");
-        mirror.addEventListener("click",() => {
-          const part = findPart(app.doc,partId);
-          if (part) app.commit(configurePart(app.doc,part,{mirrored:!part.mirrored}).doc);
-        });
-        footer.prepend(mirror);
         footer.append(edit);
         side.append(footer);
         break;
@@ -443,7 +447,7 @@ export function installSide(app: App, host: SideHost): void {
     const sectionChanged = sectionDoc !== details;
     const next = JSON.stringify(compared
       ? ["compare", compared.from.name, compared.to.name, compared.differences.map((d) => [d.part.id, d.text])]
-      : [details ? model?.kind : model, details ? undefined : app.doc.sections, tankView, levels, options.get().bindings, model?.kind==="line" ? [model.line.from,model.line.to] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
+      : [details ? model?.kind : model, details ? undefined : app.doc.sections, tankView, levels, options.get().bindings, model?.kind==="line" ? [model.line.from,model.line.to] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.visibleLength,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
         field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
         : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
     if (next !== key || sectionChanged) {

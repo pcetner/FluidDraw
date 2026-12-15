@@ -119,7 +119,7 @@ function network(file: Schematic, state: string) {
     if (pos?.role === "stop") continue;
     if (builtin === "tank") {
       for (const port of ports) fixed.set(key(port),1);
-      if (part.tank?.use!=="washed") for (const port of ports.slice(1)) groups.join(key(ports[0]!),key(port));
+      if (part.tank?.holdsLiquid !== false) for (const port of ports.slice(1)) groups.join(key(ports[0]!),key(port));
       continue;
     }
     if (builtin === "off-page-connector") {

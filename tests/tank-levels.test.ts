@@ -25,7 +25,7 @@ it("reads, writes and describes fixed and timed levels without changing older fi
   expect(checkedWrite(file).ok).toBe(true);
   expect(load(write(file)).states).toEqual(file.states);
   expect(describe(file)).toContain('In "Drain Reject", Reject goes from 90% to 10% full in 10 seconds.');
-  const washed = {...reject,tank:{...defaultTank,use:"washed" as const}};
+  const washed = {...reject,tank:{...defaultTank,holdsLiquid:false}};
   const clean = {...file,doc:{...file.doc,parts:[product,washed]}};
   expect(checkedWrite(clean).ok).toBe(true);
   expect(renderSvg(clean,"drain")).toContain('id="tank-clip-reject"');
@@ -63,14 +63,13 @@ it("keeps the level in revisions and reports changes in the open state",() => {
   expect(edited([{...op,level:null}],next).states[0]?.levels?.reject).toBeUndefined();
   expect(operations(file,[{...op,level:{...drain,seconds:-1}}]).ok).toBe(false);
 });
-it("eases to the starting level, drains at a steady rate, and holds the end",() => {
-  for (const [t,value,moving] of [[0,10,true],[0.3,50,true],[0.6,90,true],[5.6,50,true],[10.6,10,false],[1000,10,false]] as const) {
-    const sample = levelAt(drain,10,t);
+it("shows the starting level at once, drains at a steady rate, and holds the end",() => {
+  for (const [t,value,moving] of [[0,90,true],[5,50,true],[10,10,false],[1000,10,false]] as const) {
+    const sample = levelAt(drain,t);
     expect(sample.percent).toBeCloseTo(value);
     expect(sample.moving).toBe(moving);
   }
-  expect(levelAt(80,0,0.3)).toEqual({percent:40,moving:true});
-  expect(levelAt(80,0,1)).toEqual({percent:80,moving:false});
+  expect(levelAt(80,0)).toEqual({percent:80,moving:false});
 });
 for (const shape of Object.keys(tankLooks) as TankGeometry["shape"][]) it("clips "+shape+" to its displayed shell at each angle and mirror",() => {
   for (const doubleWall of [false,true]) for (const mirrored of [false,true]) for (const angle of [0,90,180,270] as const) {

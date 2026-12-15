@@ -1,5 +1,5 @@
 import type { Level } from "../core/levels";
-import { endLevel, levelAt } from "../core/levels";
+import { levelAt } from "../core/levels";
 import { animationFactor } from "./options";
 
 interface Track {
@@ -7,7 +7,6 @@ interface Track {
   key: string;
   value: Level;
   start: number;
-  previous: number;
   bottom: number;
   height: number;
 }
@@ -32,10 +31,7 @@ export class TankMotion {
       const key = JSON.stringify([state,replay,data.levelState,data.levelValue]);
       if (old?.key === key) next.set(path,{...old,node,bottom:Number(data.levelBottom),height:Number(data.levelHeight)});
       else {
-        const value = JSON.parse(data.levelValue!) as Level;
-        const previous = old ? levelAt(old.value,old.previous,(now-old.start)/1000).percent
-          : typeof value === "number" ? value : value.from;
-        next.set(path,{node,key,value,start:now,previous,bottom:Number(data.levelBottom),height:Number(data.levelHeight)});
+        next.set(path,{node,key,value:JSON.parse(data.levelValue!) as Level,start:now,bottom:Number(data.levelBottom),height:Number(data.levelHeight)});
       }
     }
     this.tracks = next;
@@ -47,8 +43,8 @@ export class TankMotion {
     this.frame = 0;
     let moving = false;
     for (const t of this.tracks.values()) {
-      if (animationFactor() === 0) {t.previous=endLevel(t.value); t.start=-Infinity;}
-      const sample = levelAt(t.value,t.previous,(now-t.start)/1000);
+      if (animationFactor() === 0) t.start=-Infinity;
+      const sample = levelAt(t.value,(now-t.start)/1000);
       if (String(sample.percent) !== t.node.dataset.levelPercent) {
         t.node.dataset.levelPercent = String(sample.percent);
         t.node.setAttribute("visibility",sample.percent === 0 ? "hidden" : "visible");

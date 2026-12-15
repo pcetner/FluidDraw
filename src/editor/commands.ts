@@ -43,6 +43,8 @@ export const commands = [
   command("delete","Delete the selection",edit,"Delete|Backspace"),
   command("turn-left","Turn left",edit,"["),
   command("turn-right","Turn right",edit,"]"),
+  command("flip-horizontal","Flip left to right",edit,"Shift+H"),
+  command("flip-vertical","Flip top to bottom",edit,"Shift+V"),
   command("context","Open the selection menu",edit,"ContextMenu|Shift+F10"),
   command("copy-line-data","Copy line data",edit,"Mod+Shift+C","drawing",duringCopy),
   command("switch","Change the selected part's position",states,"O"),

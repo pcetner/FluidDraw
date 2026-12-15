@@ -24,7 +24,8 @@ export interface TankGeometry {
   readonly useLook?: boolean;
   readonly capacity?: string;
   readonly showCapacity?: boolean;
-  readonly use: "holds-water" | "washed";
+  /** False for a vessel that drains at once, such as a wash chamber or a sink. Its ports then share no liquid. */
+  readonly holdsLiquid?: boolean;
   readonly ports: readonly TankPort[];
 }
 
@@ -44,6 +45,8 @@ export interface Part extends Pick<Values, Exclude<keyof Values,"material" | "pr
   readonly tank?: TankGeometry;
   readonly symbolSize?: "normal" | "small" | "smallest";
   readonly connectorName?: string;
+  /** The length of a hose on the drawing, as an even number of grid steps. It says nothing about the real length. */
+  readonly visibleLength?: number;
   /**
    * The position of the hardware with no signal and no power, for example
    * "open" for a normally open (NO) valve. It does not depend on the state.

@@ -3,6 +3,7 @@
 
 import { cleanSections, sectionSource } from "./section";
 import { GRID } from "./geometry";
+import { isUse } from "./child-geometry";
 import type { Angle, Document, End, Line, Part, Selection, Vec } from "./model";
 import { joinValues, splitValues } from "./values";
 import { offersNormal } from "./part-types/fields";
@@ -100,6 +101,20 @@ export function turnParts(doc: Document, ids: readonly string[], by: 90 | -90): 
   return normalise({
     ...doc,
     parts: doc.parts.map((p) => (chosen.has(p.id) ? { ...p, angle: turn(p.angle, by) } : p)),
+  });
+}
+
+/** Flip each part in its place: left to right, or top to bottom, as the page shows it. */
+export function flipParts(doc: Document, ids: readonly string[], axis: "horizontal" | "vertical"): Document {
+  const chosen = new Set(ids);
+  if (!doc.parts.some((p) => chosen.has(p.id) && !isUse(p))) return doc;
+  return normalise({
+    ...doc,
+    parts: doc.parts.map((p) => {
+      if (!chosen.has(p.id) || isUse(p)) return p;
+      const { mirrored, ...rest } = p;
+      return { ...rest, angle: turn(axis === "horizontal" ? 0 : 180, -p.angle), ...(!mirrored && { mirrored: true }) };
+    }),
   });
 }
 

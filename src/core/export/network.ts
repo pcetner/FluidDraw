@@ -58,7 +58,7 @@ export function systemsOf(file: Schematic, parent = file): System[] {
   function circuit(part: Part, port: string): string {
     const type = builtInType(part.type, doc);
     if (type === "off-page-connector" && part.connectorName) return connectorKey(part);
-    const path = type === "tank" && part.tank?.use !== "washed" ? "" : sharedPorts(partType(part, doc), port)[0]!;
+    const path = type === "tank" && part.tank?.holdsLiquid !== false ? "" : sharedPorts(partType(part, doc), port)[0]!;
     return portKey(part.id, path);
   }
   for (const line of doc.lines) {

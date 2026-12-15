@@ -221,6 +221,9 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 #side h4{font-size:13px;font-weight:600;margin:0 0 7px;display:flex;align-items:center;justify-content:space-between;min-height:20px}
 #side>footer{border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:4px;align-items:center}
 #side>header+footer{border-top:0}
+#side>footer:has(.flip-row){flex-wrap:wrap}
+.flip-row{display:flex;justify-content:space-between;width:100%}
+.flip-row .text{font-size:12px;padding:0 6px;gap:5px}
 .rows{margin:0 -7px}
 .seg+.rows{margin-top:7px}
 .rows>li>button,.rows>li>.r{display:flex;width:100%;align-items:baseline;gap:8px;min-height:28px;padding:4px 7px;border-radius:6px}

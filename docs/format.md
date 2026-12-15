@@ -7,7 +7,7 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, drawingNotes, sections, parts, junctions, lines, states, revisions, children, library |
 | Last identifiers | part, junction, line, state |
 | Fluid | id, name, letter, color |
-| Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, parentPort, size, pressureRating, length, makerModel, ratedFlow, ratedHead, dischargePressure, setPressure, pressureRange, temperatureRange, flowRange, levelRange, conductivityRange, filterRating, bore, largeEndSize, smallEndSize |
+| Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, visibleLength, parentPort, size, pressureRating, length, makerModel, ratedFlow, ratedHead, dischargePressure, setPressure, pressureRange, temperatureRange, flowRange, levelRange, conductivityRange, filterRating, bore, largeEndSize, smallEndSize |
 | Section | id, name, members, outline, collapsed, box, portNames, bends |
 | Note | id, kind, at, width, height, fill, stroke, weight, dashed, noOutline, textPosition, textSize, text, layer |
 | Junction | id, at |
@@ -78,7 +78,7 @@ Set a mark with `{"op":"set_line","line":"l3","toUse":"supply"}`. Use `fromUse` 
 
 The pressure reducing valve (`PRV`, or `PCV` in ISA naming) regulates pressure at `out`. Fluid enters at `in`. The valve adjusts itself and has no selectable position.
 
-The last chance filter fits in a pipe through `in` and `out`. All four ports share one fluid path. Either gauge port can stay open.
+The wye strainer (`last-chance-filter`) fits in a pipe through `in` and `out`. All four ports share one fluid path. Either gauge port can stay open.
 
 The air-operated double diaphragm (AODD) pump keeps its air inlet separate from its liquid inlet and outlet. The three-way ball valve connects common to the selected leg. All three ports share one fluid. The orifice restricts flow. The muffler vents to the room and ends the path.
 
@@ -86,9 +86,11 @@ The automated ball valve has the same symbol sizes and positions as the ball val
 
 The reverse osmosis unit fits in a pipe through `RO in` and `RO out`. Point at the unit to see Feed, Product, Reject and Flush beside their ports. All four ports share one fluid setting. Connect or cap `Reject` and `Flush` to clear their open-port warnings.
 
-Set the optional boolean `mirrored` to reflect a part across its local vertical axis before rotation. Text stays readable. The hose reel has an inlet at the hub and an outlet on its border.
+Set the optional boolean `mirrored` to reflect a part across its local vertical axis before rotation. Text stays readable. The page flips a part left to right or top to bottom with `mirrored` and `angle` together.
 
-The optional part field `tank` contains `width` and `height` in whole grid steps (2 through 1000). At zero rotation the left and top edges are minus half the corresponding dimension, rounded toward zero in grid steps. Choose a `shape` from `box` (closed box), `vertical` (low dome), `dished` (domed top and bottom), `cone` (cone bottom), `basin` (open basin), `horizontal` (slightly rounded ends), and `flat-ends` (horizontal with flat ends). Set `doubleWall` to true for an inner wall in the FluidDraw style. If the drawing replaces the tank symbol in its library, choosing a look for one tank sets `useLook` to true. Older tanks keep the library symbol until a look is chosen. Set `use` to `holds-water` or `washed`. Both uses end a fluid path. Each entry in `ports` has a unique `name`, a `side` (top, bottom, left, or right), and a signed integer `place` in grid steps from the part origin along that side. Positive offsets go right or down before rotation. A tank without this object keeps its original symbol and ports.
+The optional part field `visibleLength` sets the length of a `flexible-hose` on the drawing, as an even number of grid steps from 2 to 200. Without the field it is 4. It does not change the value `length`. The hose reel has an inlet at the hub and an outlet on its border.
+
+The optional part field `tank` contains `width` and `height` in whole grid steps (2 through 1000). At zero rotation the left and top edges are minus half the corresponding dimension, rounded toward zero in grid steps. Choose a `shape` from `box` (closed box), `vertical` (low dome), `dished` (domed top and bottom), `cone` (cone bottom), `basin` (open basin), `horizontal` (slightly rounded ends), and `flat-ends` (horizontal with flat ends). Set `doubleWall` to true for an inner wall in the FluidDraw style. If the drawing replaces the tank symbol in its library, choosing a look for one tank sets `useLook` to true. Older tanks keep the library symbol until a look is chosen. Set `holdsLiquid` to false for a vessel that drains at once, such as a wash chamber or a sink. Its ports then share no liquid. Without the field, the tank holds liquid. Every tank ends a fluid path. An earlier file can have `use` in its place: `washed` is read as `holdsLiquid` false, and `holds-water` as true. Each entry in `ports` has a unique `name`, a `side` (top, bottom, left, or right), and a signed integer `place` in grid steps from the part origin along that side. Positive offsets go right or down before rotation. A tank without this object keeps its original symbol and ports.
 
 The optional `capacity` is a volume such as `"5,000 gal"`, `"950 L"`, or `"8 m³"`. A bare number in a file or tool call uses US gallons. Set `showCapacity` to true to show the value in its saved unit. Omit `capacity` in the replacement tank object to clear it. The rendering tool accepts `units` (`as typed`, `metric`, or `US`), or `--units` on the command line.
 

@@ -21,15 +21,9 @@ export function levelText(value: Level | undefined): string {
   return typeof value === "number" ? value+"%" : value.from+"% to "+value.to+"% in "+duration(value.seconds);
 }
 
-/** Sample a transition at elapsed seconds. Only the short move into the state eases in and out. */
-export function levelAt(value: Level, previous: number, elapsed: number) {
-  const first = typeof value === "number" ? value : value.from;
-  const lead = previous === first ? 0 : 0.6;
-  if (elapsed < lead && lead > 0) {
-    const t = Math.max(0,elapsed/lead);
-    return {percent:previous+(first-previous)*t*t*(3-2*t),moving:true};
-  }
-  if (typeof value !== "number" && first !== value.to && elapsed-lead < value.seconds)
-    return {percent:first+(value.to-first)*Math.max(0,elapsed-lead)/value.seconds,moving:true};
+/** Sample a level at elapsed seconds. A state shows its first level at once, so that only a timed change moves. */
+export function levelAt(value: Level, elapsed: number) {
+  if (typeof value !== "number" && value.from !== value.to && elapsed < value.seconds)
+    return {percent:value.from+(value.to-value.from)*Math.max(0,elapsed)/value.seconds,moving:true};
   return {percent:endLevel(value),moving:false};
 }

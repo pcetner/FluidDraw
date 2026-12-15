@@ -156,7 +156,7 @@ export const nameStyles: readonly NameStyle[] = [
       + "A part on a line with no fluid has no first letter. A muffler and an orifice always use only their own letters.",
     fluid: true,
     noFluid: ["muffler", "orifice"],
-    letters: { ...earlierLetters, "pump": "P", "aodd-pump": "P", "ball-valve": "V", "automated-ball-valve": "V", "three-way-ball-valve": "V" },
+    letters: { ...earlierLetters, "pump": "P", "aodd-pump": "P", "ball-valve": "V", "automated-ball-valve": "V", "three-way-ball-valve": "V", "last-chance-filter": "STR" },
     notes: {},
     form: hyphenForm,
   },

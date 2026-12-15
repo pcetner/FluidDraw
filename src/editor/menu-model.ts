@@ -7,7 +7,7 @@ import { canPaste, copySelection, duplicateSection, paste } from "./clipboard";
 import { collapseSections, makeSection, selectedOutline, selectedSection, ungroup } from "./section-actions";
 import type { PartTypeId, Role, Vec } from "../core/model";
 import { groupsOf, typesIn } from "../core/parts";
-import { deleteSelection, selectAll, turnSelection } from "./actions";
+import { deleteSelection, flipSelection, selectAll, turnSelection } from "./actions";
 import type { App } from "./app";
 import type { Hit } from "./hit";
 import type { IconName } from "./icons";
@@ -148,6 +148,8 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
       entries.push(
         { kind: "item", id: "turn-right", label: "Turn right", icon: "turnr", keys: keyText("turn-right"), run: () => turnSelection(app, 90) },
         { kind: "item", id: "turn-left", label: "Turn left", icon: "turnl", keys: keyText("turn-left"), run: () => turnSelection(app, -90) },
+        { kind: "item", id: "flip-horizontal", label: "Flip left to right", icon: "mirrorX", keys: keyText("flip-horizontal"), run: () => flipSelection(app, "horizontal") },
+        { kind: "item", id: "flip-vertical", label: "Flip top to bottom", icon: "mirrorY", keys: keyText("flip-vertical"), run: () => flipSelection(app, "vertical") },
       );
       if (selected.lines.length > 0) entries.push(route());
       if (host.editSymbol && app.selection.size === 1) entries.push({ kind:"item", id:"edit-symbol", label:"Edit symbol", icon:"pen", run:()=>host.editSymbol!(target.id) });

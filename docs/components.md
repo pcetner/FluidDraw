@@ -4,9 +4,9 @@ Each entered value appears in the drawing description and in the DEXPI and Prote
 | --- | --- | --- |
 | Pump | Rated flow, Rated head, Pressure rating, Maker and model | Checks compare operating pressure with the rating. Rated flow and head set the EPANET pump curve. |
 | AODD pump | Rated flow, Discharge pressure, Maker and model | Discharge pressure checks ratings at the outlet. |
-| Tank | Capacity, Show the capacity on the drawing, Use, Pressure rating, Maker and model, Drawing controls | Checks compare operating pressure with the rating. Capacity and its switch label the symbol. Use controls flow. Level, dimensions, shape, walls and ports control the drawing. |
+| Tank | Capacity, Show the capacity on the drawing, Holds liquid, Pressure rating, Maker and model, Drawing controls | Checks compare operating pressure with the rating. Capacity and its switch label the symbol. Holds liquid controls flow. Level, dimensions, shape, walls and ports control the drawing. |
 | Filter | Filter rating, Size, Pressure rating, Maker and model | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. |
-| Last chance filter | Filter rating, Size, Pressure rating, Maker and model | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. |
+| Wye strainer | Filter rating, Size, Pressure rating, Maker and model | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. |
 | Water softener | Rated flow, Size, Maker and model | Size supplies the port diameter when the pipe has no size. |
 | Reverse osmosis unit | Rated flow, Maker and model | Description and plant exports. |
 | Ball valve | Size, Pressure rating, Maker and model, Symbol size | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. Symbol size changes the drawing. |
@@ -24,7 +24,7 @@ Each entered value appears in the drawing description and in the DEXPI and Prote
 | Level transmitter | Range, Size, Maker and model | Size supplies the port diameter when the pipe has no size. |
 | Pressure transducer | Range, Size, Maker and model | Size supplies the port diameter when the pipe has no size. |
 | Differential pressure sensor | Range, Size, Maker and model | Size supplies the port diameter when the pipe has no size. |
-| Flexible hose | Hose length, Size, Pressure rating | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. Hose length sets the EPANET pipe length. |
+| Flexible hose | Visible length, Hose length, Size, Pressure rating | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. Visible length changes only the drawing. Hose length sets the EPANET pipe length. |
 | Hose reel | Hose length, Size, Pressure rating, Maker and model | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. |
 | Pipe cap | Size, Pressure rating | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. |
 | Reducer | Large end size, Small end size | Each end size sets its own export port diameter. |

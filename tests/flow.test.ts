@@ -125,8 +125,8 @@ describe("pipe directions",()=>{
       [[point("supply"),port("a","port")],[port("b","port"),point("supply")]]),N,N);
   });
 
-  it("treats each washed tank port as a separate reservoir at the same head",()=>{
-    const file=sheet([p("s","pump"),p("r","pump"),{...p("t","tank"),tank:{...defaultTank,use:"washed"}}],[
+  it("treats each port of a tank that holds no liquid as a separate reservoir at the same head",()=>{
+    const file=sheet([p("s","pump"),p("r","pump"),{...p("t","tank"),tank:{...defaultTank,holdsLiquid:false}}],[
       [point(),port("s","in")],[port("s","out"),port("t","top")],
       [port("t","bottom"),port("r","in")],[port("r","out"),point()]]);
     check(file,F,F,F,F);

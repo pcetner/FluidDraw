@@ -28,14 +28,14 @@ const setValve = ["size","setPressure","pressureRating","makerModel"] as const;
 const filter = ["filterRating",...standard] as const;
 
 export const controls = {
-  capacity:fields.capacity.name, showCapacity:"Show the capacity on the drawing", use:"Use", drawing:"Drawing controls",
+  capacity:fields.capacity.name, showCapacity:"Show the capacity on the drawing", holdsLiquid:"Holds liquid", visibleLength:"Visible length", drawing:"Drawing controls",
   symbolSize:"Symbol size", normal:"Position without power", connectorName:"Connector name", parentPort:"Parent port",
 };
 type Option = Field | keyof typeof controls;
 const options: Readonly<Record<string, readonly Option[]>> = {
   pump:["ratedFlow","ratedHead","pressureRating","makerModel"],
   "aodd-pump":["ratedFlow","dischargePressure","makerModel"],
-  tank:["capacity","showCapacity","use","pressureRating","makerModel","drawing"],
+  tank:["capacity","showCapacity","holdsLiquid","pressureRating","makerModel","drawing"],
   "ball-valve":[...standard,"symbolSize"], "automated-ball-valve":[...standard,"symbolSize","normal"],
   "three-way-ball-valve":[...standard,"normal"], "solenoid-valve":[...standard,"normal"],
   "check-valve":standard, "relief-valve":setValve, "pressure-reducing-valve":setValve,
@@ -44,7 +44,7 @@ const options: Readonly<Record<string, readonly Option[]>> = {
   "conductivity-sensor":["conductivityRange","size","makerModel"], "level-transmitter":["levelRange","size","makerModel"],
   "flow-meter":["flowRange","size","makerModel"], "flow-sensor":["flowRange","size","makerModel"],
   filter, "last-chance-filter":filter, "water-softener":["ratedFlow","size","makerModel"],
-  "reverse-osmosis-unit":["ratedFlow","makerModel"], "flexible-hose":["length","size","pressureRating"],
+  "reverse-osmosis-unit":["ratedFlow","makerModel"], "flexible-hose":["visibleLength","length","size","pressureRating"],
   "hose-reel":["length",...standard], "pipe-cap":["size","pressureRating"], reducer:["largeEndSize","smallEndSize"],
   "off-page-connector":["connectorName","parentPort"], "qd-coupling":["size","makerModel"],
   orifice:["bore","size"], muffler:["size","makerModel"],

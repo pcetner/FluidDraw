@@ -347,7 +347,7 @@ it("retains legacy tank geometry and distinguishes each body and liquid level", 
   const bodies = new Set<string>();
   for (const shape of ["vertical","horizontal","basin"] as const) {
     const t = {...defaultTank,shape,width:12,height:4};
-    const wet = partType({...legacy,tank:t}), dry = partType({...legacy,tank:{...t,use:"washed"}});
+    const wet = partType({...legacy,tank:t}), dry = partType({...legacy,tank:{...t,holdsLiquid:false}});
     expect(dry.endsPath).toBe(true);
     expect(wet.symbols.custom.shapes).toHaveLength(dry.symbols.custom.shapes.length+1);
     expect(wet.bounds).toEqual({x0:-60,x1:60,y0:-20,y1:20});

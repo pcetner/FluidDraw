@@ -2,7 +2,7 @@
 
 import { makeSection } from "./section-actions";
 import { copySelection, duplicateSection, paste } from "./clipboard";
-import { deleteSelection, disarm, fit, selectAll, turnSelection } from "./actions";
+import { deleteSelection, disarm, fit, flipSelection, selectAll, turnSelection } from "./actions";
 import { chord, commandFor } from "./commands";
 import type { Command } from "./commands";
 import type { FilesUi } from "./drawings-ui";
@@ -41,6 +41,7 @@ export function drawingHandlers(app: App, host: KeyHost, cancel: Handler): Recor
     open:files.openFile, download:files.download, revision:host.revision, child:children.openSelected,
     undo:() => app.undo(), redo:() => app.redo(), "select-all":() => selectAll(app), delete:() => deleteSelection(app),
     "turn-left":() => turnSelection(app,-90), "turn-right":() => turnSelection(app,90),
+    "flip-horizontal":() => flipSelection(app,"horizontal"), "flip-vertical":() => flipSelection(app,"vertical"),
     context:menus.contextForSelection, "copy-line-data":() => startCopy(app),
     "copy-parts":() => copySelection(app),
     "make-section":() => makeSection(app),

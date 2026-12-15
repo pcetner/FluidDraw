@@ -96,7 +96,7 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
     if ("point" in end) return node(endpointKey(end, line, side), end.point, line + " " + (end.use ?? "loose") + " " + side, false, end.use === "supply");
     if ("junction" in end) return node("junction:" + end.junction, junctions.get(end.junction)!, end.junction);
     const p = parts.get(end.part)!, type = builtInType(p.type, doc) ?? "", name = names.get(p.id)!;
-    if (type === "tank" && p.tank?.use !== "washed") return node("tank:" + p.id, p.at, name, true);
+    if (type === "tank" && p.tank?.holdsLiquid !== false) return node("tank:" + p.id, p.at, name, true);
     if (type === "off-page-connector" && p.connectorName) return node(connectorKey(p), p.at, p.id.includes("/") ? name : p.connectorName);
     const path = hasLink(type) ? end.port : sharedPorts(partType(p, doc), end.port)[0]!;
     return node(portKey(p.id, path), ports.get(portKey(p.id, end.port))!, name + " " + path);
@@ -180,7 +180,7 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
     if (!active.has(p.id)) continue;
     const type = builtInType(p.type, doc) ?? "", name = names.get(p.id)!;
     if (!hasLink(type)) {
-      if (type === "tank" && p.tank?.use === "washed") notes.push(name + " is a tank being washed. Each connected port is a terminal junction.");
+      if (type === "tank" && p.tank?.holdsLiquid === false) notes.push(name + " is a vessel that holds no liquid. Each connected port is a terminal junction.");
       else if (type !== "tank" && type !== "off-page-connector") notes.push("The file joins the ports of " + name + " without flow resistance.");
       continue;
     }

@@ -4,13 +4,16 @@ import { array, boolean, choice, number, object, optional, string } from "./sche
 import { tankLooks, usesTankLook, vessel } from "./tank-looks";
 import { standardTank } from "./part-types/tank";
 import { unitsFor } from "./units";
+import { hoseShapes } from "./part-types/water-system";
 
 export const sides = ["top", "bottom", "left", "right"] as const;
+const use = choice(["holds-water", "washed"]);
 export const tankSchema = object({ width: number, height: number, shape: choice(Object.keys(tankLooks) as TankGeometry["shape"][]),
   useLook:optional(boolean), doubleWall:optional(boolean), capacity:optional({...string, json:{...string.json,
     description:`Give a volume in ${unitsFor("capacity").map(u => u.id).join(", ")}. A bare number uses US gallons.`}}), showCapacity:optional(boolean),
-  use: choice(["holds-water", "washed"]), ports: array(object({ name: string, side: choice(sides), place: number })) });
-export const defaultTank: TankGeometry = { width: 6, height: 8, shape: "vertical", use: "holds-water",
+  holdsLiquid:optional({...boolean, json:{...boolean.json, description:"False for a vessel that drains at once."}}),
+  use: optional({...use, json:{...use.json, description:"An earlier form of holdsLiquid. Read only."}}), ports: array(object({ name: string, side: choice(sides), place: number })) });
+export const defaultTank: TankGeometry = { width: 6, height: 8, shape: "vertical",
   ports: sides.map(side => ({ name: side, side, place: 0 })) };
 
 /** The original symbol has its outlets two grid steps below its center. */
@@ -75,7 +78,7 @@ export function nearestTankPort(tank: TankGeometry, name: string, point: Vec): T
   }).sort((a,b) => a.distance - b.distance || Number(b.port.side === current) - Number(a.port.side === current))[0]!.port;
 }
 
-export type Instance = Pick<Part,"type" | "mirrored" | "tank" | "symbolSize" | "connectorName"> & {angle?: Angle};
+export type Instance = Pick<Part,"type" | "mirrored" | "tank" | "symbolSize" | "connectorName" | "visibleLength"> & {angle?: Angle};
 
 function fitShape(s: Shape, from: Rect, to: Rect): Shape {
   const sx = (to.x1-to.x0)/(from.x1-from.x0), sy = (to.y1-to.y0)/(from.y1-from.y0);
@@ -97,8 +100,8 @@ export function instanceType(base: PartType, part: Instance, original = base): P
       if (style === "custom" && usesTankLook(t,replacement)) return shapes;
       if (style !== "custom" && !replacement) return standardTank(style,body,ports);
       // Keep the user's drawing at the new size. The original liquid line
-      // follows the Use choice even in a symbol with additional detail.
-      return base.symbols[style].shapes.filter(s => !(t.use === "washed" && style === "custom"
+      // is absent in a vessel that holds no liquid, even in a symbol with additional detail.
+      return base.symbols[style].shapes.filter(s => !(t.holdsLiquid === false && style === "custom"
         && JSON.stringify(s) === JSON.stringify(original.symbols.custom.shapes[1])))
         .map(s => fitShape(s,base.bounds,body));
     };
@@ -126,6 +129,12 @@ export function instanceType(base: PartType, part: Instance, original = base): P
       if (labelIndex < 0) result.push(mark);
       return result;
     };
+  } else if (builtin === "flexible-hose" && part.visibleLength) {
+    const length = part.visibleLength, end = length*5;
+    bounds = {...bounds,x0:-end,x1:end};
+    ports = ports.map(p => ({...p,at:[Math.sign(p.at[0])*end,0]}));
+    draw = style => base.symbols[style] === original.symbols[style] ? hoseShapes(length,style !== "custom")
+      : base.symbols[style].shapes.map(s => fitShape(s,base.bounds,bounds));
   } else if (!part.mirrored) return base;
 
   if (part.mirrored) {

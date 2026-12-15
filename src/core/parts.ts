@@ -41,7 +41,7 @@ const searchWords: Record<string, string> = {
   "aodd-pump": "diaphragm AODD air-operated pump Wilden double diaphragm",
   "three-way-ball-valve": "3-way diverter selector three way valve",
   orifice: "restriction bleed flow restrictor", muffler: "silencer vent exhaust bleed",
-  "last-chance-filter": "wye strainer y strainer Y-strainer last chance",
+  "last-chance-filter": "y strainer Y-strainer last chance filter",
   "automated-ball-valve": "actuated pneumatic valve automatic valve motor valve AV",
   "water-softener": "resin ion exchange twin tank duplex brine",
   "reverse-osmosis-unit": "RO skid membrane",
@@ -148,7 +148,7 @@ export function partType(input: PartTypeId | Instance, doc?: TypeContext): PartT
   if (type === CHILD_TYPE) return typeof input !== "string" && isUse(input) ? childType(input) : blockType;
   const found = catalogOf(doc).byId.get(type);
   if (!found) throw new Error(`The drawing has no part type "${type}".`);
-  if (typeof input === "string" || !(input.tank || input.connectorName || input.mirrored || input.symbolSize)) return found;
+  if (typeof input === "string" || !(input.tank || input.connectorName || input.mirrored || input.symbolSize || input.visibleLength)) return found;
   const cached = instances.get(input);
   if (cached?.base === found) return cached.type;
   const resolved = instanceType(found,input,builtIns.byId.get(type));

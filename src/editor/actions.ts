@@ -4,7 +4,7 @@ import { glide, restingView } from "./glide";
 
 import { revealItem } from "./section-actions";
 import { sectionLayout } from "../core/section";
-import { deleteItems, turnParts } from "../core/edit";
+import { deleteItems, flipParts, turnParts } from "../core/edit";
 import { rectOf } from "../core/geometry";
 import type { LineJoin } from "../core/edit";
 import { documentBounds } from "../core/route";
@@ -23,6 +23,15 @@ export function turnSelection(app: App, by: 90 | -90): void {
   app.cancelPending();
   const parts = app.selected().parts;
   if (parts.length > 0) app.commit(turnParts(app.doc, parts, by));
+}
+
+export function flipSelection(app: App, axis: "horizontal" | "vertical"): void {
+  app.cancelPending();
+  const parts = app.selected().parts;
+  if (!parts.length) return;
+  const next = flipParts(app.doc, parts, axis);
+  if (next === app.doc) app.message("You cannot flip a child schematic or a section. Flip the parts in it.");
+  else app.commit(next);
 }
 
 export function deleteSelection(app: App): void {

@@ -81,7 +81,7 @@ export function plantGraph(source: Schematic, state: string): Plant {
     if (p.normal) item.fields.normal = p.normal;
     if (p.parentPort) item.fields.parentPort = p.parentPort.name;
     if (type === "tank" && p.tank?.capacity) item.fields.capacity = writeValue(readCapacity(p.tank.capacity));
-    if (type === "tank" && p.tank) item.fields.use = p.tank.use;
+    if (type === "tank" && p.tank) item.fields.holdsLiquid = p.tank.holdsLiquid === false ? "no" : "yes";
     item.graphics.push({text: name, size: 8, at: [(box.x0 + box.x1) / 2, box.y1 + 8]});
     if (mapping.general) notes.push("The " + partType(p, doc).name.toLowerCase() + " " + name + " was exported as a general item.");
     if (mapping.kind === "connector") {

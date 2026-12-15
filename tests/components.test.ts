@@ -43,9 +43,9 @@ describe("component catalog",() => {
       if (options.includes("largeEndSize")) uses.push("Each end size sets its own export port diameter.");
       if (options.includes("symbolSize")) uses.push("Symbol size changes the drawing.");
       if (options.includes("normal")) uses.push("The description and plant exports record the position without power.");
-      if (options.includes("capacity")) uses.push("Capacity and its switch label the symbol. Use controls flow. Level, dimensions, shape, walls and ports control the drawing.");
+      if (options.includes("capacity")) uses.push("Capacity and its switch label the symbol. Holds liquid controls flow. Level, dimensions, shape, walls and ports control the drawing.");
       if (options.includes("connectorName")) uses.push("The name joins matching connectors for flow. The parent port connects a child drawing.");
-      if (id === "flexible-hose") uses.push("Hose length sets the EPANET pipe length.");
+      if (id === "flexible-hose") uses.push("Visible length changes only the drawing. Hose length sets the EPANET pipe length.");
       return [name,names.join(", "),uses.join(" ") || "Description and plant exports."];
     });
     expect(table.split(/\r?\n/).filter(l => l.startsWith("|")).slice(2).map(l => l.split("|").slice(1,-1).map(s => s.trim()))).toEqual(rows);

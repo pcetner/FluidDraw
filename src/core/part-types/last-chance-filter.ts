@@ -17,7 +17,7 @@ export function optionalGaugePort(type: string | undefined, port: string): boole
 }
 
 export const lastChanceFilter: PartType = {
-  type: "last-chance-filter", name: "Last chance filter", letters: "LCF", group: "treatment",
+  type: "last-chance-filter", name: "Wye strainer", letters: "LCF", group: "treatment",
   bounds: { x0: -30, y0: -10, x1: 30, y1: 39 },
   ports: [
     { name: "in", at: [-30, 0], direction: [-1, 0] },

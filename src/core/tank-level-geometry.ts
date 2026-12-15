@@ -28,7 +28,7 @@ export function tankInterior(part: Part, type: PartType, style: StyleId, doc: Do
   if (!shell) return undefined;
   const bounds = rectOf(outline(shell).map(point => rotate(point,angle)));
   let decoration = -1;
-  if (vessel && t.use === "holds-water") decoration = shapes.length-1;
+  if (vessel && t.holdsLiquid !== false) decoration = shapes.length-1;
   else if (style === "custom" && !vessel) {
     // A replacement symbol can retain the original horizontal level mark.
     const b = type.bounds, y = b.y0+(b.y1-b.y0)*0.4;

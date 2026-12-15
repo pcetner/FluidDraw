@@ -102,10 +102,17 @@ const hoseReel: PartType = {
   symbols: { custom: reelSymbol, isa: reelReference, iso1219: reelReference },
 };
 
+/** The visible length of a new hose and the longest one, in grid steps. */
+export const HOSE = 4, MAX_HOSE = 200;
+export function hoseShapes(length: number, standard: boolean): Shape[] {
+  const end = length * 5, wave = standard ? 20 : 10;
+  const steps = Array.from({length:2*end/wave},(_,i) => ({to:[(i+1)*wave-end,0] as const,radius:wave === 20 ? 12 : 6,clockwise:i % 2 === 0}));
+  const hose: Shape = {kind:"path",start:[-end,0],fill:"none",steps};
+  return standard ? [line([-end,-3],[-end,3]),line([end,-3],[end,3]),hose] : [hose];
+}
+
 export const fittings = [
-  fitting("flexible-hose", "Flexible hose", "FH", [{ kind: "path", start: [-20, 0], fill: "none",
-    steps: [-10, 0, 10, 20].map((x, i) => ({ to: [x, 0], radius: 6, clockwise: i % 2 === 0 })) }],
-    [line([-20,-3],[-20,3]),line([20,-3],[20,3]),{kind:"path",start:[-20,0],fill:"none",steps:[{to:[0,0],radius:12,clockwise:true},{to:[20,0],radius:12,clockwise:false}]}]),
+  fitting("flexible-hose", "Flexible hose", "FH", hoseShapes(HOSE,false), hoseShapes(HOSE,true)),
   hoseReel,
   fitting("pipe-cap", "Pipe cap", "PC", [line([-10, 0], [0, 0]), line([0, -8], [0, 8])],
     [line([-10,0],[-3,0]),{kind:"path",start:[-3,-7],closed:true,fill:"panel",steps:[{to:[-3,7],radius:10,clockwise:true}]}], {

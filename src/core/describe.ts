@@ -62,7 +62,7 @@ export function describe(file: Schematic, scope=""): string {
     if (part.tank && builtInType(part.type,doc) === "tank") {
       const t = part.tank;
       out.push(`  It uses the ${tankLooks[t.shape].toLowerCase()} look and measures ${t.width} by ${t.height} grid steps.`,
-        t.use === "washed" ? "  It is a washed tank." : "  It holds water.");
+        t.holdsLiquid === false ? "  It holds no liquid." : "  It holds liquid.");
       if (t.useLook) out.push("  This tank uses its own look in the FluidDraw style.");
       if (t.doubleWall) out.push("  It has a double wall.");
       if (t.capacity) out.push(`  Its capacity is ${t.capacity}. The capacity is ${t.showCapacity ? "shown" : "hidden"} on the drawing.`);

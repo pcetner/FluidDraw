@@ -36,7 +36,7 @@ Class names below apply to both XML formats. `PipingNode` represents a process p
 | FluidDraw part | DEXPI class | EPANET representation |
 | --- | --- | --- |
 | Pump | Pump | Directed pump with a head curve |
-| Tank | Tank | One storage node for all connected water ports. A tank being washed has a separate terminal junction at each port. |
+| Tank | Tank | One storage node for all connected water ports. A tank that holds no liquid has a separate terminal junction at each port. |
 | Ball valve | BallValve | Throttle control valve, fixed open or closed |
 | Automated ball valve | BallValve | Throttle control valve, fixed open or closed |
 | Solenoid valve | OperatedValve | Throttle control valve, fixed open or closed |
@@ -56,7 +56,7 @@ Class names below apply to both XML formats. `PipingNode` represents a process p
 | Water softener | PipeFitting (general) | Junction with no modeled resistance. |
 | Orifice | PipeFitting (general) | Junction with no modeled restriction loss. |
 | Muffler | PipeFitting (general) | Terminal junction. Air systems are omitted. |
-| Last chance filter | Strainer | One junction for the flow and gauge ports. Strainer resistance is omitted. |
+| Wye strainer | Strainer | One junction for the flow and gauge ports. Strainer resistance is omitted. |
 | Reverse osmosis unit | PipeFitting (general) | Junction joining the ports. Membrane resistance and water recovery are omitted. |
 | Flexible hose | Hose | Pipe using the hose length |
 | Pipe cap | PipeFitting (general) | Terminal junction |

@@ -303,7 +303,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     for (const [type,group,label,queries,inlet,outlet] of [
       ["pressure-reducing-valve","Valves","Add a pressure reducing valve",["PRV","pressure regulator","regulator","reducing"],"in","out"],
       ["automated-ball-valve","Valves","Add an automated ball valve",["ABV","actuated valve","automatic valve","motor valve","AV"],"a","b"],
-      ["last-chance-filter","Treatment","Add a last chance filter",["LCF","wye strainer","y strainer","Y-strainer","last chance"],"in","out"],
+      ["last-chance-filter","Treatment","Add a wye strainer",["STR","wye strainer","y strainer","Y-strainer","last chance"],"in","out"],
     ]) test("Find "+type+", drop it into a water pipe, slide it and heal the pipe", async t => {
       const pipe = {id:"main",from:{part:"left",port:"in"},to:{part:"right",port:"in"},fluid:"water"};
       const {page,drag} = await sheet(t,[
@@ -351,7 +351,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       await page.mouse.down();
       await page.mouse.move(...await page.evaluate(() => window.fluiddraw.toScreen([0,0])),{steps:12});
       await page.mouse.up();
-      await side.getByText(/Water enters at Feed/).waitFor();
+      await side.getByText(/Liquid enters at Feed/).waitFor();
       const drawing = () => page.evaluate(() => window.fluiddraw.document());
       const unit = (await drawing()).parts.find(p => p.type === "reverse-osmosis-unit");
       assert.deepEqual((await drawing()).lines.map(l => [l.from,l.to]),[
@@ -365,8 +365,8 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       await page.keyboard.press("Control+z");
       await page.mouse.click(...await page.evaluate(() => window.fluiddraw.toScreen([50,0])));
       await page.keyboard.press("]");
-      await side.getByRole("button",{name:/Mirror the part/}).click();
-      await page.waitForFunction(() => window.fluiddraw.document().parts.some(p => p.angle === 90 && p.mirrored));
+      await side.getByRole("button",{name:"Flip left to right"}).click();
+      await page.waitForFunction(() => window.fluiddraw.document().parts.some(p => p.angle === 270 && p.mirrored));
       const letters = page.locator("#parts .selected text");
       const upright = await letters.evaluateAll(nodes => nodes.every(node => {
         const {a,b,c,d} = node.getScreenCTM();
@@ -412,7 +412,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       // The left edge stays at 70. The extra 20 units move the center right by 10.
       assert.deepEqual(await position(),[110,100]);
       await drag([110,100],[140,90]);
-      await side.getByRole("button",{name:/Mirror the part/}).click();
+      await side.getByRole("button",{name:"Flip left to right"}).click();
       await page.waitForFunction(() => window.fluiddraw.document().parts[0].mirrored);
       assert.deepEqual(await position(),[140,90]);
     });
@@ -538,8 +538,8 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     const doc = await page.evaluate(() => window.fluiddraw.document());
     assert.equal(doc.parts[0].tank.ports.find(p => p.name === "right").place,2);
     assert.deepEqual(doc.lines[0].from,{part:"tank",port:"right"});
-    await side.getByLabel("Use",{exact:true}).selectOption("washed");
-    await side.getByText("This tank ends a fluid path. It has no standing water.").waitFor();
+    await side.getByLabel("Holds liquid",{exact:true}).uncheck();
+    await side.getByText("This vessel drains at once",{exact:false}).waitFor();
     await shot("tank");
   });
 
