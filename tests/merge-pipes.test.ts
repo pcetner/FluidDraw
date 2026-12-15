@@ -53,6 +53,13 @@ it("keeps the junction of other branches, and does not merge pipes without a com
   const merged = mergeBeside(doc,"branch")!;
   expect(merged.junctions.map(j => j.at)).toEqual([[200,0],[400,0]]);
   expect(merged.lines).toHaveLength(5);
+  // The new shared pipe has the values that both pipes have.
+  const value = (text: string,mark?: string) => [{value:text,marks:mark ? [mark] : []}];
+  const valued = {...doc,lines:doc.lines.map(l => l.id === "branch" ? {...l,fluid:"water",size:value("2 in"),material:value("PVC"),length:value("3 ft"),pressure:value("10 psig","measured")}
+    : l.id === "main" ? {...l,fluid:"water",size:value("2 in"),material:value("Copper"),length:value("3 ft"),pressure:value("10 psig","measured")} : l)} as Document;
+  const {id,from,to,bends,...values} = mergeBeside(valued,"branch")!.lines.at(-1)!;
+  expect(id).toBe("l91");
+  expect(values).toEqual({fluid:"water",size:value("2 in")});
   const apart = open({junctions:[],parts:open().parts,lines:[{id:"main",from:{part:"c1",port:"out"},to:{part:"f",port:"b"}},{id:"branch",from:{part:"c2",port:"out"},to:{point:[200,0]},bends:[[400,0]]}]});
   expect(mergeBeside(apart,"branch")).toBeUndefined();
 });

@@ -399,6 +399,23 @@ it("stops the fluid change at a disconnected coupling and checks the running pum
   expect(problems(separate).filter(p => p.kind === "mixed-fluids").map(p => p.state)).toEqual(["s2"]);
 });
 
+it("sends the Reject and the Flush of two reverse osmosis units into one drain pipe", () => {
+  const ro = "reverse-osmosis-unit", valve = (id: string,x: number) => ({id,type:"ball-valve",at:[x,90],angle:90});
+  const f = load(JSON.stringify({format:"fluiddraw",version:1,
+    parts:[{id:"r1",type:ro,at:[0,0]},{id:"r2",type:ro,at:[300,0]},valve("v1",-10),valve("v2",50),valve("v3",290),valve("v4",350)],
+    junctions:[{id:"j1",at:[-10,200]},{id:"j2",at:[50,200]},{id:"j3",at:[290,200]},{id:"j4",at:[350,200]}],
+    lines:[{id:"feed",from:{point:[-200,0],use:"supply"},to:port("r1","RO in")},{id:"mid",from:port("r1","RO out"),to:port("r2","RO in")},
+      {id:"product",from:port("r2","RO out"),to:{point:[600,0],use:"drain"}},
+      ...[["r1","Reject","v1"],["r1","Flush","v2"],["r2","Reject","v3"],["r2","Flush","v4"]].flatMap(([r,p,v],i) => [
+        {id:"a"+i,from:port(r!,p!),to:port(v!,"a")},{id:"b"+i,from:port(v!,"b"),to:{junction:"j"+(i+1)}}]),
+      {id:"d1",from:{junction:"j1"},to:{junction:"j2"}},{id:"d2",from:{junction:"j2"},to:{junction:"j3"}},{id:"d3",from:{junction:"j3"},to:{junction:"j4"}},
+      {id:"drain",from:{junction:"j1"},to:{point:[-200,200],use:"drain"}}],
+    states:[{id:"s1",name:"Fill",set:{v1:"open",v2:"open",v3:"open",v4:"open"}}]}));
+  const {lines} = flowOf(f,"s1");
+  for (const id of ["a0","a1","a2","a3","b0","b1","b2","b3"]) expect([id,lines[id]]).toEqual([id,"forward"]);
+  expect(lines).toMatchObject({d1:"backward",d2:"backward",d3:"backward",drain:"forward"});
+});
+
 it("stops the flow at a hose that is not connected, and opens an old file with the hose connected", () => {
   const raw = {format:"fluiddraw",version:1,parts:[{id:"p",type:"pump",at:[0,0]},{id:"h",type:"flexible-hose",name:"Wash hose",at:[100,0],visibleLength:8},{id:"t",type:"tank",at:[240,-20]}],
     lines:[{id:"a",from:port("p","out"),to:port("h","in"),fluid:"water"},{id:"b",from:port("h","out"),to:port("t","left"),fluid:"air"}],

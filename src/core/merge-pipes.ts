@@ -6,6 +6,9 @@ import { bendsOf, cleanUpJunctions, moveSegment, normalise, relax, replaceLine, 
 import { GRID, distance, same, simplify } from "./geometry";
 import { findJunction, findLine, isJunctionEnd, type Document, type End, type Line, type Vec } from "./model";
 import { lineRoute } from "./route";
+import { equalData } from "./json";
+import { LINE_FIELDS } from "./part-types/fields";
+import { splitValues } from "./values";
 
 const other = (which: Which): Which => which === "from" ? "to" : "from";
 const whichAt = (line: Line, end: End): Which => sameEnd(line.from,end) ? "from" : "to";
@@ -22,6 +25,12 @@ function outward(doc: Document, line: Line, which: Which, routes: Routes): Vec[]
 }
 
 const length = (points: readonly Vec[]) => points.slice(1).reduce((sum,p,i) => sum+distance(points[i]!,p),0);
+
+/** The values that two pipes both have. The path that they shared gets them. A length or a measured value belongs to one pipe. */
+function common(a: Line, b: Line): Pick<Line,"fluid" | typeof LINE_FIELDS[number]> {
+  const first = splitValues(a)[1], second = splitValues(b)[1];
+  return Object.fromEntries((["fluid",...LINE_FIELDS] as const).filter(key => first[key]?.length && equalData(first[key],second[key])).map(key => [key,first[key]]));
+}
 
 /** The path that two routes share from their common start. It has one point when they leave in different directions. */
 function shared(a: readonly Vec[], b: readonly Vec[]): Vec[] {
@@ -87,7 +96,7 @@ function mergeAt(doc: Document, line: Line, which: Which, ids: IdSource, routes:
     const junction = ids("junction"), id = ids("line");
     next = {...next,junctions:[...next.junctions,{id:junction,at:place}],
       lines:[...next.lines.map(l => l.id === line.id ? withEnd(l,which,{junction}) : l.id === twin.id ? withEnd(l,twinWhich,{junction}) : l),
-        {id,from:start,to:{junction},bends:bendsOf(path),...(twin.fluid && {fluid:twin.fluid})}]};
+        {id,from:start,to:{junction},bends:bendsOf(path),...common(line,twin)}]};
     return relax(next,[line.id,twin.id,id]);
   }
   if (only) {

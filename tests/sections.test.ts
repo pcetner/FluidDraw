@@ -126,6 +126,23 @@ it("keeps a port name with its inner endpoint after a split in the open drawing"
   expect(cleanSections(next,doc).sections![0]!.portNames).toEqual({l1:"Feed"});
 });
 
+it("keeps a port name for the next pipe at the same port, with the sub-schematic open or collapsed",() => {
+  const only = (id: string) => ({parts:[],lines:[id],junctions:[]}), right = branch.lines[0]!.to;
+  for (const collapsed of [false,true]) {
+    const doc = withSections(branch,branch.sections!.map(s => ({...s,collapsed})));
+    const without = collapsed ? unfold(deleteItems(fold(doc),only("pipe")),doc) : deleteItems(doc,only("pipe"));
+    expect(without.lines).toEqual([]);
+    const open = withSections(without,without.sections!.map(s => ({...s,collapsed:false})));
+    const kept = read(write({...file,states:[{...file.states[0]!,set:{}}],doc:open}));
+    if (!kept.ok) throw new Error(kept.problems.join());
+    const base = kept.file.doc, added = addLine(base,"again",{part:"left",port:"b"},right);
+    if (!added.ok) throw new Error("No pipe");
+    expect(cleanSections(added.doc,base).sections![0]!.portNames).toEqual({again:"Feed"});
+    // The name goes with its part.
+    expect(deleteItems(base,selected("right")).sections ?? []).toEqual([]);
+  }
+});
+
 it("keeps folded bends separate from the member route",() => {
   const doc = {...branch,lines:branch.lines.map(l => ({...l,bends:[[90,0],[90,80],[320,80],[320,0]] as const}))};
   const view = fold(doc), bends = [[100,0],[100,-60],[320,-60],[320,0]] as const;

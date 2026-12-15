@@ -345,6 +345,20 @@ describe("the side that the user chose for a name", () => {
     expect(coveredNames(d,labels)).toEqual([]);
   });
 
+  it("puts two names in one row above two close gauges, and moves them a small distance", () => {
+    const gauge = (id: string, x: number, above: boolean) => ({...part(id,"pressure-gauge",[x,0]),symbolSize:"small" as const,...(above && {namePosition:"above" as const})});
+    // With a third gauge, all three names stay in one row.
+    for (const third of [false,true]) {
+      const d = doc({parts:[gauge("v",0,true),gauge("w",40,true),...(third ? [gauge("z",88,true)] : [])]});
+      const [a,b,c] = placeLabels(d,wantedNames(d,new Map([["v","PG-407"],["w","PG-408"],["z","PG-409"]]),12)).map(l => l.box);
+      expect(a!.y0).toBe(b!.y0);
+      expect(b!.x0-a!.x1).toBeCloseTo(4);
+      if (c) expect(c.x0-b!.x1).toBeCloseTo(4);
+      if (c) expect(Math.abs((b!.x0+b!.x1)/2-40)).toBeLessThan(6); else expect((a!.x0+a!.x1+b!.x0+b!.x1)/4).toBeCloseTo(20);
+      expect((a!.x0+a!.x1)/2).toBeGreaterThan(-18);
+    }
+  });
+
   it("comes before the name of a part that is earlier in the drawing", () => {
     // Both names want the space between the two parts.
     const d = doc({parts:[part("w","ball-valve",[0,-50]),valve("above")]}), labels = put(d);

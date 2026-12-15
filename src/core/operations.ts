@@ -60,7 +60,8 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
         ...(op.name !== undefined && {name:op.name}),...(op.collapsed !== undefined && {collapsed:op.collapsed}),
         ...(op.portNames && {portNames:op.portNames})} : s),file);
       if (op.portNames) {
-        const keys = new Set(sectionLayout(next).sections.get(op.section)!.boundary.map(b => b.line.id));
+        const keys = new Set([...sectionLayout(next).sections.get(op.section)!.boundary.map(b => b.line.id),
+          ...Object.keys(doc.sections.find(s => s.id === op.section)!.portNames ?? {})]);
         if (Object.keys(op.portNames).some(id => !keys.has(id))) throw new Error("Choose a boundary pipe of this section to name its port.");
       }
       return {...file,doc:next};

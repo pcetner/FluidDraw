@@ -2,11 +2,11 @@ import type { CloseUp, Document, End, Line, OwnType, Part, Port, Rect, Section, 
 import { closeUp } from "./close-up";
 import { cleanOffsets, extendOffsets, offsetView } from "./section-offsets";
 import { partNames, type Names } from "./names";
-import { sameEnd } from "./connect";
+import { endKey, portKey, sameEnd } from "./connect";
 import { routesFor } from "./route";
 import { equalData } from "./json";
-import { findPart } from "./model";
-import { add, grow, partBounds, rectOf, repairLine, same, sameRoute, snapPoint, sub } from "./geometry";
+import { findPart, isPortEnd } from "./model";
+import { add, grow, partBounds, partPorts, rectOf, repairLine, same, sameRoute, snapPoint, sub } from "./geometry";
 import { drawingTextWidth, noteBounds } from "./notes";
 
 export interface Boundary { line: Line; which: "from" | "to"; side: Side; order: number }
@@ -300,17 +300,25 @@ export function cleanSections(doc: Document, before?: Document): Document {
   const updated = sections.map(s => {
     if (!s.portNames && !s.bends) return s;
     const boundary = info.sections.get(s.id)!.boundary, keys = new Set(boundary.map(b => b.line.id));
-    const stale = [...Object.keys(s.portNames ?? {}),...Object.keys(s.bends ?? {})].filter(id => !keys.has(id));
+    // The name of a port stays when its pipe is removed. It waits under the key of the port for the next pipe there.
+    const inside = (b: Boundary) => isPortEnd(b.line[b.which]) ? endKey(b.line[b.which]) : undefined;
+    const ports = new Set(s.members.flatMap(id => partPorts(findPart(result,id)!,result).map(p => portKey(id,p.name))));
+    const used = new Set(boundary.map(inside));
+    const stale = [...Object.keys(s.portNames ?? {}),...Object.keys(s.bends ?? {})]
+      .filter(id => !keys.has(id) && (!ports.has(id) || used.has(id)));
     if (!stale.length) return s;
     portsChanged = true;
     const portNames = {...s.portNames}, bends = {...s.bends};
     const previous = before && sectionLayout(before).sections.get(s.id)?.boundary;
     for (const id of new Set(stale)) {
       const old = previous?.find(b => b.line.id === id);
-      const matches = old && boundary.filter(b => sameEnd(b.line[b.which],old.line[old.which]));
-      if (matches?.length === 1 && Object.hasOwn(portNames,id) && !Object.hasOwn(portNames,matches[0]!.line.id))
-        portNames[matches[0]!.line.id] = portNames[id]!;
+      const port = old ? inside(old) : id;
+      const matches = boundary.filter(b => old ? sameEnd(b.line[b.which],old.line[old.which]) : inside(b) === id);
+      const name = Object.hasOwn(portNames,id) ? portNames[id] : undefined;
       delete portNames[id]; delete bends[id];
+      if (name === undefined) continue;
+      if (matches.length === 1 && !Object.hasOwn(portNames,matches[0]!.line.id)) portNames[matches[0]!.line.id] = name;
+      else if (!matches.length && port && ports.has(port)) portNames[port] = name;
     }
     return {...s,...(s.portNames && {portNames}),...(s.bends && {bends})};
   });
@@ -432,7 +440,7 @@ export function unfold(view: Document, doc: Document): Document {
     const d = delta.get(s.id);
     if (!d) return [];
     const {portNames,bends,...rest} = s, box = sections.get(s.id)!.box;
-    const names = renamed.get(s.id) ?? (portNames && {}), paths = routes.get(s.id) ?? (bends && {});
+    const names = (portNames || renamed.has(s.id)) && {...portNames,...renamed.get(s.id)}, paths = routes.get(s.id) ?? (bends && {});
     if (same(d,[0,0]) && equalData(portNames,names) && equalData(bends,paths)) return [s];
     return [{...rest,...(names && {portNames:names}),...(paths && {bends:paths}),
       ...(!same(d,[0,0]) && {box:{...box,at:add(box.at,d)}})}];
