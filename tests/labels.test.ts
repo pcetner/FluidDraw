@@ -2,12 +2,13 @@
 // comparison (item 5 of the interface review).
 
 import { describe, expect, it } from "vitest";
-import type { Document, End, Line, Rect } from "../src/core/model";
+import type { Document, End, Line, Part, Rect } from "../src/core/model";
 import { partBounds, rectsOverlap } from "../src/core/geometry";
 import { lineRoute } from "../src/core/route";
 import type { Label, LabelMemory, Wanted } from "../src/core/labels";
 import { coveredNames, labelRows, nameAt, nameSize, placeLabels, sideBox, wantedNames } from "../src/core/labels";
-import { newSchematic } from "../src/core/file";
+import { newSchematic, read, write } from "../src/core/file";
+import { operations } from "../src/core/operations";
 import { drawingTextWidth, newNote } from "../src/core/notes";
 import { problems } from "../src/core/problems";
 import { renderSvg } from "../src/core/svg";
@@ -145,7 +146,7 @@ describe("step 5: the place of a name on the drawing", () => {
     expect(nameAt(labels, [0, 20], 0)).toBe("v");
     expect(nameAt(labels, [0, 40], 0)).toBeUndefined();
     expect(nameAt([{ ...labels[0]!, kind: "change" }], [0, 20], 0)).toBeUndefined();
-    expect(hitTest(d, [0, 16], 1, labels)).toEqual({ kind: "part", id: "v" });
+    expect(hitTest(d, [0, 16], 1, labels)).toEqual({ kind: "part", id: "v", name: true });
     expect(hitTest(d, [0, 27], 1, labels)).toMatchObject({ kind: "line", id: "l1" });
     expect(hitTest(d, [0, 16], 1)).toEqual({ kind: "empty" });
     // A name of a part that is gone selects nothing.
@@ -288,7 +289,7 @@ describe("names on crowded drawings", () => {
     const svg = renderSvg(file), pdf = new TextDecoder().decode(exportPdf(file,{date:new Date(0)}));
     for (const {text,y} of labelRows(label)) {
       expect(nameAt(labels,[0,y],0)).toBe("v");
-      expect(hitTest(d,[0,y],1,labels)).toEqual({kind:"part",id:"v"});
+      expect(hitTest(d,[0,y],1,labels)).toEqual({kind:"part",id:"v",name:true});
       expect(svg).toContain(">"+text+"</text>");
       const bytes = [...text].map(c => c.charCodeAt(0).toString(16)).join("");
       expect(pdf).toContain("<"+bytes+"> Tj");
@@ -315,5 +316,61 @@ describe("names on crowded drawings", () => {
       kind:"covered-name",severity:"warning",items:[{id:"v",name:"Test"}],
       message:"The name of Test covers a pipe. Move the part or the pipe to make room.",
     }]);
+  });
+});
+
+describe("the side that the user chose for a name", () => {
+  const names = new Map([["v","WRV-401"],["w","PG-407"]]);
+  const put = (d: Document) => placeLabels(d, wantedNames(d, names, 12));
+  const valve = (namePosition?: Part["namePosition"], angle: 0 | 90 = 0) => ({...part("v","ball-valve",[0,0],angle),...(namePosition && {namePosition})});
+
+  it("is the side on the page for each choice, also for a turned part", () => {
+    for (const angle of [0,90] as const) for (const side of ["above","below","left","right"] as const) {
+      const d = doc({parts:[valve(side,angle)]}), [label] = put(d);
+      expect(label!.side).toBe(side);
+      expect(rectsOverlap(label!.box, partBounds(d.parts[0]!,d))).toBe(false);
+    }
+  });
+
+  it("stays on a side with a pipe, and slides clear of the pipe", () => {
+    const d = doc({parts:[valve("above",90)], lines:[line("l",{part:"v",port:"a"},{point:[0,-120]})]});
+    const [label] = put(d);
+    expect(label!.side).toBe("above");
+    expect(onLine(d,label!.box)).toBe(false);
+  });
+
+  it("stays in the middle beside a port without a pipe", () => {
+    const d = doc({parts:[valve("above",90)]}), labels = put(d);
+    expect((labels[0]!.box.x0+labels[0]!.box.x1)/2).toBe(0);
+    expect(coveredNames(d,labels)).toEqual([]);
+  });
+
+  it("comes before the name of a part that is earlier in the drawing", () => {
+    // Both names want the space between the two parts.
+    const d = doc({parts:[part("w","ball-valve",[0,-50]),valve("above")]}), labels = put(d);
+    expect(labels.find(l => l.part === "v")!.side).toBe("above");
+    expect(rectsOverlap(labels[0]!.box,labels[1]!.box)).toBe(false);
+  });
+
+  it("stays when a tank shows its capacity outside", () => {
+    const d = doc({parts:[{...part("v","tank",[0,0]),namePosition:"left",tank:{...defaultTank,width:2,height:2,capacity:"2500 gal",showCapacity:true}}]});
+    const labels = drawingLabels(d, wantedNames(d,names,12), "custom", 12);
+    expect(labels.find(l => l.kind === "name")!.side).toBe("left");
+    expect(rectsOverlap(labels[0]!.box,labels[1]!.box)).toBe(false);
+  });
+
+  it("is in the file, and the configure_part operation sets and removes it", () => {
+    const file = {...newSchematic(),doc:doc({parts:[valve()]})};
+    const set = operations(file,[{op:"configure_part",part:"v",namePosition:"above"}]);
+    if (!set.ok) throw new Error(JSON.stringify(set));
+    const again = read(write(set.file));
+    if (!again.ok) throw new Error(again.problems.join());
+    expect(again.file.doc.parts[0]!.namePosition).toBe("above");
+    expect(write(again.file)).toBe(write(set.file));
+    const removed = operations(set.file,[{op:"configure_part",part:"v",namePosition:"automatic"}]);
+    if (!removed.ok) throw new Error(JSON.stringify(removed));
+    expect(removed.file.doc.parts[0]).not.toHaveProperty("namePosition");
+    const bad = read(write(set.file).replace('"above"','"top"'));
+    expect(bad.ok ? "" : bad.problems.join()).toContain('"namePosition" must be "above", "below", "left", or "right"');
   });
 });

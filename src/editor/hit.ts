@@ -14,7 +14,11 @@ import { textWidth } from "./dom";
 export interface PortHit { readonly kind: "port"; readonly part: string; readonly port: string; readonly at: Vec }
 export interface LooseHit { readonly kind: "loose"; readonly line: string; readonly which: Which; readonly at: Vec }
 export interface JunctionHit { readonly kind: "junction"; readonly id: string; readonly at: Vec }
-export interface PartHit { readonly kind: "part"; readonly id: string }
+export interface PartHit {
+  readonly kind: "part"; readonly id: string;
+  /** True if the press is on the name beside the part. */
+  readonly name?: true;
+}
 export interface LineHit {
   readonly kind: "line"; readonly id: string; readonly segment: number; readonly point: Vec;
   /** True if the segment under the pointer is horizontal. */
@@ -85,8 +89,12 @@ export function partAt(doc: Document, p: Vec, margin: number): Part | undefined 
   return undefined;
 }
 
-const named = (doc: Document, id: string | undefined): PartHit | undefined =>
-  (id !== undefined && doc.parts.some((part) => part.id === id) ? { kind: "part", id } : undefined);
+function named(doc: Document, labels: readonly Label[], p: Vec, reach: number): PartHit | undefined {
+  const id = nameAt(labels, p, reach);
+  if (id === undefined || !doc.parts.some((part) => part.id === id)) return undefined;
+  const name = labels.some(l => l.part === id && l.kind === "name" && inRect(p, grow(l.box, reach)));
+  return { kind: "part", id, ...(name && { name: true as const }) };
+}
 
 /**
  * What a press at `p` acts on. Loose ends come first, then ports, junctions,
@@ -118,5 +126,5 @@ export function hitTest(doc: Document, p: Vec, scale: number, labels: readonly L
     const note = notes.find(n => n.layer === layer && hitsNote(n,p,LINE_REACH*px,textWidth));
     return note && {kind:"note" as const,id:note.id};
   };
-  return noteHit("front") ?? named(doc, nameAt(labels, p, NAME_REACH * px)) ?? noteHit("back") ?? { kind: "empty" };
+  return noteHit("front") ?? named(doc, labels, p, NAME_REACH * px) ?? noteHit("back") ?? { kind: "empty" };
 }

@@ -3,16 +3,17 @@
 // return to an earlier place only when it is clear with room to spare.
 // Nothing here knows the markup of the page, so tests can run it.
 
-import type { Document, Part, Rect, StyleId, Vec } from "./model";
+import type { Document, LabelSide, Part, Rect, StyleId, Vec } from "./model";
 import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap } from "./geometry";
 import { lineRoute } from "./route";
 import { layoutGroups, noteCoversName, shiftBox } from "./layout-groups";
 import { drawingTextWidth, textRows } from "./notes";
 import { labelShapes } from "./label-shapes";
 import { isUse } from "./child-geometry";
+import { portIsFree } from "./connect";
 import { partType } from "./parts";
 
-export type LabelSide = "below" | "above" | "right" | "left";
+export type { LabelSide };
 export type LabelKind = "name" | "change";
 
 /** A text to place. */
@@ -84,7 +85,7 @@ export function sideBox(body: Rect, side: LabelSide, width: number, height: numb
 }
 
 /** What a text must keep clear of, with what each thing costs when the text covers it. */
-interface Obstacle { readonly box: Rect; readonly cost: number; readonly part?: string; readonly index?: number; readonly covers?: "mark" | "outline" }
+interface Obstacle { readonly box: Rect; readonly cost: number; readonly part?: string; readonly port?: {readonly part: string; readonly name: string}; readonly index?: number; readonly covers?: "mark" | "outline" }
 // No side is clear: a text over a line or a port can still be read, and a text over a symbol or over another text cannot.
 const BODY_COST = 8, TEXT_COST = 8, LINE_COST = 3, PORT_COST = 2;
 
@@ -159,7 +160,7 @@ function partObstacles(doc: Document, part: Part, style: StyleId) {
   for (const box of boxes) items.push({ box: shiftBox(box,part.at), cost: BODY_COST, part: part.id });
   for (const port of partPorts(part, doc)) {
     const reach: Vec = [port.at[0] + port.direction[0] * PORT_REACH, port.at[1] + port.direction[1] * PORT_REACH];
-    items.push({ box: grow(rectOf([port.at, reach]), CLEAR), cost: PORT_COST });
+    items.push({ box: grow(rectOf([port.at, reach]), CLEAR), cost: PORT_COST, port: {part: part.id, name: port.name} });
   }
   world.set(part,{library:doc.library,style,items});
   return items;
@@ -313,6 +314,10 @@ function noteText(doc: Document) {
   return rows;
 }
 
+/** A name on the side that the user chose can lie at a port of its own part that has no pipe. */
+const ownFreePort = (doc: Document, part: Part, hit: Obstacle) =>
+  part.namePosition !== undefined && hit.port?.part === part.id && portIsFree(doc,part.id,hit.port.name);
+
 export interface CoveredName { part: string; covers: "part" | "pipe" | "port" | "text" | "mark" | "outline" }
 
 /** Check the final boxes, including capacities. A narrow clearance alone
@@ -330,6 +335,7 @@ export function coveredNames(doc: Document, labels: readonly Label[], style: Sty
     texts.hit(box,{hits});
     for (const hit of hits) {
       if (hit.index === index) continue;
+      if (hit.port?.part === part && ownFreePort(doc,doc.parts.find(p => p.id === part)!,hit)) continue;
       if ((hit.cost === LINE_COST || hit.cost === PORT_COST) && !rectsOverlap(box,grow(hit.box,-CLEAR))) continue;
       const covers = hit.covers ?? (hit.part !== undefined ? "part" : hit.cost === LINE_COST ? "pipe" : hit.cost === PORT_COST ? "port" : "text");
       result.push({part,covers});
@@ -339,7 +345,8 @@ export function coveredNames(doc: Document, labels: readonly Label[], style: Sty
   return result;
 }
 
-/** Place names first in document order. A second pass can free a place by
+/** Place names first in document order. Names with a side that the user chose
+ * come before the others, and stay on that side. A second pass can free a place by
  * moving its blocking names, without starting a chain of further moves. */
 export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: LabelMemory = new Map(), fixed?: readonly Obstacle[], marks: readonly Rect[] = []): Label[] {
   if (wanted.length === 0) { memory.clear(); return []; }
@@ -359,14 +366,21 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
   function choose(i: number, occupied = occupiedByText): Candidate | undefined {
     const want = wanted[i]!, part = want.part.id, body = partBounds(want.part,doc);
     const order = ORDER[want.kind], name = want.kind === "name";
+    const only = name ? want.part.namePosition : undefined;
     const saved = previous[i];
     const last = typeof saved === "number" ? saved : saved ? order.indexOf(saved) : -1;
     const note = (box: Rect) => name && rows && (rows.hit(box) || freeNotes.some(n => noteCoversName(n,box)));
     let tight: Candidate | undefined;
     const blocked: Candidate[] = [], recent: Rect[] = [];
     function test(side: LabelSide, box: Rect, rank: number, distance = LABEL_GAP, lines?: Label["lines"]) {
+      if (only && side !== only) return;
       if (rank > last && tight) return tight;
-      const hit = barriers.hit(box);
+      let hit = barriers.hit(box);
+      if (hit && only) {
+        const hits: Obstacle[] = [];
+        barriers.hit(box,{hits});
+        hit = hits.find(h => !ownFreePort(doc,want.part,h))?.box;
+      }
       if (hit) { recent.push(hit); return; }
       if (note(box) || distance > LABEL_GAP && !nearestToPart(doc,want.part,box,distance)) return;
       if (occupied(box)) {
@@ -406,6 +420,7 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
           const b = p.box;
           const x0 = b.x0+body.x0, x1 = b.x1+body.x0, y0 = b.y0+body.y0, y1 = b.y1+body.y0;
           const current = rank++;
+          if (only && p.side !== only) continue;
           for (let j=recent.length-1;j>=0;j--) {
             const r = recent[j]!;
             if (x0<=r.x1 && x1>=r.x0 && y0<=r.y1 && y1>=r.y0) continue candidate;
@@ -435,6 +450,7 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
     if (blocked.length) retry.set(i,blocked);
     let fallback: Candidate | undefined, least = Infinity;
     for (const [rank,side] of order.entries()) {
+      if (only && side !== only) continue;
       const box = sideBox(body,side,want.width,want.height), hits: Obstacle[] = [];
       barriers.hit(box,{hits});
       texts.hit(box,{hits});
@@ -451,7 +467,8 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
     items[i] = {box:grow(box,CLEAR),cost:TEXT_COST,index:i};
     texts.add(items[i]!);
   }
-  for (let i=0;i<wanted.length;i++) put(i,choose(i)!);
+  const chosen = (w: Wanted) => w.kind === "name" && w.part.namePosition !== undefined;
+  for (const first of [true,false]) for (let i=0;i<wanted.length;i++) if (chosen(wanted[i]!) === first) put(i,choose(i)!);
   for (const [i,candidates] of retry) {
     const original = items[i]!;
     texts.remove(original);

@@ -4,7 +4,8 @@
 
 import { selectedSection } from "./section-actions";
 import type { Section } from "../core/model";
-import { connectorPartners } from "../core/part-settings";
+import { configurePart, connectorPartners, nameSides } from "../core/part-settings";
+import type { LabelSide } from "../core/model";
 import type { DrawingNote } from "../core/model";
 import { noteNames } from "../core/notes";
 import type { Document, End, Line, Part, PartTypeId, Vec } from "../core/model";
@@ -25,6 +26,29 @@ import type { FluidChoice, NameInfo } from "./name-actions";
 import { fluidChoices, lineTitle, nameInfo } from "./name-actions";
 import type { Card, StateRow } from "./state-actions";
 import { card, positionsInStates } from "./state-actions";
+
+// ---------------------------------------------------------- name position
+
+export type NameSide = LabelSide | "automatic";
+
+/** The choices for the side of the name. No choice is current if the parts differ. */
+export function nameChoices(app: App): {readonly id: NameSide; readonly label: string; readonly current: boolean; readonly help: string}[] {
+  const parts = namedParts(app);
+  if (!parts.length) return [];
+  return (["automatic",...nameSides] as const).map(id => ({
+    id, label: id === "automatic" ? "Auto" : id[0]!.toUpperCase() + id.slice(1),
+    current: parts.every(p => (p.namePosition ?? "automatic") === id),
+    help: id === "automatic" ? "FluidDraw finds a clear side for the name" : id === "left" || id === "right"
+      ? `Put the name on the ${id} side of the part` : `Put the name ${id} the part`,
+  }));
+}
+const namedParts = (app: App): Part[] => app.doc.parts.filter(p => app.selection.has(p.id) && !isUse(p));
+
+export function setNameSide(app: App, side: NameSide): void {
+  const doc = namedParts(app).filter(p => (p.namePosition ?? "automatic") !== side)
+    .reduce((next, part) => configurePart(next, part, {namePosition:side}).doc, app.doc);
+  if (doc !== app.doc) app.commit(doc);
+}
 
 // ------------------------------------------------------------ connections
 

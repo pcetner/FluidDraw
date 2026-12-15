@@ -29,7 +29,7 @@ const filter = ["filterRating",...standard] as const;
 
 export const controls = {
   capacity:fields.capacity.name, showCapacity:"Show the capacity on the drawing", holdsLiquid:"Holds liquid", visibleLength:"Visible length", drawing:"Drawing controls",
-  symbolSize:"Symbol size", normal:"Position without power", connectorName:"Connector name", parentPort:"Parent port",
+  symbolSize:"Symbol size", normal:"Position without power", connectorName:"Connector name", parentPort:"Parent port", namePosition:"Name position",
 };
 type Option = Field | keyof typeof controls;
 const options: Readonly<Record<string, readonly Option[]>> = {

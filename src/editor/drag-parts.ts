@@ -9,10 +9,11 @@ import { looseEnds, partIsFree, portIsFree } from "../core/connect";
 import type { LooseEnd } from "../core/connect";
 import { addPart, dockPorts, idSource, insertPart, moveItems, setEnd, teePart } from "../core/edit";
 import { moveGroup, withJunctions } from "../core/group-drag";
-import { GRID, add, distance, nearestOnRoute, partPorts, snapPoint, snapToGrid, sub } from "../core/geometry";
+import { GRID, add, distance, nearestOnRoute, partBounds, partPorts, snapPoint, snapToGrid, sub } from "../core/geometry";
 import { floatParts, lineRoute } from "../core/route";
 import type { WorldPort } from "../core/geometry";
 import { partType } from "../core/parts";
+import { configurePart } from "../core/part-settings";
 import type { InlineRun } from "../core/slide";
 import { distanceToRun, inlineRun, slideJunction, slideTap, tapOf, teeAt } from "../core/slide";
 import type { App, Overlay } from "./app";
@@ -241,6 +242,23 @@ export function moveGesture(app: App, grab: Vec, moved: Selection, anchor: Ancho
       app.show(plan.preview, plan.overlay);
     },
     finish() { if (plan) app.commitDrop(plan.commit(),moved.parts); },
+  };
+}
+
+/** Drag the name of a part to one of its sides. Over the part itself the name keeps its place. */
+export function nameGesture(app: App, id: string): Gesture {
+  const base = app.canvasDoc, part = findPart(base, id)!, body = partBounds(part, base);
+  let next = base;
+  return {
+    cursor: "grabbing",
+    update(p: Pointer) {
+      const [x, y] = p.page;
+      const dx = Math.max(body.x0 - x, x - body.x1), dy = Math.max(body.y0 - y, y - body.y1);
+      next = Math.max(dx, dy) <= 0 ? base : configurePart(base, part, {namePosition:
+        dx > dy ? x < body.x0 ? "left" : "right" : y < body.y0 ? "above" : "below"}).doc;
+      app.show(next);
+    },
+    finish() { if (next !== base) app.commit(next); },
   };
 }
 

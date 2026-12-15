@@ -74,6 +74,7 @@ export function describe(file: Schematic, scope=""): string {
       const paths = position.paths.filter(path => path.length > 1).map(path => path.join(" and "));
       out.push(`  In ${position.name}, ${paths.length ? "flow connects " + paths.join(", ") : "all ports are closed"}.`);
     }
+    if (part.namePosition) out.push(`  Its name is ${part.namePosition === "left" || part.namePosition === "right" ? `on the ${part.namePosition} side of` : part.namePosition} the part.`);
     if (part.parentPort) out.push("  Its parent port is "+part.parentPort.name+".");
     if (part.connectorName) out.push('  Its connector name is "' + part.connectorName + '".');
     for (const {name: port} of type.ports) {

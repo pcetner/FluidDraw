@@ -117,3 +117,48 @@ test("show each pipe once while a sub-schematic opens and collapses with flow on
     await page.waitForFunction(() => !document.querySelector("#sheet").getAnimations().length);
   }
 });
+
+const names = {parts:[{id:"a",type:"ball-valve",at:[0,0],name:"WRV-401"},{id:"b",type:"ball-valve",at:[200,0],name:"PG-407"}],
+  lines:[{id:"l",from:p("a","b"),to:p("b","a")}]};
+const nameAt = (page,text) => page.evaluate(text => {
+  const node = [...document.querySelectorAll("#canvas text")].find(n => n.textContent === text), r = node.getBoundingClientRect();
+  return [r.x+r.width/2,r.y+r.height/2];
+},text);
+
+test("choose the side of a name in the panel for one part and for several parts",async t => {
+  const {page,at,doc} = await open(t,names);
+  await page.mouse.click(...await at([0,0]));
+  const row = page.getByRole("group",{name:"Name position"});
+  assert.equal(await row.getByRole("button",{name:"Auto"}).getAttribute("aria-pressed"),"true");
+  await row.getByRole("button",{name:"Above"}).click();
+  await page.waitForTimeout(300);
+  assert.equal((await doc()).parts[0].namePosition,"above");
+  assert((await nameAt(page,"WRV-401"))[1] < (await at([0,0]))[1]);
+  assert.equal(await row.getByRole("button",{name:"Above"}).getAttribute("aria-pressed"),"true");
+  await page.keyboard.press("Control+a");
+  await page.getByText("The selected parts have different name positions.").waitFor();
+  await row.getByRole("button",{name:"Below"}).click();
+  assert.deepEqual((await doc()).parts.map(x => x.namePosition),["below","below"]);
+  await page.keyboard.press("Control+z");
+  assert.deepEqual((await doc()).parts.map(x => x.namePosition),["above",undefined]);
+  await row.getByRole("button",{name:"Auto"}).click();
+  assert.deepEqual((await doc()).parts.map(x => x.namePosition),[undefined,undefined]);
+});
+
+test("drag a name to a side of its part, and choose a side in the menu",async t => {
+  const {page,at,doc} = await open(t,names);
+  await page.mouse.move(...await nameAt(page,"WRV-401")); await page.mouse.down();
+  await page.mouse.move(...await at([-60,0]),{steps:8});
+  await page.waitForTimeout(200);
+  assert((await nameAt(page,"WRV-401"))[0] < (await at([-20,0]))[0],"the name shows its new side during the drag");
+  await page.mouse.up();
+  assert.deepEqual((await doc()).parts.map(x => [x.at,x.namePosition]),[[[0,0],"left"],[[200,0],undefined]]);
+  // A drop on the part itself changes nothing.
+  await page.mouse.move(...await nameAt(page,"PG-407")); await page.mouse.down();
+  await page.mouse.move(...await at([200,0]),{steps:8}); await page.mouse.up();
+  assert.equal((await doc()).parts[1].namePosition,undefined);
+  await page.mouse.click(...await at([200,0]),{button:"right"});
+  await page.getByText("Name position",{exact:true}).last().click();
+  await page.getByText("Above",{exact:true}).last().click();
+  assert.equal((await doc()).parts[1].namePosition,"above");
+});

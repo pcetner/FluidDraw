@@ -11,7 +11,7 @@ import { deleteSelection, flipSelection, selectAll, turnSelection } from "./acti
 import type { App } from "./app";
 import type { Hit } from "./hit";
 import type { IconName } from "./icons";
-import { addPartAt, autoRoute, hasOwnRoute, mergePipes, mergePlan } from "./selection-actions";
+import { addPartAt, autoRoute, hasOwnRoute, mergePipes, mergePlan, nameChoices, setNameSide } from "./selection-actions";
 import type { AlsoChanged, Removed } from "./state-actions";
 import { levelsIn } from "../core/states";
 import { isUse, childState } from "../core/child";
@@ -159,6 +159,10 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
         { kind: "item", id: "flip-horizontal", label: "Flip left to right", icon: "mirrorX", keys: keyText("flip-horizontal"), run: () => flipSelection(app, "horizontal") },
         { kind: "item", id: "flip-vertical", label: "Flip top to bottom", icon: "mirrorY", keys: keyText("flip-vertical"), run: () => flipSelection(app, "vertical") },
       );
+      const sides = nameChoices(app);
+      if (sides.length) entries.push({kind:"item",id:"name-position",label:"Name position",items:sides.map(s => ({
+        kind:"item" as const,id:"name-"+s.id,label:s.id === "automatic" ? "Automatic" : s.label,disabled:s.current,help:s.help,
+        run:() => setNameSide(app,s.id)}))});
       if (selected.lines.length > 0) entries.push(route());
       if (host.editSymbol && app.selection.size === 1) entries.push({ kind:"item", id:"edit-symbol", label:"Edit symbol", icon:"pen", run:()=>host.editSymbol!(target.id) });
       entries.push(...commands,...tidy, separator, remove);

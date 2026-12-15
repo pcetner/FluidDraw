@@ -108,7 +108,7 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 
 const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "drawingNotes", "sections", "closeUp", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
-const PART_PROPERTIES = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "visibleLength", "parentPort"];
+const PART_PROPERTIES = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "visibleLength", "parentPort", "namePosition"];
 const PART = [...PART_PROPERTIES,...PART_FIELDS];
 const FLUID = ["id", "name", "letter", "color"];
 const NAMING = ["style", "letters", "area"];
@@ -212,6 +212,7 @@ function partText(part: Part, doc: Document): string {
     ["id", quote(part.id)], ["type", quote(part.type)],
     ...(part.number !== undefined ? [["number", String(part.number)] as const] : []),
     ...(part.name !== undefined ? [["name", quote(part.name)] as const] : []),
+    ...(part.namePosition !== undefined ? [["namePosition", quote(part.namePosition)] as const] : []),
     ["at", position(part.at)],
     ...(part.angle ? [["angle", String(part.angle)] as const] : []),
     ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
@@ -653,11 +654,11 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
     }
     if (id !== undefined && !partType.has(id)) partType.set(id, type);
     if (id !== undefined && type && at && angleOk && normalOk && nameOk) {
-      const { normal: _normal, number: _number, name: _name, ...rest } = raw;
+      const { normal: _normal, number: _number, name: _name, namePosition: _position, ...rest } = raw;
       let geometry;
       const builtin = builtInType(type.type,settings);
       const shadowed = !builtin && partTypes.some(t => t.type === type.type);
-      try { geometry = readPartSettings(builtin, shadowed ? {mirrored:raw.mirrored} : raw, true); } catch (error) {
+      try { geometry = readPartSettings(builtin, shadowed ? {mirrored:raw.mirrored,namePosition:raw.namePosition} : raw, true); } catch (error) {
         problems.push(place + ": " + (error as Error).message);
         continue;
       }

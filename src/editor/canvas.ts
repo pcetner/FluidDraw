@@ -19,7 +19,7 @@ import { noOverlay } from "./app";
 import { connectGesture, lineToMove, looseEndGesture, reconnectGesture, refusals, segmentGesture } from "./drag-lines";
 import type { NewPart, Plan } from "./drag-parts";
 import { between, withJunctions } from "../core/group-drag";
-import { moveGesture, newPart } from "./drag-parts";
+import { moveGesture, nameGesture, newPart } from "./drag-parts";
 import type { Gesture, GestureRunner, Pointer } from "./gesture";
 import { capturePointer } from "./gesture";
 import { insidePart, isUse } from "../core/child-geometry";
@@ -205,7 +205,12 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
         return connectGesture(app, own, hit.at);
       }
       case "junction": return dragSelection(p, hit.id, { kind: "junction", id: hit.id });
-      case "part": return dragSelection(p, hit.id, { kind: "part", id: hit.id });
+      case "part":
+        if (hit.name && !(app.selection.size > 1 && app.selection.has(hit.id))) {
+          app.select([hit.id]);
+          return nameGesture(app,hit.id);
+        }
+        return dragSelection(p, hit.id, { kind: "part", id: hit.id });
       case "line":
         // A line that is one of several selected items moves with them. Else its segment moves.
         if (app.selection.has(hit.id) && app.selection.size > 1) return dragSelection(p, hit.id, null);

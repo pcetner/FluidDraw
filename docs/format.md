@@ -7,7 +7,7 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, drawingNotes, sections, closeUp, parts, junctions, lines, states, revisions, children, library |
 | Last identifiers | part, junction, line, state |
 | Fluid | id, name, letter, color |
-| Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, visibleLength, parentPort, size, pressureRating, length, makerModel, ratedFlow, ratedHead, dischargePressure, setPressure, pressureRange, temperatureRange, flowRange, levelRange, conductivityRange, filterRating, bore, largeEndSize, smallEndSize |
+| Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, visibleLength, parentPort, namePosition, size, pressureRating, length, makerModel, ratedFlow, ratedHead, dischargePressure, setPressure, pressureRange, temperatureRange, flowRange, levelRange, conductivityRange, filterRating, bore, largeEndSize, smallEndSize |
 | Section | id, name, members, outline, collapsed, box, portNames, bends |
 | Close-up offsets | at, size, bends, from, to |
 | Note | id, kind, at, width, height, fill, stroke, weight, dashed, noOutline, textPosition, textSize, text, layer |
@@ -102,6 +102,8 @@ The optional part field `tank` contains `width` and `height` in whole grid steps
 The optional `capacity` is a volume such as `"5,000 gal"`, `"950 L"`, or `"8 m³"`. A bare number in a file or tool call uses US gallons. Set `showCapacity` to true to show the value in its saved unit. Omit `capacity` in the replacement tank object to clear it. The rendering tool accepts `units` (`as typed`, `metric`, or `US`), or `--units` on the command line.
 
 Use `configure_part` with a part identifier and the new tank object. Resizing keeps the left and bottom edges in place on the drawing. The default side ports of a configurable tank are in the middle. Shrinking the tank moves ports to the new border and reports displaced ports. Stacked tanks can share a border. When two tanks dock, the connecting line is one grid step long. To preserve connections when renaming a port, include `renamedPorts` with the old name as key and the new name as value. Each surviving port needs a distinct name. Removing a port leaves the attached ends at its old coordinates.
+
+The optional part field `namePosition` sets the side of the part for its name: `above`, `below`, `left`, or `right`. The side refers to the page and does not turn with the part. The name stays on that side, and other names go around it. It can slide along the side to clear a pipe. Without this field FluidDraw finds a clear side. The field works with `add_part` and `configure_part`. Use `automatic` in `configure_part` to remove it.
 
 The optional `connectorName` joins off-page connectors with exactly the same nonempty name. This name is separate from the part tag. The optional part field `symbolSize` accepts `normal`, `small`, or `smallest` for either ball valve and `normal` or `small` for a pressure gauge. The small gauge is 60 percent of its normal size. The ports stay in place when the size changes. Both fields work with `add_part` and `configure_part`. A flexible hose accepts the same length values as a pipe through `set_part`. A reducer can join different pipe sizes. A disconnected quick-disconnect coupling stops flow. A pressure transducer reads gauge pressure relative to the surrounding air.
 

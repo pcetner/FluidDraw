@@ -61,14 +61,14 @@ describe("the right-click menu", () => {
     const target = targetOf({ kind: "part", id: "p2" });
     selectFor(app, target);
     expect([...app.selection]).toEqual(["p2"]);
-    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["[Open|Closed]", "-", "Turn right", "Turn left", "Flip left to right", "Flip top to bottom", "Make sub-schematic", "-", "Delete"]);
+    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["[Open|Closed]", "-", "Turn right", "Turn left", "Flip left to right", "Flip top to bottom", "Name position", "Make sub-schematic", "-", "Delete"]);
   });
 
   it("has no position for a part without positions", () => {
     const app = plant();
     const target = targetOf({ kind: "part", id: "p4" });
     selectFor(app, target);
-    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["Turn right", "Turn left", "Flip left to right", "Flip top to bottom", "Make sub-schematic", "-", "Delete"]);
+    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["Turn right", "Turn left", "Flip left to right", "Flip top to bottom", "Name position", "Make sub-schematic", "-", "Delete"]);
   });
 
   it("sets the position of the part in the state on the screen, and tells about the states that follow", () => {
