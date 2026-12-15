@@ -151,8 +151,8 @@ export type FillIn = Readonly<Record<string, Fill>>;
 
 /** What every shape can have. */
 interface ShapeBase {
-  /** Draw the outline with dashes. */
-  readonly dash?: boolean;
+  /** Use the standard dashes, or give the lengths of a dash and a gap in drawing units. */
+  readonly dash?: boolean | readonly [number, number];
   /** The positions in which the shape is drawn. Without it, the shape is drawn in every position. */
   readonly in?: readonly string[];
 }

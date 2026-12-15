@@ -143,6 +143,10 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navig
   await path.getByRole("button",{name:"Water system"}).waitFor();
   const childTabs=page.getByRole("tablist",{name:"State of the child",exact:true});
   await childTabs.waitFor();
+  const openState=childTabs.getByRole("tab",{selected:true});
+  await openState.click();
+  assert.equal(await openState.getAttribute("aria-haspopup"),null);
+  assert.equal(await page.getByRole("menu").count(),0);
   const label=page.locator("#system-state-label"), beforeScroll=await label.boundingBox();
   await childTabs.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
   assert.ok(await childTabs.evaluate(el=>el.scrollLeft>0));

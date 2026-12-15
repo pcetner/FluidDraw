@@ -23,6 +23,8 @@ Then open http://localhost:5180 in a browser.
 
 ## Work with drawing files
 
+Click a state to show it. Parts that change position briefly show a sand outline. Click the open state or right-click any state to open its menu. Press F2 to rename the open state. Escape closes the menu and returns focus to the state.
+
 Parts can omit `at`. FluidDraw places them around parts that already have positions. Choose **Tidy the layout** to straighten runs or **Arrange again from the start** to place the drawing again. Both commands work on the whole drawing or on a right-click selection in one undo step. From the tool, run `node build/fluiddraw.js layout supply.fluid.json`. Add `--mode arrange` for a new arrangement or append part names to work on a selection.
 
 Choose **New symbol** at the bottom of the parts library, or select a part and choose **Edit symbol**. Draw the outline, place the ports on the border, and use **Connected inside to** to set the fluid paths. **Save symbol** applies the changes in one drawing undo step. Select **Keep in my symbols** before saving to reuse the type in another drawing in this browser.

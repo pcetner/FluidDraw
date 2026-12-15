@@ -44,7 +44,9 @@ export function readShapes(value: unknown, bounds: Rect, positions: Set<string>,
   for (const [i, s] of shapes.entries()) {
     const at = `${where}[${i}]`;
     if (!record(s)) fail(`Give ${at} as a shape in braces.`);
-    if (s.dash !== undefined) flag(s.dash, at + ".dash");
+    if (Array.isArray(s.dash)) {
+      for (const length of list(s.dash, at + ".dash", 2, 2)) positive(length, at + ".dash");
+    } else if (s.dash !== undefined) flag(s.dash, at + ".dash");
     if (s.in !== undefined) {
       const shown = list(s.in, at + ".in", positions.size);
       if (shown.some((p) => typeof p !== "string" || !positions.has(p)) || new Set(shown).size !== shown.length)

@@ -5,13 +5,14 @@ import { expect, it } from "vitest";
 import example from "../examples/library-parts.fluid.json?raw";
 import format from "../docs/format.md?raw";
 import { changeRows } from "../src/core/change-text";
+import { displayChild, makeUse } from "../src/core/child";
 import { deleteItems } from "../src/core/edit";
 import { hitsNote, newNote } from "../src/core/notes";
 import { hitTest } from "../src/editor/hit";
 import { findTypes } from "../src/editor/library";
 import { copyIntoDrawing } from "../src/editor/my-symbols-actions";
 import { checkedWrite, newSchematic, read, write } from "../src/core/file";
-import { partBounds, partPorts, portPosition } from "../src/core/geometry";
+import { ANGLES, grow, partBounds, partPorts, portPosition, rectOf, rectsOverlap, rotate } from "../src/core/geometry";
 import { connectedLines, lettersOf, partNames, setFluid } from "../src/core/names";
 import { configurePart, connectorPartners } from "../src/core/part-settings";
 import { defaultTank } from "../src/core/part-geometry";
@@ -216,6 +217,39 @@ it("reads the connections from an 80 by 40 reverse osmosis unit without warnings
   expect(result.file.doc.lines.map(l => [l.from,l.to])).toEqual(lines.map(l => [l.from,l.to]));
   expect(result.file.doc.lines[1]!.bends).toEqual([[90,0],[90,-20]]);
   expect(throughBodies(result.file.doc)).toEqual([]);
+});
+
+it("centers RO in the membrane gap at every turn and reflection", () => {
+  const ro = part("ro","reverse-osmosis-unit",[0,0]);
+  for (const {id} of styles) {
+    const shapes = partType(ro).symbols[id].shapes;
+    expect(shapes.slice(1)).toEqual([
+      {kind:"polyline",points:[[-40,-30],[-1,-10.5]],dash:[5,4.5]},
+      {kind:"polyline",points:[[80,30],[41,10.5]],dash:[5,4.5]},
+      {kind:"text",text:"RO",at:[20,0],size:20},
+    ]);
+    for (const angle of ANGLES) for (const mirrored of [true,false]) {
+      const unit = {...ro,angle,mirrored}, turned = partType(unit).symbols[id].shapes;
+      const letters = turned.find(s => s.kind === "text")!;
+      const [x,y] = rotate(letters.at,angle);
+      // Allow a 32 by 24 box for the two upright letters, including font ascenders and descenders.
+      const textBox = {x0:x-16,y0:y-12,x1:x+16,y1:y+12};
+      for (const s of turned.filter(s => s.kind === "polyline")) {
+        expect(rectsOverlap(grow(rectOf(s.points.map(p => rotate(p,angle))),.9),textBox)).toBe(false);
+      }
+    }
+  }
+  const svg = renderSvg(edited([add(ro.type,0)]));
+  expect(svg.match(/stroke-dasharray="5 4.5"/g)).toHaveLength(2);
+  expect(svg).toContain(">RO</text>");
+  expect(svg).not.toMatch(/>(Feed|Product|Reject|Flush)<\/text>/);
+});
+
+it("keeps the RO letters upright inside a turned child schematic", () => {
+  const file = newSchematic(), skid = saveRevision(edited([{...add("reverse-osmosis-unit",0),angle:90}]));
+  const use = {...makeUse(file,skid,"1","skid",[0,0]), angle:90 as const};
+  const doc = displayChild({...file.doc,parts:[use]},use,"in-place");
+  expect(renderSvg({...file,doc})).toMatch(/<text [^>]*transform="rotate\(-180 20 0\)"[^>]*>RO<\/text>/);
 });
 
 it("saves a small pressure gauge and scales every style around its connected port", () => {

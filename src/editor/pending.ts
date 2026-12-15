@@ -79,7 +79,8 @@ export function lookAt(ctx: Planner, pending: Pending, p: At): Look {
   return {
     // On its own dot the connection changes nothing, so the committed document shows.
     preview: onStart ? null : plan.preview,
-    overlay: { ...(onStart ? noOverlay : plan.overlay), portDots },
+    overlay: { ...(onStart ? noOverlay : plan.overlay), portDots,
+      portNames: hit.kind === "port" ? hit.part : hit.kind === "part" ? hit.id : undefined },
     onStart,
     plan,
   };

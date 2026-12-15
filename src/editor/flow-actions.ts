@@ -17,11 +17,13 @@ function within(flow: FlowResult, prefix: string): FlowResult {
   return result;
 }
 
-/** The flow on the page. An opened child keeps the flow that its parent gives it, while it shows the state that its parent chose. */
+/** The flow on the page. An opened child keeps the flow that its parents give it, while each shows the state that its parent chose. */
 export function pageFlow(app: Pick<App, "childPath" | "stateId" | "file">): FlowResult {
-  const path = app.childPath, root = path[0], last = path.at(-1);
-  return root && last && app.stateId === childState(last.use, last.state)
-    ? within(flowOf(root.file, root.state), path.map(p => p.use.id + "/").join("")) : flowOf(app.file(), app.stateId);
+  const path = app.childPath;
+  let first = path.length, state = app.stateId;
+  while (first && state === childState(path[first-1]!.use, path[first-1]!.state)) state = path[--first]!.state;
+  const parent = path[first];
+  return parent ? within(flowOf(parent.file, state), path.slice(first).map(p => p.use.id + "/").join("")) : flowOf(app.file(), state);
 }
 
 /** What the page says when it starts to show the flow. */

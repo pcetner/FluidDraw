@@ -29,6 +29,8 @@ import type { AskRename, RevisionComparison } from "./revision-actions";
 export interface Overlay {
   readonly guides: readonly { readonly from: Vec; readonly to: Vec }[];
   readonly portDots: readonly { readonly at: Vec; readonly hot: boolean; readonly label?: string }[];
+  /** The part under the pointer, which shows the names of its ports. */
+  readonly portNames?: string | undefined;
   /** Ports, junctions or loose ends that the gesture will connect to. */
   readonly targets: readonly Vec[];
   /** Lines that the gesture will connect to. */

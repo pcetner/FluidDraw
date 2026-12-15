@@ -13,11 +13,9 @@
 .fill-body{fill:var(--paper)}
 .fill-go,.role-go .fill-body{fill:var(--go-fill)}
 .fill-stop,.role-stop .fill-body{fill:var(--stop-fill)}
-.symbol *{transition:fill .25s ease}
-@media (prefers-reduced-motion:reduce){.symbol *{transition:none}}
 .fill-none{fill:none}
 .fill-ink{fill:currentColor}
 /* a dashed line, a shape that the position on the screen does not have, and letters */
-.symbol .dash{stroke-dasharray:3.6 3.6;stroke-linecap:butt}
+.symbol .dash{stroke-linecap:butt}
 .symbol .off{display:none}
 .symbol .letters{fill:currentColor;stroke:none;font-family:var(--sans);font-weight:600}

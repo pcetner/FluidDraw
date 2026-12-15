@@ -328,4 +328,13 @@ it("keeps the flow of the parent in an opened child",()=>{
   expect(pageFlow(app).lines).toEqual({l1:F,l2:F});
   expect(pageFlow(app)).toBe(pageFlow(app));
   expect(flowOf(app.file(),app.stateId).lines).toEqual({l1:N,l2:N});
+  // The user looks at another state of the middle drawing, so the parent of it does not decide the flow any more.
+  const middle=sheet([use("c",child),p("t","tank",[300,0])],[[point("supply",-200),port("c","i")],[port("c","o"),port("t","left")]]);
+  app.load(sheet([use("m",{...middle,states:[...middle.states,{id:"s2",name:"Shut",set:{}}]})],[]));
+  app.openChild(app.doc.parts[0] as Parameters<App["openChild"]>[0]);
+  app.showState("s2",false);
+  const own=flowOf(app.file(),app.stateId);
+  expect(pageFlow(app)).toBe(own);
+  app.openChild(app.doc.parts[0] as Parameters<App["openChild"]>[0]);
+  expect(pageFlow(app).lines).toEqual({l1:own.lines["c/l1"],l2:own.lines["c/l2"]});
 });

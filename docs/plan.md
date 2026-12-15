@@ -141,6 +141,8 @@ Opening a file with an empty fluid list restores Water and Compressed air. Earli
 
 ### Named states
 
+Click the open state to open or close its menu. Right-click any state to show it and open its menu. Press F2 to rename the open state. Escape closes the menu and puts the keyboard focus back on its state.
+
 - Every new schematic has one state, "Default State". Default State stores the position of every part that has positions, for example open, closed, or running.
 - Each valve also stores its normal position (NO or NC). The normal position is a fact about the hardware, so a state does not change the normal position. For example, an NC drain valve can be open in Default State.
 - Every other state stores the positions that the user set in that state. A part that the user did not set follows Default State, so a new valve appears in all states.

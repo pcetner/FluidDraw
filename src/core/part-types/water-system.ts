@@ -48,11 +48,11 @@ export const instruments = [
 ];
 
 const roSymbol: PartSymbol = {
-  shapes: [box(-40, -30, 80, 30, "panel"), line([11, 23], [28, 4]), text([20, -14], "RO", 18),
-    text([-24, -3], "Feed", 10), text([57, -3], "Product", 10),
-    text([-7, 13], "Reject", 10), text([42, 13], "Flush", 10)],
+  shapes: [box(-40, -30, 80, 30, "panel"),
+    {...line([-40,-30],[-1,-10.5]), dash:[5,4.5]}, {...line([80,30],[41,10.5]), dash:[5,4.5]},
+    text([20,0], "RO", 20)],
   status: "own design", sources: [],
-  note: "FluidDraw uses a general rectangle for the unit. The diagonal line represents the membrane.",
+  note: "FluidDraw uses a general rectangle for the unit. The dashed diagonal represents the membrane.",
 };
 const roStandard: PartSymbol = { ...roSymbol, uses: "custom", status: "not checked against the standard" };
 

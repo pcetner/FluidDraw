@@ -5,6 +5,15 @@ export const pointList = (points: readonly Vec[]): string => points.map((p) => p
 export const upright = (at: Vec, angle: Angle): string => angle === 0 ? "" : `rotate(${-angle} ${at[0]} ${at[1]})`;
 
 export function shapeAttributes(shape: Shape, angle: Angle): Record<string, string | number> {
+  const attrs = geometry(shape, angle);
+  if (shape.dash) {
+    attrs["stroke-dasharray"] = shape.dash === true ? "3.6 3.6" : shape.dash.join(" ");
+    attrs["stroke-linecap"] = "butt";
+  }
+  return attrs;
+}
+
+function geometry(shape: Shape, angle: Angle): Record<string, string | number> {
   switch (shape.kind) {
     case "circle": return {cx: shape.centre[0], cy: shape.centre[1], r: shape.radius};
     case "polygon":

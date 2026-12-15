@@ -59,6 +59,6 @@ export function symbolGraphics(file: Schematic, part: Part, state: string, round
     ink: light("ink"), none: undefined, text: undefined};
   return symbolOf(type, file.style).shapes.filter(s => isDrawn(s, type, position)).map(s =>
     s.kind === "text" ? {text: s.text, size: s.size, at: world(s.at)} :
-      {points: vertices(s).map(world), fill: fills[fillOf(s, position)], dash: s.dash});
+      {points: vertices(s).map(world), fill: fills[fillOf(s, position)], dash: !!s.dash});
 }
 

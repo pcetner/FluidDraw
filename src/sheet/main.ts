@@ -47,7 +47,7 @@ function picture(type: PartType, style: StyleId, position: Position | undefined)
     ...type.ports.map((port) => {
       const dot = svg("circle", { class: "port", cx: port.at[0], cy: port.at[1], r: PORT_R / size });
       const title = svg("title");
-      title.textContent = `Port "${port.name}"`;
+      title.textContent = `Port "${port.displayName ?? port.name}"`;
       dot.append(title);
       return dot;
     }),
@@ -107,7 +107,7 @@ function about(drawn: PartSymbol): HTMLElement {
 
 function facts(type: PartType): HTMLElement {
   const box = element("div", "facts");
-  const ports = type.ports.map((port) => port.name).join(", ");
+  const ports = type.ports.map((port) => port.displayName ?? port.name).join(", ");
   box.append(element("span", "", `${type.ports.length === 1 ? "Port" : "Ports"}: ${ports}`));
   const positions = type.positions ?? [];
   box.append(element("span", "", positions.length === 0 ? "No positions"

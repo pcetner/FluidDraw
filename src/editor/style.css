@@ -252,11 +252,11 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 #states .tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:2px;margin:-2px}
 .tab{height:32px;padding:0 13px;border-radius:7px;color:var(--ink-2);white-space:nowrap;display:flex;align-items:center;gap:6px;flex:none;
      max-width:220px;overflow:hidden;text-overflow:ellipsis}
-#states [role=tab]{display:block;max-width:min(220px,100%)}
+#states [role=tab]{max-width:min(220px,100%)}
+#states [role=tab]>span{overflow:hidden;text-overflow:ellipsis}
+#states [role=tab]>svg{width:12px;height:12px;flex:none}
 .tab:hover{color:var(--ink);background:var(--raise)}
 .tab.on{background:var(--sand-soft);color:var(--sand);font-weight:600}
-.tab.on+.icon{color:var(--sand)}
-.tab.on+.icon:hover,.tab.on+.icon[aria-expanded=true]{background:var(--sand-soft)}
 #states .bar{width:1px;height:20px;background:var(--line);margin:0 4px;flex:none}
 #states select.field{width:150px;border:0;background-color:var(--raise)}
 #states .second{flex:none;padding:0 7px;white-space:nowrap}
@@ -403,10 +403,14 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .found-mark{fill:var(--sand);fill-opacity:.16;stroke:var(--sand);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .found-mark.current{fill-opacity:.3;stroke-width:3.5px}
 .find-hint{margin:8px 4px 0}
-/* another state came on the screen: a ring shows for a moment at each part that changed */
-.flash-ring{fill:none;stroke:var(--sand);stroke-width:1.6px;vector-effect:non-scaling-stroke;opacity:0;animation:flash 1.3s ease-out}
-@keyframes flash{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.flash-ring{animation-duration:.01s}}
+/* A state change briefly outlines each part that moved to a new position. */
+#state-outlines .symbol{opacity:0;animation:state-outline .75s linear}
+#state-outlines .symbol>*{fill:none;stroke:var(--sand);stroke-width:13px;vector-effect:non-scaling-stroke}
+@keyframes state-outline{0%,100%{opacity:0}8%,66.6667%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){
+  #state-outlines .symbol{animation:steady-outline .5s}
+  @keyframes steady-outline{from,to{opacity:.55}}
+}
 #world{pointer-events:none}
 
 /* the part that follows the pointer outside the drawing */

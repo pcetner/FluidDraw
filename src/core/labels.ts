@@ -11,6 +11,7 @@ import type { Document, Part, Rect, Vec } from "./model";
 import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap } from "./geometry";
 import { lineRoute } from "./route";
 import { layoutGroups, noteCoversName } from "./layout-groups";
+import { partType } from "./parts";
 
 export type LabelSide = "below" | "above" | "right" | "left";
 export type LabelKind = "name" | "change";
@@ -99,6 +100,28 @@ export function obstacles(doc: Document): Obstacle[] {
     for (let i = 0; i + 1 < route.length; i++) out.push({ box: grow(rectOf([route[i]!, route[i + 1]!]), CLEAR), cost: LINE_COST });
   }
   return out;
+}
+
+/** Put each port name outside the body, to one side of its outgoing pipe. */
+export function portLabels(doc: Document, part: Part, labels: readonly Label[], size: number, measure = estimateWidth) {
+  const body = partBounds(part,doc), gap = size * .5, height = size * LINE_HEIGHT;
+  const blocked = [...obstacles(doc), ...labels.map(l => ({box:l.box,cost:TEXT_COST}))];
+  const cost = (box: Rect) => blocked.reduce((sum,b) => sum + (rectsOverlap(box,b.box) ? b.cost : 0),0);
+  const ports = partType(part,doc).ports;
+  return partPorts(part,doc).map((port,i) => {
+    const text = ports[i]!.displayName ?? port.name, width = measure(text,size);
+    const [x,y] = port.at, [dx,dy] = port.direction;
+    const side = dx ? (y <= (body.y0+body.y1)/2 ? -1 : 1) : (x < (body.x0+body.x1)/2 ? -1 : 1);
+    const candidate = (side: number): Rect => {
+      const cx = dx ? (dx < 0 ? body.x0 : body.x1) + dx*(gap+width/2) : x + side*(gap+width/2);
+      const cy = dy ? (dy < 0 ? body.y0 : body.y1) + dy*(gap+height/2) : y + side*(gap+height/2);
+      return {x0:cx-width/2,x1:cx+width/2,y0:cy-height/2,y1:cy+height/2};
+    };
+    const first = candidate(side), second = candidate(-side);
+    const box = cost(first) <= cost(second) ? first : second;
+    blocked.push({box,cost:TEXT_COST});
+    return {text,box};
+  });
 }
 
 /**

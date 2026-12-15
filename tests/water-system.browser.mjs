@@ -21,6 +21,15 @@ before(async () => {
 after(async () => { await browser?.close(); await server?.close(); });
 
 const tank = {id:"tank",type:"tank",at:[0,0]};
+async function detailShot(page,name,box,padding) {
+  const dir = process.env.FLUIDDRAW_REVIEW_DIR;
+  if (!dir) return;
+  await mkdir(dir,{recursive:true});
+  const {width,height} = page.viewportSize();
+  const x = Math.max(0,box.x-padding), y = Math.max(0,box.y-padding);
+  await page.screenshot({path:join(dir,name+".png"),clip:{x,y,
+    width:Math.min(width,box.x+box.width+padding)-x,height:Math.min(height,box.y+box.height+padding)-y}});
+}
 for (const [width,height] of [[800,600],[1440,900]]) {
   async function sheet(t,parts,lines=[],extra={}) {
     const context = await browser.newContext({viewport:{width,height}});
@@ -91,6 +100,91 @@ for (const [width,height] of [[800,600],[1440,900]]) {
   });
 
   if (width === 1440) {
+    test("Switch states, inspect the changed symbols and use the state menu", async t => {
+      const {partType} = await server.ssrLoadModule("/src/core/parts.ts");
+      const reel = partType("hose-reel");
+      const own = {id:"reel",name:"Supply reel",group:"own",letters:"SR",basedOn:reel.type,
+        bounds:reel.bounds,ports:reel.ports,shapes:reel.symbols.custom.shapes,
+        positions:[{id:"parked",name:"Parked",role:"stop"},{id:"ready",name:"Ready",role:"go"}]};
+      const {page} = await sheet(t,[
+        {id:"tv",type:"three-way-ball-valve",at:[-120,0],angle:90,mirrored:true},
+        {id:"ball",type:"ball-valve",at:[-40,0],angle:270,symbolSize:"small"},
+        {id:"cam",type:"qd-coupling",at:[40,0]}, {id:"hr",type:"reel",at:[120,0],mirrored:true},
+        {id:"fixed",type:"hose-reel",at:[120,80]}],[],{library:{types:[own]},states:[
+          {id:"service",name:"Service",set:{tv:"a",ball:"open",cam:"connected",hr:"parked"}},
+          {id:"flush",name:"Flush",set:{tv:"b",ball:"closed",cam:"disconnected",hr:"ready"}}]});
+      const service = page.getByRole("tab",{name:"Service",exact:true});
+      const flush = page.getByRole("tab",{name:"Flush",exact:true});
+      const menu = page.getByRole("menu"), outlines = page.locator("#state-outlines > g");
+      for (const theme of ["dark","light"]) {
+        if (theme === "light") await lightTheme(page);
+        await flush.click();
+        await outlines.first().waitFor();
+        assert.equal(await menu.count(),0);
+        assert.equal(await outlines.count(),4);
+        const matches = await outlines.evaluateAll(groups => {
+          const layer = document.querySelector("#parts"), shapes = [...layer.children];
+          return groups.every((g,i) => {
+            const part = shapes[i], actual = part.querySelector(".symbol");
+            const stroke = getComputedStyle(g.firstElementChild);
+            return !!(g.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING)
+              && g.getAttribute("transform") === part.getAttribute("transform") && g.innerHTML === actual.innerHTML
+              && stroke.fill === "none" && stroke.strokeWidth === "13px" && stroke.vectorEffect === "non-scaling-stroke";
+          });
+        });
+        assert.ok(matches);
+        if (process.env.FLUIDDRAW_REVIEW_DIR) {
+          await outlines.evaluateAll(groups => groups.forEach(g => {
+            const a = g.getAnimations()[0]; a.pause(); a.currentTime = 300;
+          }));
+          await detailShot(page,"outline-300ms-"+theme,await page.locator("#parts").boundingBox(),40);
+          await outlines.evaluateAll(groups => groups.forEach(g => g.getAnimations()[0].play()));
+          await detailShot(page,"state-bar-"+theme,await page.locator("#states").boundingBox(),8);
+        }
+        await page.waitForTimeout(800);
+        assert.equal(await outlines.count(),0);
+        assert.equal(await flush.getAttribute("aria-expanded"),"false");
+        assert.equal(await flush.getAttribute("aria-haspopup"),"menu");
+        assert.equal((await flush.locator("svg").boundingBox()).width,12);
+        await flush.locator("span").click();
+        await menu.waitFor();
+        assert.equal(await flush.getAttribute("aria-expanded"),"true");
+        await flush.locator("svg").click();
+        await menu.waitFor({state:"hidden"});
+        await service.click({button:"right"});
+        await page.getByRole("menu",{name:"Menu for the state Service"}).waitFor();
+        await page.keyboard.press("Escape");
+        assert.equal(await service.evaluate(el => el === document.activeElement),true);
+      }
+      await service.dblclick();
+      assert.equal(await page.locator(".state-name").count(),0);
+      await page.keyboard.press("F2");
+      const field = page.getByRole("textbox",{name:"New name for the state Service"});
+      await field.press("Escape");
+      await service.click();
+      await menu.waitFor();
+      await page.keyboard.press("F2");
+      await field.fill("Service and recirculation through the filter skid");
+      await field.press("Enter");
+      const current = page.getByRole("tab",{selected:true});
+      assert.ok(await current.locator("span").evaluate(el => el.scrollWidth > el.clientWidth));
+      await current.press("ArrowRight");
+      await outlines.first().waitFor();
+      const old = await outlines.first().elementHandle();
+      await flush.press("ArrowLeft");
+      await page.waitForFunction(el => !el.isConnected,old);
+      await page.emulateMedia({reducedMotion:"reduce"});
+      await current.press("ArrowRight");
+      const timing = await page.waitForFunction(() => {
+        if (document.querySelector('#states [aria-selected="true"]').dataset.id !== "flush") return;
+        const effect = document.querySelector("#state-outlines > g")?.getAnimations()[0]?.effect;
+        return effect && [effect.getTiming().duration,...effect.getKeyframes().map(k => Number(k.opacity))];
+      });
+      assert.deepEqual(await timing.jsonValue(),[500,.55,.55]);
+      await page.waitForTimeout(520);
+      assert.equal(await outlines.count(),0);
+    });
+
     test("Place the four skid parts and switch the three-way valve in a state", async t => {
       const {page,click,side} = await sheet(t,[{...tank,at:[-180,-20]}],[
         {id:"air",from:{part:"tank",port:"right"},to:{point:[100,0]},fluid:"air"}],
@@ -125,19 +219,24 @@ for (const [width,height] of [[800,600],[1440,900]]) {
 
     test("Read the reverse osmosis ports at every turn and reflection", async t => {
       const units = [false,true].flatMap((mirrored,row) => [0,90,180,270].map((angle,col) => ({
-        type:"reverse-osmosis-unit",id:"ro"+row+col,angle,mirrored,name:angle+" degrees"+(mirrored?" mirrored":""),
+        type:"reverse-osmosis-unit",id:"ro"+row+col,angle,mirrored,name:`RO ${1+4*row+col}`,
         at:[col*160,row*180]})));
-      const {page,shot} = await sheet(t,units);
-      await page.waitForFunction(()=>document.querySelectorAll("#parts .symbol text").length===40);
+      const {page} = await sheet(t,units,[
+        {id:"feed",from:{point:[-120,0]},to:{part:"ro00",port:"RO in"},fluid:"water"},
+        {id:"product",from:{part:"ro00",port:"RO out"},to:{point:[120,0]},fluid:"water"},
+        {id:"reject",from:{part:"ro00",port:"Reject"},to:{point:[-10,80]},fluid:"water"},
+        {id:"flush",from:{part:"ro00",port:"Flush"},to:{point:[50,80]},fluid:"water"}]);
+      await page.waitForFunction(()=>document.querySelectorAll("#parts .symbol text").length===8);
       await page.evaluate(() => document.fonts.ready);
       const issues = await page.locator("#parts .symbol").evaluateAll(symbols => symbols.flatMap(symbol => {
         const body = symbol.querySelector("polygon").getBoundingClientRect();
-        const boxes = [symbol.querySelector("polyline").getBoundingClientRect()];
+        const boxes = [...symbol.querySelectorAll("polyline")].map(line => line.getBoundingClientRect());
         return [...symbol.querySelectorAll("text")].flatMap(node => {
           const {a,b,c,d} = node.getScreenCTM(), box = node.getBoundingClientRect();
           const clear = boxes.every(r => r.right < box.left || box.right < r.left || r.bottom < box.top || box.bottom < r.top);
           boxes.push(box);
-          return clear && box.left>body.left && box.right<body.right && box.top>body.top && box.bottom<body.bottom
+          return node.textContent === "RO" && getComputedStyle(node).fontWeight === "600" &&
+            clear && box.left>body.left && box.right<body.right && box.top>body.top && box.bottom<body.bottom
             && a>0 && d>0 && Math.abs(b)<1e-6 && Math.abs(c)<1e-6 ? [] : [node.textContent+" at "+symbol.parentElement.getAttribute("transform")];
         });
       }));
@@ -146,10 +245,31 @@ for (const [width,height] of [[800,600],[1440,900]]) {
         await page.mouse.move(...await page.evaluate(x=>window.fluiddraw.toScreen([x,0]),x));
         assert.equal(await page.locator("#marks .hot title").textContent(),name);
       }
-      await page.mouse.move(0,0);
-      await shot("reverse-osmosis-dark");
-      await lightTheme(page);
-      await shot("reverse-osmosis-light");
+      const labels = page.locator("#marks .port-name");
+      const first = page.locator("#parts .part").first();
+      for (const theme of ["dark","light"]) {
+        if (theme === "light") await lightTheme(page);
+        await page.mouse.move(0,0);
+        await labels.first().waitFor({state:"detached"});
+        const box = await first.boundingBox();
+        await detailShot(page,"reverse-osmosis-"+theme,box,52);
+        await page.mouse.move(...await page.evaluate(()=>window.fluiddraw.toScreen([20,0])));
+        await labels.first().waitFor();
+        assert.deepEqual(await labels.allTextContents(),["Feed","Product","Reject","Flush"]);
+        for (const label of await labels.all()) {
+          const b = await label.boundingBox();
+          assert.ok(b.x+b.width <= box.x || b.x >= box.x+box.width || b.y+b.height <= box.y || b.y >= box.y+box.height);
+        }
+        await detailShot(page,"reverse-osmosis-hover-"+theme,box,52);
+      }
+      // A connection that waits for its second click shows the names at the pointer, not at the first part.
+      const others = await page.locator("#parts .part").nth(1).boundingBox();
+      await page.mouse.click(...await page.evaluate(()=>window.fluiddraw.toScreen([20,0])));
+      await page.keyboard.press("Escape");
+      await page.mouse.click(...await page.evaluate(()=>window.fluiddraw.toScreen([-40,0])));
+      await page.mouse.move(others.x+others.width/2,others.y+others.height/2);
+      await page.waitForFunction(x=>document.querySelectorAll("#marks .port-name").length===4 &&
+        [...document.querySelectorAll("#marks .port-name")].some(n=>n.getBoundingClientRect().left>x),others.x);
     });
 
     test("Size pressure gauges on both sides of a filter and reopen the drawing", async t => {
@@ -222,8 +342,8 @@ for (const [width,height] of [[800,600],[1440,900]]) {
         await page.locator("#library-search").fill(query);
         await tile.waitFor();
       }
-      assert.deepEqual(await tile.locator("svg text").allTextContents(),["RO","Feed","Product","Reject","Flush"]);
-      assert.equal(await tile.locator("svg polygon, svg polyline").count(),2);
+      assert.deepEqual(await tile.locator("svg text").allTextContents(),["RO"]);
+      assert.equal(await tile.locator('polyline[stroke-dasharray="5 4.5"]').count(),2);
       const start = await tile.boundingBox();
       await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
       await page.mouse.down();

@@ -345,7 +345,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     hoverKey = key;
     app.hover = under;
     canvas.style.cursor = cursor;
-    app.show(null, dots.length ? { ...noOverlay, portDots: dots } : noOverlay);
+    app.show(null, dots.length ? { ...noOverlay, portDots: dots, portNames: under ?? undefined } : noOverlay);
   }
 
   function clearHover(): void {

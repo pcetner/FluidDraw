@@ -4,13 +4,13 @@
 // markup of the page to the commands in state-actions.ts and to the menu in
 // menu-model.ts, so another look needs changes here only.
 
-import { partBounds } from "../core/geometry";
+import { partType } from "../core/parts";
 import type { Drawing } from "../core/states";
 import { compareStates, findState } from "../core/states";
 import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
 import { button, byId, element, focusIn } from "./dom";
-import { iconButton } from "./icons";
+import { icon, iconButton } from "./icons";
 import type { StateHost } from "./menu-model";
 import { stateMenu } from "./menu-model";
 import { closeMenu, fillMenu, openMenu } from "./overlay-ui";
@@ -19,7 +19,7 @@ import {
   NAME_MESSAGES, addNewState, cleanName, compareFrom, comparison, endCompare, rename, selectedParts, showNumber, startCompare,
   swapCompare, switchPositions, tabs,
 } from "./state-actions";
-import { svg } from "./symbol";
+import { symbol } from "./symbol";
 
 const UNDO_MS = 15_000;
 /** The longest name that the name field takes. The file allows more. */
@@ -104,7 +104,7 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
 
   function startRename(id: string, joins?: Drawing): void {
     closeMenu();
-    if (app.compare) return;
+    if (app.compare || app.childPath.length || app.revisionCompare) return;
     renaming = joins ? { id, joins } : { id };
     drawTabs();
   }
@@ -152,41 +152,54 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
 
   function openStateMenu(id: string, anchor: HTMLElement): void {
     const name = findState(app.states, id)?.name ?? "";
-    openMenu({
+    const menu = openMenu({
       anchor, side: "above", width: 220, label: `Menu for the state ${name}`,
       fill: (node, menu) => fillMenu(node, menu, stateMenu(app, id, host)),
+    });
+    menu?.node.addEventListener("keydown", e => {
+      if (e.key !== "F2") return;
+      e.preventDefault();
+      e.stopPropagation();
+      startRename(id);
     });
   }
 
   function drawTabs(): void {
     const all = tabs(app);
     if (renaming && !findState(app.states, renaming.id)) renaming = null;
-    const key = JSON.stringify([all, renaming?.id ?? null, app.loads]);
+    const editable = !app.childPath.length;
+    const key = JSON.stringify([all, renaming?.id ?? null, app.loads, editable]);
     if (key === tabsKey) return;
+    if (tabList.querySelector('[aria-expanded="true"]')) closeMenu(true);
     const shownBefore = tabList.querySelector<HTMLElement>('[aria-selected="true"]')?.dataset.id;
     const focus = focusIn(tabList);
-    const hadMore = focus?.classList.contains("icon") === true;
     tabsKey = key;
     let field: HTMLInputElement | null = null;
-    tabList.replaceChildren(...all.flatMap((tab): HTMLElement[] => {
-      if (renaming?.id === tab.id) return [(field = nameField(tab.id, tab.name))];
-      const node = button(tab.shown ? "tab on" : "tab", tab.name);
+    tabList.replaceChildren(...all.map((tab) => {
+      if (renaming?.id === tab.id) return (field = nameField(tab.id, tab.name));
+      const node = button(tab.shown ? "tab on" : "tab", "");
+      node.append(element("span", "", tab.name));
       node.dataset.id = tab.id;
       node.setAttribute("role", "tab");
       node.setAttribute("aria-selected", String(tab.shown));
       // The arrow keys move between the tabs, so only the open tab is a stop of the Tab key.
       node.tabIndex = tab.shown ? 0 : -1;
       const key = tab.number <= 9 ? ` (key ${tab.number})` : "";
-      node.title = tab.shown ? `This state is on the screen${key}. Double-click or press F2 to change its name.` : `Show the state "${tab.name}"${key}`;
-      node.addEventListener("click", () => app.showState(tab.id));
-      node.addEventListener("dblclick", () => { app.showState(tab.id); startRename(tab.id); });
+      node.title = `Show the state "${tab.name}"${key}.`;
+      if (editable && tab.shown) {
+        node.title = `Open the menu for "${tab.name}". Press F2 to rename this state.`;
+        node.append(icon("down", true));
+        node.setAttribute("aria-haspopup", "menu");
+        node.setAttribute("aria-expanded", "false");
+        node.addEventListener("click", () => openStateMenu(tab.id, node));
+      } else node.addEventListener("click", () => app.showState(tab.id));
       // A right-click shows the state and opens its menu.
-      node.addEventListener("contextmenu", (e) => {
+      if (editable) node.addEventListener("contextmenu", (e) => {
         e.preventDefault();
         app.showState(tab.id);
         drawTabs();
-        const more = tabList.querySelector<HTMLElement>(".icon");
-        if (more) openStateMenu(tab.id, more);
+        const shown = tabList.querySelector<HTMLElement>('[aria-selected="true"]')!;
+        if (shown.getAttribute("aria-expanded") !== "true") openStateMenu(tab.id, shown);
       });
       node.addEventListener("keydown", (e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -194,18 +207,11 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
         e.stopPropagation();
         step(e.key === "ArrowRight" ? 1 : -1);
       });
-      if (!tab.shown) return [node];
-      const more = iconButton("more", `Menu for the state ${tab.name}: rename, duplicate, move, delete`);
-      more.setAttribute("aria-label", `Menu for the state ${tab.name}`);
-      more.setAttribute("aria-haspopup", "menu");
-      more.setAttribute("aria-expanded", "false");
-      more.addEventListener("click", () => openStateMenu(tab.id, more));
-      return [node, more];
+      return node;
     }));
     if (field) { (field as HTMLInputElement).focus(); (field as HTMLInputElement).select(); }
     const shown = tabList.querySelector<HTMLElement>('[aria-selected="true"]');
-    // The focus was on a tab or on the menu button: it goes with the state on the screen, as in every list of tabs.
-    if (focus && !field) (hadMore ? tabList.querySelector<HTMLElement>(".icon") : shown)?.focus();
+    if (focus && !field) shown?.focus();
     if (shown && shown.dataset.id !== shownBefore) shown.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
@@ -268,35 +274,33 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
     }
   }
 
-  // ------------------------------------------- a ring at each changed part
+  // ------------------------------------------- outlines of changed parts
 
-  const flashes = byId<SVGGElement>("flashes");
+  const outlines = byId<SVGGElement>("state-outlines");
   let last = { loads: app.loads, stateId: app.stateId };
 
-  /** When another state comes on the screen, a ring shows for a moment at each part that has another position now. */
-  function drawFlashes(): void {
+  function drawOutlines(): void {
     const before = last;
     last = { loads: app.loads, stateId: app.stateId };
-    if (before.loads !== app.loads) { flashes.replaceChildren(); return; }
-    // The comparison has its own labels.
-    if (before.stateId === app.stateId || app.compare || !findState(app.states, before.stateId)) return;
-    const px = 1 / app.view.scale;
+    if (before.loads !== app.loads || app.compare || app.revisionCompare) { outlines.replaceChildren(); return; }
+    if (before.stateId === app.stateId) return;
+    outlines.replaceChildren();
+    if (!findState(app.states, before.stateId)) return;
     const byPart = new Map(app.doc.parts.map((part) => [part.id, part]));
-    flashes.replaceChildren(...compareStates(app.states, before.stateId, app.stateId, app.doc.parts, app.doc).map((change) => {
-      const b = partBounds(byPart.get(change.part)!, app.doc);
-      const ring = svg("circle", {
-        cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, r: Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2 + 8 * px, class: "flash-ring",
-      });
-      ring.addEventListener("animationend", () => ring.remove());
-      return ring;
-    }));
+    for (const change of compareStates(app.states, before.stateId, app.stateId, app.doc.parts, app.doc)) {
+      const part = byPart.get(change.part)!;
+      const outline = symbol(partType(part, app.doc), app.style, change.to, part.angle);
+      outline.setAttribute("transform", `translate(${part.at.join(" ")}) rotate(${part.angle})`);
+      outline.addEventListener("animationend", () => outline.remove());
+      outlines.append(outline);
+    }
   }
 
   let loads = app.loads;
   app.draw(() => {
     if (loads !== app.loads) { loads = app.loads; renaming = null; closeMessages(); }
     drawBar();
-    drawFlashes();
+    drawOutlines();
   });
 
   return {

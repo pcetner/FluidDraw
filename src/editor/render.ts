@@ -22,7 +22,7 @@ import { partNames } from "../core/names";
 import { positionOf } from "../core/states";
 import type { Overlay } from "./app";
 import type { Label, LabelMemory, Wanted } from "../core/labels";
-import { LINE_HEIGHT, nameSize, wantedNames } from "../core/labels";
+import { LINE_HEIGHT, nameSize, portLabels, wantedNames } from "../core/labels";
 import { drawingLabels } from "../core/capacity-labels";
 import { textWidth } from "./dom";
 export { nameSize } from "../core/labels";
@@ -91,7 +91,7 @@ const JUNCTION_R = 3.2;
 
 const classes = (...names: (string | false | undefined)[]): string => names.filter(Boolean).join(" ");
 
-/** A part on the page. It stays while the part stays, so that its fill can change smoothly. */
+/** The current symbol and placement of a part on the page. */
 interface PartNode {
   readonly g: SVGGElement;
   readonly type: PartType;
@@ -141,7 +141,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     if (isUse(part)) {
       const state = scene.state ?? "", theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
       const joined=joinedEndMarks(doc,part);
-      const key = [flowNumber(scene.flow),scene.flow && arrowSize(scene.view.scale),state,theme,scene.childFocus,scene.names!==null,nameSize(scene.view.scale),...joined].join("|");
+      const key = [flowNumber(scene.flow),scene.flow && arrowSize(scene.view.scale),state,theme,part.angle,scene.childFocus,scene.names!==null,nameSize(scene.view.scale),...joined].join("|");
       if (node.childKey!==key) {
         const g = svg("g",{"data-child-caption":part.id});
         const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale,joined,flow:scene.flow ?? undefined,moving:true});
@@ -160,7 +160,6 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     const kept = new Set(doc.parts.map((part) => part.id));
     for (const id of nodes.keys()) if (!kept.has(id)) nodes.delete(id);
   }
-  // Putting a node in again would stop its change of fill, so the layer changes only when the parts do.
   const same = layer.children.length === order.length && order.every((g, index) => layer.children[index] === g);
   if (!same) layer.replaceChildren(...order);
 }
@@ -328,6 +327,17 @@ export function render(layers: Layers, scene: Scene): Label[] {
       mark.setAttribute("pointer-events", "all");
     }
     marks.push(mark);
+  }
+  const hovered = overlay.portNames && doc.parts.find(part => part.id === overlay.portNames);
+  // A part with two plain ports shows its direction in its symbol, so it has no port names.
+  if (hovered && partType(hovered,doc).ports.some((port,_i,all) => port.displayName || all.length > 2)) {
+    const size = 10 * px;
+    for (const {text,box} of portLabels(doc,hovered,labels,size,textWidth)) {
+      const node = svg("text",{class:"name-label hover port-name",x:(box.x0+box.x1)/2,y:(box.y0+box.y1)/2,
+        dy:"0.36em","text-anchor":"middle","font-size":size,"stroke-width":3*px});
+      node.textContent = text;
+      marks.push(node);
+    }
   }
   for (const at of overlay.targets) {
     marks.push(svg("circle", { cx: at[0], cy: at[1], r: TARGET_R * px, class: "target-ring" }));

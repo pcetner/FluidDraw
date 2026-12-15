@@ -43,7 +43,7 @@ export function drawShape(shape: Shape, type: Pick<PartType, "positions">, posit
   return node;
 }
 
-/** Give a symbol that is on the page the fills and the shapes of another position. The nodes stay, so a fill can change smoothly. */
+/** Update the fills and visible shapes of a symbol when its position changes. */
 export function paint(node: SVGGElement, type: PartType, style: StyleId, position: string | undefined): void {
   symbolOf(type, style).shapes.forEach((shape, index) => node.children[index]?.setAttribute("class", classOf(shape, type, position)));
 }

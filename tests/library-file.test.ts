@@ -59,6 +59,7 @@ it.each([
   [[{...circle, fillIn: {missing: "ink"}}], "position"], [[{...circle, fillIn: {run: "red"}}], ".fillIn"],
   [[{...circle, in: ["no"]}], "distinct positions"], [[{...circle, in: ["run", "run"]}], "list"],
   [[{...line, points: [[0, 0]]}], "2 to 256"], [[{...line, dash: 1}], "true or false"],
+  [[{...line, dash: [5]}], "2 entries"], [[{...line, dash: [5,0]}], "positive"],
   [[{...line, points: Array(257).fill([0, 0])}], "256"], [[{kind: "polygon", points: line.points, fill: "ink"}], "3 to 256"],
   [Array(17).fill({...line, points: Array(256).fill([0, 0])}), "4096"],
   [[{...path, steps: []}], "1 to 256"], [[{...path, closed: 1}], "true or false"],

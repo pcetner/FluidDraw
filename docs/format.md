@@ -76,7 +76,7 @@ The air-operated double diaphragm (AODD) pump keeps its air inlet separate from 
 
 The automated ball valve has the same symbol sizes and positions as the ball valve. Set `normal` to `open` for normally open (NO) or `closed` for normally closed (NC).
 
-The reverse osmosis unit fits in a pipe through `RO in` (labeled Feed) and `RO out` (labeled Product). All four ports share one fluid setting. Connect or cap `Reject` and `Flush` to clear their open-port warnings.
+The reverse osmosis unit fits in a pipe through `RO in` and `RO out`. Point at the unit to see Feed, Product, Reject and Flush beside their ports. All four ports share one fluid setting. Connect or cap `Reject` and `Flush` to clear their open-port warnings.
 
 Set the optional boolean `mirrored` to reflect a part across its local vertical axis before rotation. Text stays readable. The hose reel has an inlet at the hub and an outlet on its border.
 
@@ -100,7 +100,7 @@ Each optional position in `positions` has an `id`, a `name` and a color `role` o
 
 The `shapes` array draws in order at zero rotation. An own type uses it in every style. For a changed built-in symbol, add one object to `library.symbols` with `type`, `style` and `shapes`. A type and style pair can appear only once. Both forms use the same shape fields.
 
-- A `polyline` has at least two `points`. A line, polygon, circle, or path can have `"dash":true` for a dashed outline.
+- A `polyline` has at least two `points`. A line, polygon, circle, or path can have `"dash":true` for the standard dashed outline. To set the dash and gap lengths in drawing units, supply two positive numbers, such as `"dash":[5,4.5]`.
 - A `polygon` has at least three `points` and a `fill`.
 - A `circle` has a `centre` point, positive `radius` and `fill`.
 - A `path` has a `start` point, `fill` and one or more `steps`. A straight step is an end point. An arc has `to`, positive `radius` and boolean `clockwise`. Use `"closed":true` to close the path.
