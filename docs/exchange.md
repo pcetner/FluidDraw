@@ -32,6 +32,11 @@ Class names below apply to both XML formats. `PipingNode` represents a process p
 | Level transmitter | Transmitter | Junction at the process port |
 | Pressure transducer | Transmitter | Junction at the process port |
 | Filter | LiquidFilter | Junction joining the ports. Filter resistance is omitted. |
+| AODD pump | Pump | Directed liquid pump with a head curve. The air inlet is separate. |
+| Automated three-way ball valve | BallValve | Two throttle valves connect A and B to common. The selected leg is open and the other is closed. |
+| Water softener | PipeFitting (general) | Junction with no modeled resistance. |
+| Orifice | PipeFitting (general) | Junction with no modeled restriction loss. |
+| Muffler | PipeFitting (general) | Terminal junction. Air systems are omitted. |
 | Last chance filter | Strainer | One junction for the flow and gauge ports. Strainer resistance is omitted. |
 | Reverse osmosis unit | PipeFitting (general) | Junction joining the ports. Membrane resistance and water recovery are omitted. |
 | Flexible hose | Hose | Pipe using the hose length |

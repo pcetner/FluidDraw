@@ -24,6 +24,8 @@ import { checkValve } from "./part-types/check-valve";
 import { filter } from "./part-types/filter";
 import { flowMeter } from "./part-types/flow-meter";
 import { pressureGauge, temperatureGauge } from "./part-types/gauges";
+import { waterSoftener } from "./part-types/water-softener";
+import { aoddPump, threeWayBallValve, orifice, muffler } from "./part-types/skid-parts";
 import { pump } from "./part-types/pump";
 import { reliefValve } from "./part-types/relief-valve";
 import { pressureReducingValve } from "./part-types/pressure-reducing-valve";
@@ -31,8 +33,12 @@ import { solenoidValve } from "./part-types/solenoid-valve";
 import { tank } from "./part-types/tank";
 
 const searchWords: Record<string, string> = {
+  "aodd-pump": "diaphragm AODD air pump Wilden double diaphragm",
+  "three-way-ball-valve": "diverter selector three way valve",
+  orifice: "restriction bleed flow restrictor", muffler: "silencer vent exhaust bleed",
   "last-chance-filter": "wye strainer y strainer Y-strainer last chance",
   "automated-ball-valve": "actuated valve automatic valve motor valve AV",
+  "water-softener": "resin ion exchange twin tank duplex brine antiscalant",
   "reverse-osmosis-unit": "membrane",
   "conductivity-sensor": "conductance water quality probe",
   "pressure-reducing-valve": "PRV PCV pressure regulator",
@@ -89,10 +95,10 @@ export const groupsOf = (doc?: TypeContext): readonly Group[] =>
 
 /** The part types, in the order of the parts library. */
 export const partTypes: readonly PartType[] = [
-  pump, tank,
-  ballValve, automatedBallValve, solenoidValve, checkValve, reliefValve, pressureReducingValve,
+  pump, aoddPump, tank,
+  ballValve, automatedBallValve, threeWayBallValve, solenoidValve, checkValve, reliefValve, pressureReducingValve,
   pressureGauge, temperatureGauge, flowMeter,
-  ...instruments, filter, lastChanceFilter, reverseOsmosisUnit, ...fittings,
+  ...instruments, filter, lastChanceFilter, waterSoftener, reverseOsmosisUnit, ...fittings, orifice, muffler,
 ];
 
 const catalog = (list: readonly PartType[]) => ({ list, byId: new Map(list.map((t) => [t.type, t])) });

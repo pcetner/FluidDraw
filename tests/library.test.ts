@@ -24,7 +24,7 @@ beforeAll(() => vi.stubGlobal("requestAnimationFrame", () => 1));
 afterAll(() => vi.unstubAllGlobals());
 
 const base = newSchematic();
-const data = duplicateType(base, "ball-valve", "test-valve", "Test valve", "TV").drawing.doc.library!.types[0]!;
+const data = duplicateType(base, "ball-valve", "test-valve", "Test valve", "TSV").drawing.doc.library!.types[0]!;
 const valve: OwnType = { ...data, group: "own", shapes: [{kind: "circle", centre: [0, 0], radius: 8, fill: "body"}] };
 const first = addType(base, valve).drawing;
 const valvePart = add(valve.id, 0);
@@ -87,16 +87,16 @@ it("uses own letters in settings, overrides, free-letter checks, state cards and
   const app = new App();
   app.load(edited([valvePart, {op: "connect", from: {part: "p1", port: "a"}, to: {point: [-120, 0]}, fluid: "water"}], first));
   const p = app.doc.parts[0]!;
-  expect(partLabel(app.doc, app, p)).toBe("WTV-001");
-  expect(lettersFree(app.doc, app.naming, "tv")).toBe(false);
-  expect(lettersFree(app.doc, app.naming, "tv", valve.id)).toBe(true);
-  expect(nameSettings(app).rows.at(-1)).toMatchObject({letters: "TV", example: "WTV-001"});
+  expect(partLabel(app.doc, app, p)).toBe("WTSV-001");
+  expect(lettersFree(app.doc, app.naming, "tsv")).toBe(false);
+  expect(lettersFree(app.doc, app.naming, "tsv", valve.id)).toBe(true);
+  expect(nameSettings(app).rows.at(-1)).toMatchObject({letters: "TSV", example: "WTSV-001"});
   setTypeLetters(app, valve.id, "XV");
   expect(partLabel(app.doc, app, p)).toBe("WXV-001");
   expect(load(write(app.file())).naming.letters).toEqual({[valve.id]: "XV"});
-  setTypeLetters(app, valve.id, "TV");
+  setTypeLetters(app, valve.id, "TSV");
   expect(app.naming.letters).toEqual({});
-  expect(lettersOf({...app.naming, style: "iso"}, valve.id, app.doc)).toBe("TV");
+  expect(lettersOf({...app.naming, style: "iso"}, valve.id, app.doc)).toBe("TSV");
   app.select([p.id]);
   expect(card(app)?.normal?.map((n) => n.id)).toEqual([null, "open", "closed"]);
   const second = duplicate(app)!;
@@ -111,7 +111,7 @@ it("refuses used types with the part list and removes name overrides when deleti
   try { deleteType(file, valve.id); throw Error("Expected a refusal."); } catch (error) {
     expect(error).toBeInstanceOf(TypeInUse);
     expect((error as TypeInUse).parts).toEqual(["p1", "p2"]);
-    expect((error as Error).message).toContain("TV-002 (p2)");
+    expect((error as Error).message).toContain("TSV-002 (p2)");
   }
   for (const action of [
     () => addType(first, valve), () => addType(first, {...valve, id: "other", name: "TEST VALVE"}),

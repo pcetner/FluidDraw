@@ -1,4 +1,5 @@
 import { add, distance, grow, inRect, rectOf, rotate, same, sub } from "../core/geometry";
+import { positionPaths } from "../core/names";
 import { equalData } from "../core/json";
 import type { OwnType, Port, Rect, Shape, Vec } from "../core/model";
 import { box, circle, isDrawn, line, outline, polygon, text } from "../core/shapes";
@@ -14,7 +15,7 @@ export const oneShape = (i: number): Picked => ({ shapes: [i], ports: [] });
 export const onePort = (i: number): Picked => ({ shapes: [], ports: [i] });
 const union = (a: number[], b: number[]) => [...new Set([...a, ...b])];
 type Gesture = { kind: "draw" | "box" | "move" | "point"; start: Vec; raw: Vec; picked: Picked; threshold: number; moved: boolean; inserted?: OwnType };
-type Clip = { shapes: Shape[]; ports: Port[]; paths?: readonly (readonly string[])[] };
+type Clip = { shapes: Shape[]; ports: Port[]; source: Pick<OwnType,"paths" | "positions" | "group"> };
 export interface SymbolClipboard { content: Clip | null }
 
 function pastedShape(s: Shape, t: OwnType, map: (p: Vec) => Vec, reflect: boolean): Shape {
@@ -294,15 +295,18 @@ export class SymbolTools {
       if (next) { this.change(patchShape(t,i,next)); this.picked = oneShape(i); return; }
     }
     const ports = this.locked ? t.ports : t.ports.filter((_,i) => !this.picked.ports.includes(i));
+    const remaining = (paths: NonNullable<OwnType["paths"]>) =>
+      paths.map(path => path.filter(n => ports.some(p => p.name === n))).filter(path => path.length);
     this.change({ ...t, ports, shapes: t.shapes.filter((_,i) => !this.picked.shapes.includes(i)),
-      ...(t.paths && { paths: t.paths.map(path => path.filter(n => ports.some(p => p.name === n))).filter(p => p.length) }) });
+      ...(t.paths && {paths:remaining(t.paths)}),
+      ...(t.positions && {positions:t.positions.map(p => p.paths ? {...p,paths:remaining(p.paths)} : p)}) });
     this.picked = empty();
   }
   private selection(): Clip {
     const t = this.type;
     const shapes = t.shapes.filter((_,i) => this.picked.shapes.includes(i));
     const ports = this.locked ? [] : t.ports.filter((_,i) => this.picked.ports.includes(i));
-    return { shapes, ports, paths: t.paths };
+    return { shapes, ports, source: {paths:t.paths, positions:t.positions, group:t.group} };
   }
   copy() {
     const clip = this.selection();
@@ -326,17 +330,23 @@ export class SymbolTools {
       names.set(p.name,name);
       ports.push({ ...p, name, ...place });
     }
-    let paths = t.paths;
-    if (names.size && (paths || clip.paths)) {
-      const original = paths ?? (t.ports.length ? [t.ports.map(p=>p.name)] : []);
-      const copied = (clip.paths ?? [copiedPorts.map(p=>p.name)])
+    function mergePaths(before: OwnType["paths"], source: OwnType["paths"]) {
+      if (!names.size || !(before || source)) return before;
+      const original = before ?? (t.ports.length ? [t.ports.map(p=>p.name)] : []);
+      const copied = (source ?? [copiedPorts.map(p=>p.name)])
         .map(path => path.flatMap(n => names.has(n) ? [names.get(n)!] : [])).filter(path => path.length);
-      paths = [...original,...copied];
+      return [...original,...copied];
     }
+    const paths = mergePaths(t.paths,clip.source.paths);
+    const positions = t.positions?.map(p => {
+      const from = clip.source.positions?.find(q => q.id === p.id);
+      if (!names.size || !(p.paths || from?.paths)) return p;
+      return {...p,paths:mergePaths(positionPaths(t,p) ?? t.paths,positionPaths(clip.source,from) ?? clip.source.paths)};
+    });
     const occupied = copiedPorts.length - names.size;
     if (!shapes.length && !names.size) return occupied;
     this.picked = { shapes: shapes.map((_,i) => t.shapes.length+i), ports: ports.slice(t.ports.length).map((_,i) => t.ports.length+i) };
-    this.change({ ...t, shapes: [...t.shapes,...shapes], ports, ...(paths && {paths}) });
+    this.change({ ...t, shapes: [...t.shapes,...shapes], ports, ...(paths && {paths}), ...(positions && {positions}) });
     return occupied;
   }
   duplicate(mirror?: "horizontal" | "vertical") {

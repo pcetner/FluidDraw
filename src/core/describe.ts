@@ -39,7 +39,9 @@ export function describe(file: Schematic, scope=""): string {
       out.push(...describe(link.copy,scope+part.id+"/").split("\n").map(line=>part.name+" / "+line));
       continue;
     }
-    out.push(`${name(part.id)} is a ${partType(part, doc).name.toLowerCase()} (${scope}${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, partFields(part.type,doc))}`);
+    const type = partType(part, doc);
+    const title = type.type === "aodd-pump" ? type.name : type.name.toLowerCase();
+    out.push(`${name(part.id)} is ${/^[aeiou]/i.test(title) ? "an" : "a"} ${title} (${scope}${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, partFields(part.type,doc))}`);
     if (part.tank && builtInType(part.type,doc) === "tank") {
       const t = part.tank;
       out.push(`  It uses the ${tankLooks[t.shape].toLowerCase()} look and measures ${t.width} by ${t.height} grid steps.`,
@@ -49,8 +51,13 @@ export function describe(file: Schematic, scope=""): string {
       if (t.capacity) out.push(`  Its capacity is ${t.capacity}. The capacity is ${t.showCapacity ? "shown" : "hidden"} on the drawing.`);
       else if (t.showCapacity) out.push("  The drawing will show the capacity when a value is entered.");
     }
+    if (builtInType(part.type, doc) === "aodd-pump") out.push("  The air inlet drives the diaphragms on a separate fluid path.");
+    for (const position of type.positions ?? []) if (position.paths) {
+      const paths = position.paths.filter(path => path.length > 1).map(path => path.join(" and "));
+      out.push(`  In ${position.name}, ${paths.length ? "flow connects " + paths.join(", ") : "all ports are closed"}.`);
+    }
     if (part.connectorName) out.push('  Its connector name is "' + part.connectorName + '".');
-    for (const {name: port} of partType(part, doc).ports) {
+    for (const {name: port} of type.ports) {
       const end = {part: part.id, port};
       const peers = linesAt(doc, end).map((l) => `${endName(file, sameEnd(l.from, end) ? l.to : l.from)} (${scope}${l.id})`);
       out.push(`  ${port} -> ${peers.join(", ") || "open"}.`);
@@ -65,17 +72,22 @@ export function describe(file: Schematic, scope=""): string {
     + (note.noOutline ? " It has no outline." : " Its line color is "+note.stroke+".")
     + (note.noOutline && note.kind === "text" ? " Its text color is "+note.stroke+"." : "")
     + (note.fill === "none" ? " It has no fill." : " Its fill color is "+note.fill+"."));
+  const positionLabel = (id: string, position: string) => {
+    const type = partType(findPart(doc,id)!,doc);
+    const selected = type.positions?.find(p => p.id === position);
+    return selected?.paths ? selected.name : position;
+  };
   const base = defaultState(states);
   for (const state of states) {
     out.push(`State "${state.name}" (${state.id})${state === base ? " is the default" : ""}.`);
     if (state === base) {
       for (const part of doc.parts) {
         const pos = positionOf(states, state.id, part, doc);
-        if (pos && (partType(part, doc).group !== "valves" || !["open", "closed"].includes(pos.position))) out.push(`  ${name(part.id)} is ${pos.position}.`);
+        if (pos && (partType(part, doc).group !== "valves" || !["open", "closed"].includes(pos.position))) out.push(`  ${name(part.id)} is ${positionLabel(part.id,pos.position)}.`);
       }
     } else {
       const changes = compareStates(states, base.id, state.id, doc.parts, doc);
-      out.push(...(changes.length ? changes.map((c) => `  ${name(c.part)} changes from ${c.from} to ${c.to}.`)
+      out.push(...(changes.length ? changes.map((c) => `  ${name(c.part)} changes from ${positionLabel(c.part,c.from)} to ${positionLabel(c.part,c.to)}.`)
         : ["  All positions match the default."]));
     }
     for (const pos of ["open", "closed"]) {

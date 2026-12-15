@@ -144,7 +144,7 @@ export interface Port {
 }
 
 /** "body" takes the colour of the position of the part. A part with no position has a panel body. */
-export type Fill = "panel" | "ink" | "none" | "body";
+export type Fill = "panel" | "ink" | "none" | "body" | "go" | "stop";
 /** The fill that a shape has in some positions, by position. It makes the positions differ in shape too. */
 export type FillIn = Readonly<Record<string, Fill>>;
 
@@ -199,6 +199,8 @@ export interface Position {
   /** The name on the page, for example "Open". */
   readonly name: string;
   readonly role: Role;
+  /** Port groups that allow flow in this position. An unlisted port is closed. */
+  readonly paths?: readonly (readonly string[])[];
   /** The short name of this position as a normal position, for example "NO". Without it, the position cannot be one. */
   readonly normal?: string;
 }

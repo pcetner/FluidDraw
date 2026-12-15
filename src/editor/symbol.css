@@ -11,8 +11,8 @@
 .fill-panel{fill:var(--paper)}
 /* the body of a part: the colour of its position, or the paper for a part with no position */
 .fill-body{fill:var(--paper)}
-.role-go .fill-body{fill:var(--go-fill)}
-.role-stop .fill-body{fill:var(--stop-fill)}
+.fill-go,.role-go .fill-body{fill:var(--go-fill)}
+.fill-stop,.role-stop .fill-body{fill:var(--stop-fill)}
 .symbol *{transition:fill .25s ease}
 @media (prefers-reduced-motion:reduce){.symbol *{transition:none}}
 .fill-none{fill:none}

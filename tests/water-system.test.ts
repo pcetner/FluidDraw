@@ -268,7 +268,7 @@ it.each([["conductivity-sensor","CE",1],["flow-sensor","FE",2],["level-transmitt
     expect(partType(id,load(write(file)).doc).symbols.custom.shapes).toHaveLength(shapes(id).length+1);
   });
 
-it.each(["last-chance-filter","automated-ball-valve","pressure-reducing-valve","flow-sensor","flexible-hose","reducer","hose-reel","qd-coupling"])("%s inserts, slides, mirrors, turns and checks the route on deletion", type => {
+it.each(["orifice","last-chance-filter","automated-ball-valve","pressure-reducing-valve","flow-sensor","flexible-hose","reducer","hose-reel","qd-coupling"])("%s inserts, slides, mirrors, turns and checks the route on deletion", type => {
   let file = edited([add(type,0,60),{op:"connect",from:{point:[-150,0]},to:{point:[150,0]},size:"1 in"},
     {op:"insert_part",part:"p1",line:"l1",at:[0,0]}]);
   expect(file.doc.lines).toHaveLength(2);

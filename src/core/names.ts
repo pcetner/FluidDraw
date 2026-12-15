@@ -17,7 +17,7 @@ import { connectorPartners } from "./part-settings";
 import { expanded } from "./child-path";
 import { hasChildren } from "./child-geometry";
 import { endKey, portKey, linesByEnd } from "./connect";
-import type { TypeContext, Document, Line, Part, PartType, PartTypeId } from "./model";
+import type { TypeContext, Document, Line, Part, PartType, PartTypeId, Position } from "./model";
 import { builtInType, findLine, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partBounds } from "./geometry";
 import { allTypes, partType } from "./parts";
@@ -136,8 +136,9 @@ export const nameStyles: readonly NameStyle[] = [
     fluid: true,
     letters: {
       ...waterLetters,
+      "aodd-pump": "DP", "three-way-ball-valve": "TV", orifice: "OR", muffler: "MF",
       "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
-      "pressure-reducing-valve": "PRV", "automated-ball-valve": "ABV", "last-chance-filter": "LCF",
+      "pressure-reducing-valve": "PRV", "automated-ball-valve": "ABV", "last-chance-filter": "LCF", "water-softener": "SF",
       "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
     },
     notes: {},
@@ -154,11 +155,12 @@ export const nameStyles: readonly NameStyle[] = [
     letters: {
       ...waterLetters,
       // Not instruments, so ISA-5.1 has no letters for them. P, TK and F are common equipment letters.
-      "pump": "P", "tank": "TK", "filter": "F", "last-chance-filter": "LCF",
+      "aodd-pump": "P", orifice: "OR", muffler: "MF",
+      "pump": "P", "tank": "TK", "filter": "F", "last-chance-filter": "LCF", "water-softener": "SF",
       // Table 4.1: H is hand, V is valve. Table A.3.2 allows HV. Clause 3.1.21: a hand block valve is not a control valve, so a tag is the choice of the user.
       "ball-valve": "HV",
       // Table 4.1: X is unclassified, V is valve. Table A.3.2 allows XV. Clause 4.2 note 25 and A.13.4 give Y to a solenoid valve that pilots another valve, with the letter of its loop, such as FY.
-      "solenoid-valve": "XV", "automated-ball-valve": "XV",
+      "solenoid-valve": "XV", "automated-ball-valve": "XV", "three-way-ball-valve": "XV",
       // Clause 3.1.21 leaves a self-actuated check valve out of the control valves. ISA-5.1 has no letters for it.
       "check-valve": "CK",
       // Clause 4.2 note 14 (a) and Table A.3.2: pressure safety valve, for a relief valve too.
@@ -170,7 +172,11 @@ export const nameStyles: readonly NameStyle[] = [
       // Table 4.1: F is flow, I is indicate. Table A.3.1 allows FI.
       "flow-meter": "FI",
     },
-    notes: { ...Object.fromEntries([...fittings,reverseOsmosisUnit,instruments[0]!].map(t => [t.type,NOT_ISA])), "pump": NOT_ISA, "tank": NOT_ISA, "filter": NOT_ISA, "last-chance-filter": NOT_ISA, "check-valve": NOT_ISA },
+    notes: {
+      ...Object.fromEntries([...fittings,reverseOsmosisUnit,instruments[0]!].map(t => [t.type,NOT_ISA])),
+      orifice: NOT_ISA, muffler: NOT_ISA, "aodd-pump": NOT_ISA, "pump": NOT_ISA, "tank": NOT_ISA,
+      "filter": NOT_ISA, "last-chance-filter": NOT_ISA, "water-softener": NOT_ISA, "check-valve": NOT_ISA,
+    },
     form: hyphenForm,
   },
   {
@@ -186,11 +192,12 @@ export const nameStyles: readonly NameStyle[] = [
     fluid: false,
     letters: {
       ...Object.fromEntries(waterParts.map(t => [t.type,"Z"])),
+      "aodd-pump": "P", "three-way-ball-valve": "V", orifice: "Z", muffler: "Z",
       "pump": "P", "tank": "Z", "ball-valve": "V", "solenoid-valve": "V", "check-valve": "V", "relief-valve": "V",
-      "pressure-reducing-valve": "V", "automated-ball-valve": "V", "last-chance-filter": "Z",
+      "pressure-reducing-valve": "V", "automated-ball-valve": "V", "last-chance-filter": "Z", "water-softener": "Z",
       "pressure-gauge": "Z", "temperature-gauge": "Z", "flow-meter": "Z", "filter": "Z",
     },
-    notes: { "tank": ISO_OTHER, "pressure-gauge": ISO_OTHER, "temperature-gauge": ISO_OTHER, "flow-meter": ISO_OTHER, "filter": ISO_OTHER, "last-chance-filter": ISO_OTHER },
+    notes: { "aodd-pump": "The letter for a pump", "water-softener": ISO_OTHER, orifice: ISO_OTHER, muffler: ISO_OTHER, "tank": ISO_OTHER, "pressure-gauge": ISO_OTHER, "temperature-gauge": ISO_OTHER, "flow-meter": ISO_OTHER, "filter": ISO_OTHER, "last-chance-filter": ISO_OTHER },
     form: (prefix, area, number) => `${area}${prefix}${number}`,
   },
 ];
@@ -270,6 +277,21 @@ export function setArea(naming: Naming, area: number): Naming {
 export function sharedPorts(type: Pick<PartType,"paths" | "ports">, port: string): readonly string[] {
   if (!type.paths) return type.ports.map((p) => p.name);
   return type.paths.find((path) => path.includes(port)) ?? [port];
+}
+
+/** Without a position override, flow follows the type's fluid paths. */
+export function positionPaths(type: Pick<PartType,"group">, position?: Position, coupling = false) {
+  if (position?.paths) return position.paths;
+  if (position?.role === "stop" && (type.group === "valves" || coupling)) return [];
+  return undefined;
+}
+
+/** The connected group includes the entry port. A closed leg has no group. */
+export function openPorts(type: PartType, id: string | undefined, port: string, doc?: TypeContext): readonly string[] {
+  const position = id === undefined ? type.positions?.[0] : type.positions?.find(p => p.id === id);
+  const paths = positionPaths(type, position, builtInType(type.type,doc) === "qd-coupling");
+  if (paths) return paths.find(path => path.length > 1 && path.includes(port)) ?? [];
+  return sharedPorts(type, port);
 }
 
 /**

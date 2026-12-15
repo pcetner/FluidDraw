@@ -91,6 +91,38 @@ for (const [width,height] of [[800,600],[1440,900]]) {
   });
 
   if (width === 1440) {
+    test("Place the four skid parts and switch the three-way valve in a state", async t => {
+      const {page,click,side} = await sheet(t,[{...tank,at:[-180,-20]}],[
+        {id:"air",from:{part:"tank",port:"right"},to:{point:[100,0]},fluid:"air"}],
+        {states:[{id:"run",name:"Run",set:{}},{id:"vent",name:"Vent",set:{}}]});
+      async function drop(query,label,at,type) {
+        await page.locator("#library-search").fill(query);
+        const tile = page.getByRole("button",{name:label,exact:true});
+        const box = await tile.boundingBox();
+        assert.ok(box,query);
+        await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+        await page.mouse.down();
+        await page.mouse.move(...await page.evaluate(p => window.fluiddraw.toScreen(p),at),{steps:12});
+        await page.mouse.up();
+        const part = await page.evaluate(type => window.fluiddraw.document().parts.find(p => p.type === type),type);
+        assert.ok(part,type);
+        return part;
+      }
+      await drop("Wilden","Add an aodd pump",[-60,100],"aodd-pump");
+      const restriction = await drop("flow restrictor","Add an orifice",[-60,0],"orifice");
+      const vent = await drop("silencer","Add a muffler",[110,0],"muffler");
+      const lines = await page.evaluate(() => window.fluiddraw.document().lines);
+      assert.deepEqual(lines.map(l => [l.from,l.to,l.fluid]),[
+        [{part:"tank",port:"right"},{part:restriction.id,port:"in"},"air"],
+        [{part:restriction.id,port:"out"},{part:vent.id,port:"in"},"air"]]);
+      const valve = await drop("three-way","Add an automated three-way ball valve",[20,-90],"three-way-ball-valve");
+      await page.getByRole("tab",{name:"Vent",exact:true}).click();
+      await click(valve.at);
+      await side.getByRole("button",{name:"B open",exact:true}).click();
+      const states = await page.evaluate(() => window.fluiddraw.states());
+      assert.deepEqual(states.map(s => s.set[valve.id]),["a","b"]);
+    });
+
     test("Read the reverse osmosis ports at every turn and reflection", async t => {
       const units = [false,true].flatMap((mirrored,row) => [0,90,180,270].map((angle,col) => ({
         type:"reverse-osmosis-unit",id:"ro"+row+col,angle,mirrored,name:angle+" degrees"+(mirrored?" mirrored":""),

@@ -226,10 +226,10 @@ export function fillNewPipes(doc: Document, before: Document, seed: number): Doc
 }
 
 /** The document after each operation of the sequence of a seed. Undo steps go back as the page does. */
-export function randomDocuments(seed: number): Document[] {
+export function randomDocuments(seed: number, types = TYPES): Document[] {
   const state: State = { doc: { ...emptyDocument }, history: [], ids: idSource() };
   const out: Document[] = [];
-  for (const [step, op] of randomOps(seed).entries()) {
+  for (const [step, op] of randomOps(seed, types).entries()) {
     const made = apply(state, op);
     const next = op.kind === "undo" ? made : fillNewPipes(made, state.doc, seed * 101 + step);
     if (op.kind !== "undo" && next !== state.doc) state.history.push(state.doc);

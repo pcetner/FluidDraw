@@ -1,7 +1,8 @@
+import { isLiquidPump } from "../part-types/pump";
 import type { Schematic } from "../file";
 import { partPorts } from "../geometry";
 import { builtInType, type End, type Line, type Vec } from "../model";
-import { partNames, sharedPorts } from "../names";
+import { openPorts, partNames, sharedPorts } from "../names";
 import { partType } from "../parts";
 import { stateRef } from "../references";
 import { positionOf } from "../states";
@@ -14,9 +15,9 @@ export interface SimulationOptions {state?: string; system?: string; units?: Uni
 const scale: Readonly<Record<string, number>> = {mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8, DN: 1, NPS: 25.4};
 const plain = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").trim();
 const number = (n: number) => String(Number(n.toPrecision(12)));
-const valves = new Set(["ball-valve", "automated-ball-valve", "solenoid-valve", "relief-valve", "pressure-reducing-valve", "qd-coupling"]);
+const valves = new Set(["ball-valve", "automated-ball-valve", "three-way-ball-valve", "solenoid-valve", "relief-valve", "pressure-reducing-valve", "qd-coupling"]);
 const pipeParts = new Set(["flexible-hose", "check-valve"]);
-const hasLink = (type: string) => type === "pump" || valves.has(type) || pipeParts.has(type);
+const hasLink = (type: string) => isLiquidPump(type) || valves.has(type) || pipeParts.has(type);
 
 // EPANET 2.2 allows 255 bytes per input line. Keep each numeric row intact.
 function wrapComment(line: string): string {
@@ -134,6 +135,11 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
   }
   let count = 0, looseEnds = 0;
   let hasThrottleValve = false;
+  function throttle(id: string, a: string, b: string, diameter: string, name: string, comments: string[]) {
+    hasThrottleValve = true;
+    comments.push("placeholder throttle setting 0 and minor loss 0");
+    sections.VALVES.push(linkRow(id, [a, b, diameter, "TCV", "0", "0"], name, comments));
+  }
   for (const l of selected.lines) {
     looseEnds += Number("point" in l.from) + Number("point" in l.to);
     const a = endNode(l.from, l.id, "from"), b = endNode(l.to, l.id, "to");
@@ -150,14 +156,29 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
       else if (type !== "tank" && type !== "off-page-connector") notes.push("The file joins the ports of " + name + " without flow resistance.");
       continue;
     }
-    const [inlet, outlet] = partType(p, doc).ports;
-    const portNode = (port: string) => endNode({part: p.id, port}, p.id, port);
-    const a = portNode(inlet!.name), b = portNode(outlet!.name), id = "L" + ++count;
-    const first = incident.get(portKey(p.id, inlet!.name)), second = incident.get(portKey(p.id, outlet!.name));
-    if (!first || !second) notes.push(name + " has a port without a selected water line. The file uses a terminal junction there.");
+    const partDefinition = partType(p, doc);
     const position = positionOf(file.states, state.id, p, doc)?.position;
+    const portNode = (port: string) => endNode({part: p.id, port}, p.id, port);
+    const lineAt = (port: string) => incident.get(portKey(p.id, port));
+    if (type === "three-way-ball-valve") {
+      const open = openPorts(partDefinition, position, "common", doc);
+      for (const leg of ["a", "b"]) {
+        const id = "L" + ++count, label = name + " " + leg;
+        if (!lineAt(leg) || !lineAt("common")) notes.push(label + " has a port without a selected water line. The file uses a terminal junction there.");
+        const comments: string[] = [];
+        const size = dimension(lineAt(leg)?.size ?? lineAt("common")?.size ?? p.size, "size", "valve", comments);
+        throttle(id, portNode(leg), portNode("common"), size, label, comments);
+        sections.STATUS.push(id + (open.includes(leg) ? " OPEN" : " CLOSED") + " ; " + plain(label));
+      }
+      continue;
+    }
+    const [inlet, outlet] = partDefinition.ports;
+    if (isLiquidPump(type) && !lineAt("in") && !lineAt("out")) continue;
+    const a = portNode(inlet!.name), b = portNode(outlet!.name), id = "L" + ++count;
+    const first = lineAt(inlet!.name), second = lineAt(outlet!.name);
+    if (!first || !second) notes.push(name + " has a port without a selected water line. The file uses a terminal junction there.");
     const status = ["stopped", "closed", "disconnected"].includes(position ?? "") ? "CLOSED" : "OPEN";
-    if (type === "pump") {
+    if (isLiquidPump(type)) {
       const curve = "C" + count;
       sections.PUMPS.push(linkRow(id, [a, b, "HEAD", curve], name, ["placeholder pump curve"]));
       sections.CURVES.push(curve + " 1 1 ; " + plain(name) + " | placeholder design point");
@@ -172,9 +193,7 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
         // A fixed OPEN or CLOSED status would disable pressure regulation.
         continue;
       }
-      hasThrottleValve = true;
-      comments.push("placeholder throttle setting 0 and minor loss 0");
-      sections.VALVES.push(linkRow(id, [a, b, diameter, "TCV", "0", "0"], name, comments));
+      throttle(id, a, b, diameter, name, comments);
     } else {
       pipe(id, a, b, {size: first?.size ?? second?.size ?? p.size, length: p.length}, name, type === "check-valve" ? "CV" : "OPEN");
       continue;

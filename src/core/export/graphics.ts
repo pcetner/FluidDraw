@@ -55,7 +55,7 @@ export function symbolGraphics(file: Schematic, part: Part, state: string, round
     return roundCoordinates ? [fileCoordinate(at[0]), fileCoordinate(at[1])] : at;
   };
   const role = position && findPosition(part.type, position, file.doc)?.role;
-  const fills = {body: light(role && role !== "none" ? role + "-fill" : "paper"), panel: light("paper"),
+  const fills = {go: light("go-fill"), stop: light("stop-fill"), body: light(role && role !== "none" ? role + "-fill" : "paper"), panel: light("paper"),
     ink: light("ink"), none: undefined, text: undefined};
   return symbolOf(type, file.style).shapes.filter(s => isDrawn(s, type, position)).map(s =>
     s.kind === "text" ? {text: s.text, size: s.size, at: world(s.at)} :

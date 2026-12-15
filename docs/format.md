@@ -33,9 +33,11 @@ Use `{"op":"layout"}` to tidy the current drawing or add `"mode":"arrange"` to p
 | Part type | Port names | State positions (initial first) |
 | --- | --- | --- |
 | pump | in, out | running, stopped |
+| aodd-pump | in, out, air | running, stopped |
 | tank | top, bottom, left, right | none |
 | ball-valve | a, b | open, closed |
 | automated-ball-valve | a, b | open, closed |
+| three-way-ball-valve | a, b, common | a, b |
 | solenoid-valve | in, out | closed, open |
 | check-valve | in, out | none |
 | relief-valve | in, out | closed, open |
@@ -49,6 +51,7 @@ Use `{"op":"layout"}` to tidy the current drawing or add `"mode":"arrange"` to p
 | pressure-transducer | process | none |
 | filter | in, out | none |
 | last-chance-filter | in, out, inlet gauge, outlet gauge | none |
+| water-softener | in, out | none |
 | reverse-osmosis-unit | RO in, RO out, Reject, Flush | none |
 | flexible-hose | in, out | none |
 | pipe-cap | in | none |
@@ -56,12 +59,16 @@ Use `{"op":"layout"}` to tidy the current drawing or add `"mode":"arrange"` to p
 | off-page-connector | port | none |
 | hose-reel | in, out | none |
 | qd-coupling | in, out | connected, disconnected |
+| orifice | in, out | none |
+| muffler | in | none |
 
 ### Water system parts and notes
 
 The pressure reducing valve (`PRV`, or `PCV` in ISA naming) regulates pressure at `out`. Fluid enters at `in`. The valve adjusts itself and has no selectable position.
 
 The last chance filter fits in a pipe through `in` and `out`. All four ports share one fluid path. Either gauge port can stay open.
+
+The air-operated double diaphragm (AODD) pump keeps its air inlet separate from its liquid inlet and outlet. The three-way ball valve connects common to the selected leg. All three ports share one fluid. The orifice restricts flow. The muffler vents to the room and ends the path.
 
 The automated ball valve has the same symbol sizes and positions as the ball valve. Set `normal` to `open` for normally open (NO) or `closed` for normally closed (NC).
 
@@ -85,7 +92,7 @@ Each object in `library.types` defines an own type. Give a new type an unused pe
 
 Use `bounds` with numeric fields `x0`, `y0`, `x1` and `y1` in increasing order on each axis. Give each port a distinct `name`, an `at` point on the 10-unit grid on the border, and a `direction` such as `[-1,0]` pointing straight out. List the port names that share fluid in each entry of `paths`. For example, `[["water-in","water-out"],["glycol-in","glycol-out"]]` keeps both fluids separate. An omitted list connects all ports. An empty list isolates them. A port omitted from the list is isolated. Set `endsPath` to true for a part where a pump can discharge, such as a tank.
 
-Each optional position in `positions` has an `id`, a `name` and a color `role` of `go`, `stop` or `none`. Its optional `normal` text labels a hardware normal position. The first position is the initial position.
+Each optional position in `positions` has an `id`, a `name` and a color `role` of `go`, `stop` or `none`. Its optional `normal` text labels a hardware normal position. The first position is the initial position. Optional position `paths` list the groups of ports open to each other. Each port can appear in at most one group per position. A port outside all groups is closed. Without position paths, a stopped valve or coupling blocks flow and other parts use their fluid paths.
 
 The `shapes` array draws in order at zero rotation. An own type uses it in every style. For a changed built-in symbol, add one object to `library.symbols` with `type`, `style` and `shapes`. A type and style pair can appear only once. Both forms use the same shape fields.
 
@@ -95,7 +102,7 @@ The `shapes` array draws in order at zero rotation. An own type uses it in every
 - A `path` has a `start` point, `fill` and one or more `steps`. A straight step is an end point. An arc has `to`, positive `radius` and boolean `clockwise`. Use `"closed":true` to close the path.
 - A `text` shape has an `at` point, positive `size` and plain `text` of up to 120 characters. It stays horizontal when the part turns.
 
-Use `none`, `ink`, `panel` or `body` for a fill. The body fill takes the position color. An optional `fillIn` object selects fills by position identifier. Any shape can use `in` to list the positions in which it appears. Omit it to show the shape in all positions.
+Use `none`, `ink`, `panel`, `body`, `go` or `stop` for a fill. The `go` and `stop` fills use the theme's open and closed colors in every position. The body fill takes the position color. An optional `fillIn` object selects fills by position identifier. Any shape can use `in` to list the positions in which it appears. Omit it to show the shape in all positions.
 
 A drawing can have 256 own types. Each type can have 64 ports and 64 positions. Each symbol needs 1 to 256 shapes inside its bounds. Each point or step list has at most 256 entries, with 4096 points in total per symbol. Symbol coordinates range from -10000 to 10000. Unknown fields stay in the file. Earlier reserved entries with a type and a list of port names stay as data without adding a usable type.
 

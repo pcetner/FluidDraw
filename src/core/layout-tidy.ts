@@ -1,3 +1,5 @@
+import { isLiquidPump } from "./part-types/pump";
+import { builtInType } from "./model";
 import type { Document, End, Line, Vec } from "./model";
 import type { Names } from "./names";
 import { add, autoRoute, partBounds, rectOf, resolveEnd, sameRoute, simplify, snapToGrid, sub } from "./geometry";
@@ -95,8 +97,9 @@ export function tidy(doc: Document,measure: LayoutMeasurement,selected?: Readonl
     for (const id of ids) {
       const p = parts.get(id);
       if (p) {
-        total += p.type==="tank" ? 8 : p.type==="pump" ? 4 : 1;
-        if (p.type==="tank" || p.type==="pump") machines++;
+        const type = builtInType(p.type,doc);
+        total += type==="tank" ? 8 : isLiquidPump(type) ? 4 : 1;
+        if (type==="tank" || isLiquidPump(type)) machines++;
       }
     }
     return total*(parts.size+1)+machines;

@@ -93,8 +93,10 @@ export function renamePort(t: OwnType, index: number, name: string): OwnType {
   const old = t.ports[index]!.name;
   if (t.ports.some((p,i)=>i !== index && p.name === name))
     throw new Error(`Another port already uses the name “${name}”.`);
+  const rename = (paths: NonNullable<OwnType["paths"]>) => paths.map(path => path.map(n => n === old ? name : n));
   return { ...t, ports: t.ports.map((p, i) => i === index ? { ...p, name } : p),
-    ...(t.paths && { paths: t.paths.map(path => path.map(n => n === old ? name : n)) }) };
+    ...(t.paths && {paths:rename(t.paths)}),
+    ...(t.positions && {positions:t.positions.map(p => p.paths ? {...p,paths:rename(p.paths)} : p)}) };
 }
 
 export function changePort(t: OwnType, index: number, change: Partial<Port>): OwnType {

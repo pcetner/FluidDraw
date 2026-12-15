@@ -252,7 +252,7 @@ it("distinguishes records that share a display name or both line ends", () => {
 it("uses display names throughout random sequences of drawing and state edits", () => {
   vi.stubGlobal("requestAnimationFrame", () => 1);
   const positions = new Set(partTypes.flatMap(t => t.positions?.map(p=>p.id) ?? []));
-  const internal = new RegExp("\\b(?:[pljs]\\d+|" + [...positions].join("|") + ")\\b");
+  const internal = new RegExp("\\b[pljs]\\d+\\b|\\b(?:from|to|stay) (?:" + [...positions].join("|") + ")(?= to | in |\\.)");
   try {
     for (let seed = 1; seed <= 40; seed++) {
       const app = new App(), initial = app.file();

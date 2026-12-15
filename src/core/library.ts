@@ -123,7 +123,7 @@ export function changeType<T extends Drawing>(drawing: T, id: string, definition
     ...checked, bounds: keepFields(old.bounds, checked.bounds),
     ports: checked.ports.map((p) => keepFields(old.ports.find((prior) => prior.name === oldForNew.get(p.name)), p)),
     ...(checked.positions && { positions: checked.positions.map((p) =>
-      keepFields(old.positions?.find((prior) => prior.id === p.id), p, ["normal"])) }),
+      keepFields(old.positions?.find((prior) => prior.id === p.id), p, ["normal","paths"])) }),
   }, ["paths", "basedOn", "endsPath", "positions"]);
   if (type.id !== id) throw new Error("Keep the permanent identifier when changing a part type.");
   checkType(drawing, type, old, naming);

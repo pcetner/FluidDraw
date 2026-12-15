@@ -64,11 +64,17 @@ export function layoutCases() {
   ],[{connectorName:"Supply"},{},{},{connectorName:"Supply"}]));
   add("single-part",fixture("One pump",["pump"],[]));
   for (const seed of [7,41,1808]) {
-    const doc = randomDocuments(seed).at(-1)!;
+    const doc = randomDocuments(seed,randomTypes).at(-1)!;
     add("random-"+seed,load(write({...newSchematic("Random drawing "+seed),doc})));
   }
   return cases;
 }
+
+// A fixed list, so a new part type does not replace these drawings.
+const randomTypes = ["pump","aodd-pump","tank","ball-valve","automated-ball-valve","three-way-ball-valve","solenoid-valve","check-valve",
+  "relief-valve","pressure-reducing-valve","pressure-gauge","temperature-gauge","flow-meter","conductivity-sensor","flow-sensor",
+  "level-transmitter","pressure-transducer","filter","last-chance-filter","reverse-osmosis-unit","flexible-hose","pipe-cap","reducer",
+  "off-page-connector","hose-reel","qd-coupling","orifice","muffler"];
 
 export function resultFor(file: Schematic, importFile: boolean): Schematic {
   return importFile ? load(withoutPositions(file)) : {...file,doc:layout(file.doc,undefined,file)};

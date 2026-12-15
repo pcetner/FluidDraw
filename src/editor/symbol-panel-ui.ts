@@ -15,7 +15,7 @@ import type { SymbolTools } from "./symbol-tool-actions";
 import { addPosition, changePort, changePosition, connectInside, patchShape, renamePort, resizeBody, setFill, showShapeIn, startPositions } from "./symbol-type-actions";
 import type { Cause, Finding } from "./symbol-type-actions";
 
-const fills = [["none","No fill"],["panel","Page color"],["body","Color of the position"],["ink","Solid"]] as const;
+const fills = [["none","No fill"],["panel","Page color"],["body","Color of the position"],["ink","Solid"],["go","Green (open)"],["stop","Red (closed)"]] as const;
 const meanings = [["go","Green (open or running)"],["stop","Red (closed or stopped)"],["none","None"]] as const;
 const shapeName = (s: Shape) => ({ polyline:"Line",polygon:"Polygon",circle:"Circle",path:"Path",text:"Text" })[s.kind];
 function section(title: string) {

@@ -1,3 +1,4 @@
+import { isLiquidPump } from "./part-types/pump";
 import type { Angle, Document, End, Part, Port, Rect, Vec } from "./model";
 import { builtInType } from "./model";
 import { partType } from "./parts";
@@ -33,7 +34,7 @@ export class Site {
   constructor(readonly id: string, readonly fixed?: Vec, readonly part?: Part) {}
 }
 
-const sourceOrder = (s: Site) => s.type === "tank" ? 0 : s.type === "pump" ? 1 : s.type === "off-page-connector" ? 2 : 3;
+const sourceOrder = (s: Site) => s.type === "tank" ? 0 : isLiquidPump(s.type) ? 1 : s.type === "off-page-connector" ? 2 : 3;
 
 function portFlow(site: Site, port?: Port) {
   if (site.instrument) return -8;

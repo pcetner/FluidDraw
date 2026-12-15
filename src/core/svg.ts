@@ -88,7 +88,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     points.push([b.x0, b.y0], [b.x1, b.y1]);
     const placed = positionOf(file.states, state.id, part, doc), pos = placed?.position;
     const role = pos && findPosition(part.type, pos, doc)?.role;
-    const fills = {body: color(role && role !== "none" ? role + "-fill" : "paper"), panel: color("paper"), ink: color("ink"), text: color("ink"), none: "none"};
+    const fills = {go: color("go-fill"), stop: color("stop-fill"), body: color(role && role !== "none" ? role + "-fill" : "paper"), panel: color("paper"), ink: color("ink"), text: color("ink"), none: "none"};
     const shapes = symbolOf(type, file.style).shapes.filter((s) => isDrawn(s, type, pos)).map((s) =>
       element(s.kind, {...shapeAttributes(s, part.angle), fill: fills[fillOf(s, pos)],
         ...(s.kind === "text" && {stroke: "none", "font-weight": 600}),

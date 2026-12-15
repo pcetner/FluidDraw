@@ -1,3 +1,4 @@
+import { isLiquidPump } from "./part-types/pump";
 import { optionalGaugePort } from "./part-types/last-chance-filter";
 import { isUse } from "./child";
 import { childProblems } from "./child-problems";
@@ -72,7 +73,7 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
       if (builtin === "off-page-connector" && !paired && !part.parentPort)
         report("unpaired-connector", [info], part.connectorName ? `Connector "${part.connectorName}" has no partner with the same name.` : "Give this connector a name and a partner with the same name.");
       if (!paired && open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
-      else if (ports.length === 2 || builtin === "reverse-osmosis-unit" || builtin === "last-chance-filter") for (const port of open) {
+      else if (ports.length === 2 || isLiquidPump(builtin) || builtin === "three-way-ball-valve" || builtin === "reverse-osmosis-unit" || builtin === "last-chance-filter") for (const port of open) {
         if (!optionalGaugePort(builtin, port.name)) report("open-port", [info], `Port ${port.displayName ?? port.name} on ${name} is open, so connect it if this path should continue.`);
       }
     }
@@ -88,7 +89,7 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
         }
       }
     }
-    if (!flow || builtin !== "pump") continue;
+    if (!flow || !isLiquidPump(builtin)) continue;
     const check = opposingCheck(file, part);
     if (check) {
       const valve = partInfo(file, check);
@@ -99,8 +100,11 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
       const closed = closedBoundary(file, part, state.id).map((p) => partInfo(file, p));
       if (closed.length) {
         const coupling = closed.some(item => findPart(doc,item.id)?.type === "qd-coupling");
-        const message = 'In "' + state.name + '", running pump ' + name + ' has no outlet past the '
-          + (coupling ? 'closed path' : 'closed valves') + ' (' + closed.map(label).join(", ") + '), so review the '
+        const closedLeg = closed.some(item => partType(findPart(doc,item.id)!,doc).positions?.some(p => p.paths));
+        const message = builtin === "aodd-pump"
+          ? `In "${state.name}", ${name} stalls safely with its outlet blocked at ${closed.map(label).join(", ")}.`
+          : 'In "' + state.name + '", running pump ' + name + ' has no outlet past the '
+          + (coupling || closedLeg ? 'closed path' : 'closed valves') + ' (' + closed.map(label).join(", ") + '), so review the '
           + (coupling ? 'pump and coupling positions.' : 'pump and valve positions.');
         report("blocked-outlet", [info, ...closed], message, "warning", state.id);
       }

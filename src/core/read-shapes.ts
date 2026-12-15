@@ -34,8 +34,8 @@ export function flag(value: unknown, where: string): void {
 }
 
 function fill(value: unknown, where: string): void {
-  if (!["body", "ink", "panel", "none"].some((f) => f === value))
-    fail(`Choose body, ink, panel or none for ${where}.`);
+  if (!["body", "ink", "panel", "go", "stop", "none"].some((f) => f === value))
+    fail(`Choose body, ink, panel, go, stop or none for ${where}.`);
 }
 
 export function readShapes(value: unknown, bounds: Rect, positions: Set<string>, where: string): readonly Shape[] {

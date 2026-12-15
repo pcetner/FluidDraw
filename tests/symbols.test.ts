@@ -9,7 +9,7 @@ import { DEFAULT_STYLE, findStyle, groups, partType, partTypes, positionsOf, sty
 import { arc, fillOf, isDrawn, look, onCircle, outline } from "../src/core/shapes";
 
 const STYLE_IDS: readonly StyleId[] = ["custom", "iso1219", "isa"];
-const FILLS: readonly Fill[] = ["panel", "ink", "none", "body"];
+const FILLS: readonly Fill[] = ["panel", "ink", "none", "body", "go", "stop"];
 const cases = partTypes.flatMap((type) => STYLE_IDS.map((style) => [type.type, style, type] as const));
 const every = partTypes.map((type) => [type.type, type] as const);
 const positionIds = (type: PartType): string[] => positionsOf(type.type).map((position) => position.id);
@@ -22,9 +22,9 @@ const inside = (type: PartType, p: Vec): boolean => {
 describe("step 4: the list of part types, styles and groups", () => {
   it("has the built-in part types, each once", () => {
     expect(partTypes.map((type) => type.type)).toEqual([
-      "pump", "tank", "ball-valve", "automated-ball-valve", "solenoid-valve", "check-valve", "relief-valve", "pressure-reducing-valve",
+      "pump", "aodd-pump", "tank", "ball-valve", "automated-ball-valve", "three-way-ball-valve", "solenoid-valve", "check-valve", "relief-valve", "pressure-reducing-valve",
       "pressure-gauge", "temperature-gauge", "flow-meter", "conductivity-sensor", "flow-sensor", "level-transmitter", "pressure-transducer",
-      "filter", "last-chance-filter", "reverse-osmosis-unit", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "hose-reel", "qd-coupling",
+      "filter", "last-chance-filter", "water-softener", "reverse-osmosis-unit", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "hose-reel", "qd-coupling", "orifice", "muffler",
     ]);
     for (const type of partTypes) expect(partType(type.type)).toBe(type);
     expect(new Set(partTypes.map((type) => type.name)).size).toBe(partTypes.length);
@@ -118,10 +118,10 @@ describe("step 4: the ports and the positions of each part type", () => {
     for (const position of positions) {
       expect(position.id).toMatch(/^[a-z][a-z-]*$/);
       expect(position.name.trim()).not.toBe("");
-      expect(["go", "stop"]).toContain(position.role);
+      expect(position.paths ? ["none"] : ["go", "stop"]).toContain(position.role);
     }
     // The colour is no use if every position has the same one.
-    if (positions.length > 0) expect(new Set(positions.map((position) => position.role)).size).toBe(2);
+    if (positions.some(p => !p.paths)) expect(new Set(positions.map((position) => position.role)).size).toBe(2);
   });
 
   it("gives each part the positions of what it does", () => {
@@ -193,7 +193,7 @@ describe("step 4: the symbol of each part type in each style", () => {
     expect(new Set(looks).size).toBe(positions.length);
     for (const id of positions) {
       // A shape with the colour of the position is drawn, and it is large enough to see: 200 square units or more.
-      const bodies = shapes.filter((shape) => isDrawn(shape, type, id) && fillOf(shape, id) === "body");
+      const bodies = shapes.filter((shape) => isDrawn(shape, type, id) && ["body","go","stop"].includes(fillOf(shape, id)));
       const area = bodies.reduce((sum, shape) => {
         const xs = outline(shape).map((p) => p[0]), ys = outline(shape).map((p) => p[1]);
         return sum + (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) * (shape.kind === "polygon" && shape.points.length === 3 ? 0.5 : shape.kind === "circle" ? Math.PI / 4 : 1);
@@ -219,6 +219,9 @@ describe("step 4: the symbol of each part type in each style", () => {
     if (type.type === "reverse-osmosis-unit") {
       expect(drawn.sources).toEqual([]);
       expect(drawn.note).toContain("general rectangle");
+      expect(drawn.uses).toBe("custom");
+    } else if (["aodd-pump","three-way-ball-valve","orifice","muffler","water-softener"].includes(type.type)) {
+      expect(drawn.sources).toEqual([]);
       expect(drawn.uses).toBe("custom");
     } else {
       expect(drawn.sources.length).toBeGreaterThanOrEqual(2);

@@ -4,6 +4,8 @@ import { abdex, fluidPower, hansaFlex, hydraulicsOnline, isaText, process, tubes
 
 const H = Math.sqrt(3) * 10; // half the base of the triangle
 
+export const isLiquidPump = (type: string | undefined) => type === "pump" || type === "aodd-pump";
+
 export const pump: PartType = {
   type: "pump",
   name: "Pump",

@@ -27,6 +27,17 @@ function readBounds(raw: unknown, where: string): Rect {
   return { x0, y0, x1, y1 };
 }
 
+function checkPaths(raw: unknown, ports: Set<string>, where: string) {
+  if (raw === undefined) return;
+  const used = new Set<string>();
+  for (const path of list(raw, where, 64)) {
+    for (const name of list(path, where, 64, 1)) {
+      if (typeof name !== "string" || !ports.has(name)) fail(`Use a port of this type in ${where}.`);
+      unique(used, name, where);
+    }
+  }
+}
+
 export function readOwnType(raw: unknown, where: string): OwnType {
   if (!record(raw)) fail(`Give ${where} as a part type in braces.`);
   identifier(raw.id, where + ".id");
@@ -53,20 +64,13 @@ export function readOwnType(raw: unknown, where: string): OwnType {
       fail(`Point ${at}.direction straight out from its border with a unit vector.`);
     unique(places, `${x},${y}`, where + ".ports");
   }
-  if (raw.paths !== undefined) {
-    const used = new Set<string>();
-    for (const path of list(raw.paths, where + ".paths", ports.size)) {
-      for (const name of list(path, where + ".paths", ports.size, 1)) {
-        if (typeof name !== "string" || !ports.has(name)) fail(`Use a port of this type in ${where}.paths.`);
-        unique(used, name, where + ".paths");
-      }
-    }
-  }
+  checkPaths(raw.paths, ports, where + ".paths");
   const positions = new Set<string>(), names = new Set<string>(), normals = new Set<string>();
   if (raw.positions !== undefined) for (const p of list(raw.positions, where + ".positions", 64)) {
     if (!record(p)) fail(`Give each position in ${where} as an object in braces.`);
     unique(positions, identifier(p.id, where + ".positions.id"), where + ".positions");
     unique(names, labelText(p.name, where + ".positions.name").toLowerCase(), where + ".positions");
+    checkPaths(p.paths, ports, where + ".positions." + p.id + ".paths");
     if (p.role !== "go" && p.role !== "stop" && p.role !== "none") fail(`Choose go, stop or none for the position role in ${where}.`);
     if (p.normal !== undefined) unique(normals, labelText(p.normal, where + ".positions.normal", 24), where + ".positions");
   }

@@ -133,6 +133,10 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
   } else if (builtin === "reverse-osmosis-unit") {
     box.append(element("h4","","Ports"),element("p","note",
       "Water enters at Feed. Treated water leaves at Product. Reject and Flush have separate connections."));
+  } else if (builtin === "aodd-pump") {
+    box.append(element("h4","","Ports"),element("p","note","Liquid flows from in to out. Connect compressed air to the air inlet."));
+  } else if (builtin === "three-way-ball-valve") {
+    box.append(element("h4","","Ports"),element("p","note","The common port connects to A or B in the selected position."));
   } else if (builtin === "last-chance-filter") {
     box.append(element("h4","","Ports"),element("p","note","Flow passes from in to out. Connect gauges to the two top ports as needed."));
   } else if (builtin === "ball-valve" || builtin === "automated-ball-valve" || builtin === "pressure-gauge") {

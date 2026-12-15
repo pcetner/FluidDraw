@@ -15,10 +15,12 @@ const fitting = (cls: string, general = false): Mapping => ({kind: "fitting", cl
 const instrument = (cls: string): Mapping => ({kind: "instrument", cls});
 export const classifications: Readonly<Record<string, Mapping>> = {
   pump: {kind: "equipment", cls: "Pump"}, tank: {kind: "equipment", cls: "Tank"},
+  "aodd-pump": {kind:"equipment", cls:"Pump"}, "three-way-ball-valve": fitting("BallValve"),
+  orifice: fitting("PipeFitting", true), muffler: fitting("PipeFitting", true),
   filter: {kind: "equipment", cls: "LiquidFilter"},
   "ball-valve": fitting("BallValve"), "solenoid-valve": fitting("OperatedValve"),
   "check-valve": fitting("CheckValve"), "relief-valve": fitting("SafetyValveOrFitting"),
-  "last-chance-filter": fitting("Strainer"), "automated-ball-valve": fitting("BallValve"),
+  "last-chance-filter": fitting("Strainer"), "water-softener": fitting("PipeFitting", true), "automated-ball-valve": fitting("BallValve"),
   "pressure-reducing-valve": fitting("OperatedValve"),
   "pressure-gauge": instrument("OfflineMeasuringElement"), "temperature-gauge": instrument("OfflineMeasuringElement"),
   "conductivity-sensor": instrument("OfflineMeasuringElement"), "level-transmitter": instrument("Transmitter"),

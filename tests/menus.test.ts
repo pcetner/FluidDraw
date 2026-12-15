@@ -398,7 +398,7 @@ describe("the parts library and the list of drawings", () => {
   it("finds part types by a part of the name, in their groups", () => {
     expect(findTypes("").flatMap((entry) => entry.types)).toEqual(partTypes);
     expect(findTypes("  VALVE ").map((entry) => [entry.group.name, entry.types.map((type) => type.name)])).toEqual([
-      ["Valves", ["Ball valve", "Automated ball valve", "Solenoid valve", "Check valve", "Relief valve", "Pressure reducing valve"]],
+      ["Valves", ["Ball valve", "Automated ball valve", "Automated three-way ball valve", "Solenoid valve", "Check valve", "Relief valve", "Pressure reducing valve"]],
     ]);
     expect(findTypes("gauge").flatMap((entry) => entry.types.map((type) => type.name))).toEqual(["Pressure gauge", "Temperature gauge", "Pressure transducer"]);
     expect(findTypes("zzz")).toEqual([]);

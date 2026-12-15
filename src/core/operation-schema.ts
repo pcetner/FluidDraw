@@ -109,14 +109,14 @@ const atTee = op("add_part", {...part, from: tee, side, ...link});
 const atPosition = placed("add_part", part, optional(at));
 const shapes = defined<readonly Shape[]>("shapes", {
   json: {type: "array", minItems: 1, maxItems: 256, items: {type: "object"},
-    description: "polyline(points), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill), text(at,text,size). Arc: to,radius,clockwise. Fill: panel,ink,body,none."},
+    description: "polyline(points), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill), text(at,text,size). Arc: to,radius,clockwise. Fill: panel,ink,body,go,stop,none."},
   // Shape validation also needs the bounds and positions of the target type.
   read: (v, w) => Array.isArray(v) ? v : fail(`Give ${w} as a list of shapes.`),
 });
 const typeDefinition = defined("ownType", {
   json: {type: "object", required: ["id", "name", "group", "letters", "bounds", "ports", "shapes"],
     properties: {shapes: shapes.json},
-    description: "Bounds: x0,y0,x1,y1. Ports: name,at,direction. Paths group ports. Positions: id,name,role,normal."},
+    description: "Bounds: x0,y0,x1,y1. Ports: name,at,direction. Paths group ports by fluid. Positions: id,name,role,normal,paths. Position paths group ports open to each other."},
   read: readOwnType,
 });
 const symbolKey = {type: string, style: choice(["custom", "isa", "iso1219"] as const)};
