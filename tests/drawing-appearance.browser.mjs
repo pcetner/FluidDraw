@@ -65,13 +65,10 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Edit a tank and text 
   assert.equal(actual.parts[0].tank.doubleWall,true);
   assert.deepEqual(actual.lines[0].from,{part:"tank",port:"right"});
   assert.deepEqual(actual.parts[0].tank.ports.find(p => p.name === "right").place,2);
-  await page.locator("#brand").click();
-  await page.getByRole("menuitem",{name:"Drawing settings"}).click();
-  await page.getByRole("button",{name:"Units and values"}).click();
-  await page.getByRole("button",{name:"Metric",exact:true}).click();
-  await page.keyboard.press("Escape");
-  await page.locator("#marks text").filter({hasText:"18.9 m³"}).waitFor();
-  await side.getByText("The displayed capacity is 18.9 m³.").waitFor();
+  // A browser can still hold the removed units choice. The drawing keeps the typed unit.
+  await page.evaluate(() => localStorage.setItem("fluiddraw-units","metric"));
+  await page.reload();
+  await page.locator("#marks text").filter({hasText:"5000 gal"}).waitFor();
   await page.getByRole("button",{name:"Text box",exact:true}).click();
   await click([-70,-60]);
   await side.getByLabel("Text",{exact:true}).fill("Skid A");
@@ -219,4 +216,22 @@ test("Save every tank look at three proportions with both walls and themes",asyn
     await page.screenshot({path:join(dir,theme+"-overview.png"),fullPage:true});
     for (const tile of tiles) await page.locator("#"+tile.id).screenshot({path:join(dir,tile.id+".png")});
   }
+});
+
+test("Compare makes text boxes and outlines faint, and only the changed part stays clear", async t => {
+  const page = await browser.newPage({viewport:{width:1440,height:900}});
+  t.after(() => page.close());
+  await open(page);
+  const file = {format:"fluiddraw",version:1,
+    parts:[{id:"a",type:"ball-valve",at:[0,0]},{id:"b",type:"ball-valve",at:[200,0]}],
+    lines:[{id:"l",from:{part:"a",port:"b"},to:{part:"b",port:"a"}}],
+    states:[{id:"s1",name:"Default State",set:{}},{id:"s2",name:"Drain",set:{b:"closed"}}],
+    drawingNotes:[{id:"n1",kind:"rectangle",at:[-60,-80],width:340,height:160,text:"Skid"},{id:"n2",kind:"text",at:[0,120],width:80,height:30,text:"Bypass"}]};
+  await page.locator("#file-input").setInputFiles({name:"compare.fluid.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(file))});
+  await page.waitForFunction(() => window.fluiddraw.document().parts.length === 2);
+  await page.getByRole("button",{name:"Compare",exact:true}).click();
+  await page.locator(".differ-label").first().waitFor();
+  const opacity = selector => page.locator(selector).evaluateAll(list => list.map(n => getComputedStyle(n).opacity));
+  assert.deepEqual(await opacity(".drawing-note"),["0.2","0.2"]);
+  assert.deepEqual(await opacity("#parts > .part"),["0.2","1"]);
 });

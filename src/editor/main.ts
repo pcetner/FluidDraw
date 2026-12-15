@@ -50,7 +50,7 @@ app.draw(() => {
   const review = app.revisionCompare, shown = review?.after;
   app.labels = render(layers, {
     state:review?.state || app.stateId,childFocus:app.childFocus,
-    revision: review, displayUnits:app.displayUnits,
+    revision: review,
     doc: shown?.doc ?? app.shown, style: shown?.style ?? app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
     hover: review ? null : app.hover, found: app.found, overlay: app.overlay, view: app.view,
     position: (part) => shownPosition(shown?.states ?? app.states, review ? review.state || shown!.states[0]!.id : app.stateId, part, shown?.doc ?? app.shown),

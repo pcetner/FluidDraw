@@ -1,28 +1,12 @@
 import type { Document, Line, Selection } from "../core/model";
 import { builtInType, findLine } from "../core/model";
 import type { Drawing } from "../core/states";
-import type { DisplayChoice, UnitId } from "../core/units";
-import { DEFAULT_ATMOSPHERE_PSIA, displayValue, isFeetAndInches, readValue, unitsFor } from "../core/units";
+import type { UnitId } from "../core/units";
+import { DEFAULT_ATMOSPHERE_PSIA, isFeetAndInches, readValue, unitsFor } from "../core/units";
 import type { Field, ValueEntry, Values } from "../core/values";
 import { addMark, atmospherePsia, copyLineData, LINE_FIELDS, marksOf, HOSE_FIELDS, PART_FIELDS, removeMark, setAtmosphere, setEntries, unitField, valueEntry } from "../core/values";
 import { sameValue } from "../core/value-notes";
 import type { App } from "./app";
-
-const DISPLAY_KEY = "fluiddraw-units";
-export const DISPLAY_CHOICES = [
-  { id: "as typed", label: "As typed" }, { id: "metric", label: "Metric" }, { id: "US", label: "US" },
-] as const;
-export function savedDisplay(): DisplayChoice {
-  try { return DISPLAY_CHOICES.find((c) => c.id === localStorage.getItem(DISPLAY_KEY))?.id ?? "as typed"; }
-  catch { return "as typed"; }
-}
-export function chooseDisplay(app: App, id: string): void {
-  const choice = DISPLAY_CHOICES.find((c) => c.id === id);
-  if (!choice) return;
-  app.displayUnits = choice.id;
-  try { localStorage.setItem(DISPLAY_KEY, choice.id); } catch { /* The choice lasts until the page closes. */ }
-  app.invalidate();
-}
 
 export function changeAtmosphere(app: App, text: string): string | null {
   const result = setAtmosphere(app.doc, text);
@@ -49,7 +33,7 @@ export interface ValueRow {
   readonly key: Field;
   /** Null for different values, an empty list for a shared empty field. */
   readonly entries: readonly ValueEntry[] | null;
-  readonly shown: readonly { text: string; typed: string; note: string; marks: string }[];
+  readonly shown: readonly { text: string; note: string; marks: string }[];
 }
 export function valueRows(app: App, selected = app.selected()): ValueRow[] {
   if (selected.junctions.length) return [];
@@ -66,19 +50,12 @@ export function valueRows(app: App, selected = app.selected()): ValueRow[] {
       return list.length === first.length && list.every((e, i) => sameValue(e, first[i]!));
     }) ? first : null;
     const shown = (entries ?? []).map((entry) => {
-      let text = entry.value, note = "";
+      let note = "";
       if (unitField(key)) {
-        const parsed = readValue(text, key, undefined, atmosphere);
-        if (parsed.ok) {
-          const display = displayValue(key, parsed.value, app.displayUnits);
-          if (display.ok && display.value.converted) text = display.value.text;
-          if (!display.ok) note = display.reason;
-          if (unitsFor(key).find((u) => u.id === parsed.value.unit)?.reference === "not stated") {
-            note = [note, "reference not stated"].filter(Boolean).join(" ");
-          }
-        }
+        const parsed = readValue(entry.value, key, undefined, atmosphere);
+        if (parsed.ok && unitsFor(key).find((u) => u.id === parsed.value.unit)?.reference === "not stated") note = "reference not stated";
       }
-      return { text, typed: entry.value, note, marks: entry.marks.join(", ") };
+      return { text: entry.value, note, marks: entry.marks.join(", ") };
     });
     return { key, entries, shown };
   });

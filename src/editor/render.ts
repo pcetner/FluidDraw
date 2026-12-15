@@ -21,7 +21,6 @@ import type { Overlay } from "./app";
 import type { Label, LabelMemory, Wanted } from "../core/labels";
 import { LINE_HEIGHT, nameSize, wantedNames } from "../core/labels";
 import { drawingLabels } from "../core/capacity-labels";
-import type { DisplayChoice } from "../core/units";
 import { textWidth } from "./dom";
 export { nameSize } from "../core/labels";
 import type { Difference, Shown } from "./state-actions";
@@ -43,7 +42,6 @@ export interface Found { readonly marks: ReadonlyMap<string, FoundMark>; readonl
 
 export interface Scene {
   readonly found?: Found | null;
-  readonly displayUnits?: DisplayChoice;
   state?: string;
   childFocus?: string;
   revision?: RevisionComparison | null;
@@ -130,7 +128,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
       const key = [state,theme,scene.childFocus,scene.names!==null,nameSize(scene.view.scale)].join("|");
       if (node.childKey!==key) {
         const g = svg("g",{"data-child-caption":part.id});
-        const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale,units:scene.displayUnits});
+        const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale});
         const fragment=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+text+'</svg>',"image/svg+xml");
         g.append(...fragment.documentElement.children);
         node.content?.remove();
@@ -239,7 +237,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   }
   let memory = memories.get(layers.marks);
   if (!memory || memory.drawing !== scene.drawing) { memory = { drawing: scene.drawing, sides: new Map() }; memories.set(layers.marks, memory); }
-  const labels = drawingLabels(doc,wanted,scene.style,nameFont,scene.displayUnits,memory.sides,textWidth);
+  const labels = drawingLabels(doc,wanted,scene.style,nameFont,undefined,memory.sides,textWidth);
   // A mark around each match of Find and its name. The match that the arrow keys chose has a stronger mark.
   const nameBoxes = new Map(scene.found ? labels.filter((l) => l.kind === "name").map((l) => [l.part, l.box]) : []);
   for (const {id, at, box} of scene.found?.marks.values() ?? []) {

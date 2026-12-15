@@ -403,7 +403,7 @@ export function installSide(app: App, host: SideHost): void {
     if (!compared) values.update();
     // The value list updates its own rows. Only rebuild the surrounding panel when its content changes.
     const tankView = model?.kind === "part" && model.part.type === "tank"
-      ? [app.style,app.displayUnits,app.doc.library?.symbols.some(s => s.type === "tank" && s.style === "custom")] : null;
+      ? [app.style,app.doc.library?.symbols.some(s => s.type === "tank" && s.style === "custom")] : null;
     const next = JSON.stringify(compared
       ? ["compare", compared.from.name, compared.to.name, compared.differences.map((d) => [d.part.id, d.text])]
       : [model, tankView, model?.kind==="line" ? [model.line.from,model.line.to] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>

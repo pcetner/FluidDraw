@@ -14,7 +14,7 @@ import { looseEndGesture } from "../src/editor/drag-lines";
 import { chooseFluidColor, createFluid, deleteFluid } from "../src/editor/name-actions";
 import { card, setPositions } from "../src/editor/state-actions";
 import {
-  changeAtmosphere, chooseDisplay, copyTo, createMark, deleteMark, draftFor, endCopy, pickDraftUnit, saveDrafts,
+  changeAtmosphere, copyTo, createMark, deleteMark, draftFor, endCopy, pickDraftUnit, saveDrafts,
   startCopy, typeDraft, valueRows,
 } from "../src/editor/value-actions";
 import { deepFreeze, part } from "./helpers";
@@ -200,7 +200,7 @@ function sampleApp(): App {
   app.load(opened(sample));
   return app;
 }
-describe("value panels and display units", () => {
+describe("value panels", () => {
   it("ignores a blank new draft on mixed or shared values", () => {
     const app = sampleApp();
     app.select(["l1", "l2"]);
@@ -303,22 +303,13 @@ describe("value panels and display units", () => {
     saveDrafts(app, app.selected(), "size", [second]);
     for (const [i, line] of app.doc.lines.slice(0, 2).entries()) expect(line.size).toEqual([{ ...entry("26 mm", "design", "approximate"), serial: i }]);
   });
-  it("keeps a browser preference across drawings and exposes the original and the pressure reference", () => {
-    const storage = new Map<string, string>();
-    vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) });
+  it("shows a value as typed, also in a browser that remembers the removed units choice", () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "fluiddraw-units" ? "metric" : null, setItem: () => undefined });
     const app = sampleApp();
     app.select(["l1"]);
     app.commit(setEntries(app.doc, app.selected(), "pressure", [entry("150.0 PSI")]));
-    const file = write(app.file()), before = app.drawing;
-    chooseDisplay(app, "metric");
     const row = valueRows(app).find((r) => r.key === "pressure")!;
-    expect(row.shown[0]).toMatchObject({ typed: "150.0 PSI", note: "reference not stated" });
-    expect(row.shown[0]!.text).toContain("bar");
-    expect(write(app.file())).toBe(file);
-    expect(app.drawing).toBe(before);
-    expect(sampleApp().displayUnits).toBe("metric");
-    chooseDisplay(app, "US");
-    expect(valueRows(app).find((r) => r.key === "pressure")!.shown[0]!.text).toBe("150.0 PSI");
+    expect(row.shown[0]).toMatchObject({ text: "150.0 PSI", note: "reference not stated" });
   });
   it("sets open or closed on three different valve types at once", () => {
     const app = new App();

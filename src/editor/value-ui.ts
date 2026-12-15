@@ -15,7 +15,6 @@ export function valueSection(app: App) {
   let last = "";
   let drawn: App["doc"] | undefined;
   let selection: App["selection"] | undefined;
-  let units: App["displayUnits"] | undefined;
 
   function edit(row: ValueRow, opener: HTMLButtonElement): void {
     cancel();
@@ -157,12 +156,11 @@ export function valueSection(app: App) {
 
   function update(): void {
     if (draftDrawing && draftDrawing !== app.drawing) cancel();
-    if (drawn === app.doc && selection === app.selection && units === app.displayUnits) return;
+    if (drawn === app.doc && selection === app.selection) return;
     drawn = app.doc;
     selection = app.selection;
-    units = app.displayUnits;
     const rows = valueRows(app);
-    const signature = JSON.stringify([app.loads, [...app.selection], rows, app.displayUnits, app.doc.extraMarks, app.doc.atmosphericPressure]);
+    const signature = JSON.stringify([app.loads, [...app.selection], rows, app.doc.extraMarks, app.doc.atmosphericPressure]);
     if (signature === last) return;
     last = signature;
     cancel();
@@ -180,7 +178,7 @@ export function valueSection(app: App) {
       if (!row.shown.length) summary.append(element("small", "muted", row.entries ? "Not set" : "Different values"));
       for (const value of row.shown) {
         const line = element("span", "value-display", value.text);
-        line.title = value.typed;
+        line.title = value.text;
         if (value.marks) line.append(element("small", "muted", value.marks));
         summary.append(line);
         if (value.note) summary.append(element("small", "muted", value.note));

@@ -380,7 +380,8 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 /* a part whose position is set in the state on the screen */
 .set-mark{fill:var(--ink-2);stroke:var(--paper);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 /* two states compared: the parts that differ keep full strength and have a label. The rest is faint. */
-.comparing .line,.comparing .part:not(.differs),.comparing .junction,.comparing .loose,.comparing .set-mark{opacity:.2}
+.comparing .line,.comparing .part:not(.differs),.comparing .junction,.comparing .loose,.comparing .set-mark,
+.comparing .drawing-note,.comparing .false-ring{opacity:.2}
 /* the name of a part beside its symbol */
 .name-label{fill:var(--ink-2);stroke:var(--paper);paint-order:stroke;stroke-linejoin:round;font-family:var(--sans)}
 .name-label.hover,.name-label.selected{fill:var(--sand)}

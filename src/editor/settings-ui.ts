@@ -24,7 +24,7 @@ import { closeWindow, openWindow, seg } from "./overlay-ui";
 import { fluidColour } from "./render";
 import { chooseStyle, styleChoices } from "./style-actions";
 import { svg, symbol } from "./symbol";
-import { changeAtmosphere, chooseDisplay, createMark, deleteMark, DISPLAY_CHOICES } from "./value-actions";
+import { changeAtmosphere, createMark, deleteMark } from "./value-actions";
 
 const TABS = [["names", "Names"], ["numbers", "Numbers"], ["fluids", "Fluids"], ["units", "Units and values"], ["symbols", "Symbols"]] as const;
 export type SettingsTab = typeof TABS[number][0];
@@ -312,7 +312,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
   }
 
   function units(): Section {
-    const display = element("div"), label = element("label", "lab", "Atmospheric pressure");
+    const label = element("label", "lab", "Atmospheric pressure");
     const pressure = field("Atmospheric pressure", "atmosphere", undefined, (text) => {
       const why = changeAtmosphere(app, text);
       if (!why) say("The atmospheric pressure was saved.");
@@ -342,15 +342,8 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
       input.focus();
     });
     return {
-      nodes: [display, air, list, form],
+      nodes: [air, list, form],
       update() {
-        display.replaceChildren(element("p", "lab", "Show values in"), seg("Display units", DISPLAY_CHOICES.map((c) => ({
-          ...c, current: c.id === app.displayUnits,
-        })), (id) => {
-          chooseDisplay(app, id);
-          update();
-          display.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
-        }));
         sync(pressure, app.doc.atmosphericPressure ?? "14.696 psia");
         const marks = table(["Mark", ""]);
         for (const mark of marksOf(app.doc)) {
