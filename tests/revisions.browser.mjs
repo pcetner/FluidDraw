@@ -182,13 +182,6 @@ test("opens 200 revisions of 300 parts through the file control", {timeout:30000
   let file = {...newSchematic("Long history"), lastId:{part:300,line:0,junction:0,state:1}, doc:{parts,lines:[],junctions:[]}};
   for (let i=0;i<200;i++) file = saveRevision({...file,doc:{...file.doc,parts:file.doc.parts.map((p,j)=>j===i ? {...p,angle:90} : p)}});
   const bytes = Buffer.from(write(file));
-  // Other browser tests run at the same time, so one of three attempts must meet the limit.
-  let ms = Infinity;
-  for (let attempt=0;attempt<3 && ms>=1000;attempt++) ms = Math.min(ms,await openLong(t,bytes));
-  assert.ok(ms < 1000,`${ms} ms`);
-});
-
-async function openLong(t,bytes) {
   const page = await browser.newPage({viewport:{width:1440,height:900}});
   t.after(()=>page.close());
   await page.goto(url);
@@ -207,9 +200,8 @@ async function openLong(t,bytes) {
   await page.locator("#file-input").setInputFiles({name:"long.fluid.json",mimeType:"application/json",buffer:bytes});
   const ms = await elapsed;
   console.log(`Chrome opened and displayed 300 parts with 200 revisions in ${ms.toFixed(1)} ms (${bytes.length} bytes).`);
-  await page.close();
-  return ms;
-}
+  assert.ok(ms < 1000);
+});
 
 test("the name question lists both issued names and applies checkbox choices in one undo step", async t => {
   const page = await browser.newPage();

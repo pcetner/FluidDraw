@@ -11,7 +11,7 @@
     "build:tool": "tsc -p tsconfig.tool.json && vite build --config vite.tool.config.ts",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "test:symbol-browser": "node --test tests/symbol-editor.browser.mjs"
+    "test:browser": "node --test --test-concurrency=1 tests/*.browser.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
