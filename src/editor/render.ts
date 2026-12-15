@@ -574,11 +574,14 @@ export function render(layers: Layers, scene: Scene): Label[] {
       : scene.ways.get(wayKey(focus.id,id));
     const {arrow,x,y,anchor,text} = exitMark(exit,way);
     const color = fluidColour(findFluid(scene.fluids ?? [],exit.line.fluid)) ?? "var(--ink)";
-    marks.push(pen.draw("polygon",{"data-exit-id":id,points:pointList(arrow),fill:way ? color : "var(--paper)",
-      stroke:color,"stroke-width":1.6,"stroke-linejoin":"round"}));
-    marks.push(pen.draw("text",{"data-exit-label":id,x,y,dy:"0.35em","text-anchor":anchor,
+    const group = pen.draw("g",{"data-exit":id,"pointer-events":"all",style:"cursor:pointer"});
+    place(group,[pen.draw("title",{},exit.tooltip),
+      pen.draw("polygon",{"data-exit-id":id,points:pointList(arrow),fill:way ? color : "var(--paper)",
+        stroke:color,"stroke-width":1.6,"stroke-linejoin":"round"}),
+      pen.draw("text",{"data-exit-label":id,x,y,dy:"0.35em","text-anchor":anchor,
       ...(textWidth(text,EXIT_FONT) > exit.width && {textLength:exit.width,lengthAdjust:"spacingAndGlyphs"}),
-      class:"name-label","font-size":EXIT_FONT,"stroke-width":3},text));
+      class:"name-label","font-size":EXIT_FONT,"stroke-width":3},text)]);
+    marks.push(group);
   }
   const pipes = layout && !scene.revision ? doc.lines.flatMap(l => {
     const route = lineRoute(doc,l);

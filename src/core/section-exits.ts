@@ -3,12 +3,15 @@ import type { Document, End, Line, Rect, Vec } from "./model";
 import type { Boundary, SectionLayout } from "./section";
 import { portName } from "./section";
 import { linesAt } from "./connect";
-import { drawingTextWidth } from "./notes";
+import { drawingTextWidth, noteBounds } from "./notes";
+import { partBounds, rectOf } from "./geometry";
+import { lineRoute } from "./route";
 import type { PortWay } from "./section-ports";
 
 export interface Exit extends Boundary {
   readonly part?: string;
   readonly name: string;
+  readonly tooltip: string;
   readonly width: number;
   readonly at: Vec;
   readonly box: Rect;
@@ -39,9 +42,16 @@ function farPart(doc: Document, start: End, boundary: ReadonlySet<Line>) {
   return found.values().next().value;
 }
 
-export function sectionExits(doc: Document, info: SectionLayout, names: ReadonlyMap<string,string>) {
+export function sectionExits(doc: Document, info: SectionLayout, names: ReadonlyMap<string,string>, contents: Document) {
   const exits = new Map<string,Exit>(), r = info.footprint;
   const boundary = new Set(info.boundary.map(b => b.line));
+  if (!boundary.size) return exits;
+  const occupied = [
+    ...contents.parts.map(p => partBounds(p,contents)),
+    ...contents.notes?.map(noteBounds) ?? [],
+    ...contents.junctions.map(j => rectOf([j.at])),
+    ...contents.lines.map(l => rectOf(lineRoute(contents,l))),
+  ];
   for (const side of ["left","right","top","bottom"] as const) {
     const horizontal = side === "left" || side === "right";
     const start = horizontal ? r.y0 : r.x0, end = horizontal ? r.y1 : r.x1;
@@ -68,8 +78,18 @@ export function sectionExits(doc: Document, info: SectionLayout, names: Readonly
     }
     for (const {b,part,name,width,position} of places) {
       const along = Math.round(position*1e6)/1e6;
-      const x = horizontal ? (side === "left" ? r.x0-GAP : r.x1+GAP) : along;
-      const y = horizontal ? along : (side === "top" ? r.y0-GAP : r.y1+GAP);
+      // Clear only this row. A distant note on another row need not lengthen the pipe.
+      let x = horizontal ? (side === "left" ? r.x0-GAP : r.x1+GAP) : along;
+      let y = horizontal ? along : (side === "top" ? r.y0-GAP : r.y1+GAP);
+      for (const item of occupied) {
+        if (horizontal) {
+          if (item.y0 > y+9 || item.y1 < y-9) continue;
+          x = side === "left" ? Math.min(x,item.x0-GAP) : Math.max(x,item.x1+GAP);
+        } else {
+          if (item.x0 > x+width/2+3 || item.x1 < x-width/2-3) continue;
+          y = side === "top" ? Math.min(y,item.y0-GAP) : Math.max(y,item.y1+GAP);
+        }
+      }
       const box = {x0:x-9,x1:x+9,y0:y-9,y1:y+9};
       if (horizontal) {
         if (side === "left") box.x0 -= width+6;
@@ -80,7 +100,9 @@ export function sectionExits(doc: Document, info: SectionLayout, names: Readonly
         if (side === "top") box.y0 -= 20;
         else box.y1 += 20;
       }
-      exits.set(b.line.id,{...b,part,name,width,at:[x,y],box});
+      const destination = part ? names.get(part) ?? part : name;
+      const tooltip = part ? "Double-click to go to "+destination+" in the drawing" : "Double-click to show the whole drawing";
+      exits.set(b.line.id,{...b,part,name,tooltip,width,at:[x,y],box});
     }
   }
   return exits;

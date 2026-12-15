@@ -91,6 +91,7 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
   if (d.entity === "section") {
     if (d.field === "collapsed") return row((d.after ? "Collapsed " : "Opened ") + subject + ".");
     if (d.field === "members") return row("Changed the member parts of " + subject + ".");
+    if (d.field === "extraMembers") return row("Changed which notes and pipes belong to " + subject + ".");
     if (d.field === "box") return row("Changed the size or position of " + subject + ".");
     if (d.field === "bends") return row("Rerouted the boundary pipes of " + subject + ".");
     if (d.field === "portNames") return row("Changed the port names of " + subject + ".");

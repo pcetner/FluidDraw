@@ -1,5 +1,6 @@
 import type { End, Section, Vec } from "../core/model";
 import { permanentId } from "../core/model";
+import { portKey } from "../core/connect";
 import { add, snapToGrid } from "../core/geometry";
 import { sectionLayout, withSections } from "../core/section";
 import { MAX_NAME, partNames } from "../core/names";
@@ -8,7 +9,7 @@ import { levelEntry } from "../core/states";
 import type { App } from "./app";
 import { selectedSection } from "./section-actions";
 
-interface Clip { drawing: Drawing; section: Section; load: number; count: number }
+interface Clip { drawing: Drawing; section: Section; load: number; count: number; contentsOnly: boolean }
 const clipboard = new WeakMap<App,Clip>();
 
 export function copySection(app: App) {
@@ -16,7 +17,7 @@ export function copySection(app: App) {
   if (app.focus && parts.length === app.selection.size) return false;
   const section = selectedSection(app) ?? app.doc.sections?.find(s => s.members.length === parts.length && s.members.every(id => app.selection.has(id)));
   if (!section) return false;
-  clipboard.set(app,{drawing:app.drawing,section,load:app.loads,count:0});
+  clipboard.set(app,{drawing:app.drawing,section,load:app.loads,count:0,contentsOnly:!!app.focus});
   app.message("Copied " + section.name + ".");
   return true;
 }
@@ -44,14 +45,18 @@ export function pasteSection(app: App) {
     }
     return {...rest,id,at:add(p.at,shift),...(copyName && {name:copyName}),...(parentPort && {parentPort:{...parentPort,id:permanentId()}})};
   });
-  const junctions = original.junctions.filter(j => belongs(j.id)).map(j => {
+  // In focus, omit exits and junctions that would have no pipes left.
+  const boundary = new Map(clip.contentsOnly || app.focus ? [] : info.boundary.map(b => [b.line.id,b]));
+  const pipes = original.lines.filter(l => belongs(l.id) || boundary.has(l.id));
+  const connected = new Set<string>();
+  for (const pipe of pipes) for (const end of [pipe.from,pipe.to]) if ("junction" in end) connected.add(end.junction);
+  const junctions = original.junctions.filter(j => belongs(j.id) && connected.has(j.id)).map(j => {
     const id = app.ids("junction"); ids.set(j.id,id); return {...j,id,at:add(j.at,shift)};
   });
   const notes = original.notes?.filter(n => belongs(n.id)).map(n => {
     const id = "n-"+permanentId(); ids.set(n.id,id); return {...n,id,at:add(n.at,shift)};
   });
-  const boundary = new Map(info.boundary.map(b => [b.line.id,b]));
-  const lines = original.lines.filter(l => belongs(l.id) || boundary.has(l.id)).map(l => {
+  const lines = pipes.map(l => {
     const id = app.ids("line"); ids.set(l.id,id);
     const end = (e: End): End => {
       if ("part" in e && ids.has(e.part)) return {...e,part:ids.get(e.part)!};
@@ -64,10 +69,18 @@ export function pasteSection(app: App) {
     };
     return {...l,id,from:end(l.from),to:end(l.to),bends:boundary.has(l.id) ? [] : l.bends.map(p => add(p,shift))};
   });
-  const {outline,portNames,bends,box,...base} = section;
+  const {outline,portNames,bends,box,extraMembers,...base} = section;
+  // The name of a port without a pipe waits under the key of the port.
+  const portId = (key: string) => {
+    if (ids.has(key)) return ids.get(key);
+    const part = section.members.find(id => key.startsWith(portKey(id,"")));
+    return part && portKey(ids.get(part)!,key.slice(portKey(part,"").length));
+  };
+  const extras = extraMembers?.filter(id => ids.has(id)).map(id => ids.get(id)!);
   const copy = {...base,id:"group-"+permanentId(),name:section.name+" copy",members:section.members.map(id => ids.get(id)!),
+    ...(extras?.length && {extraMembers:extras}),
     ...(outline && {outline:ids.get(outline)!}),...(box && {box:{...box,at:add(box.at,shift)}}),
-    ...(portNames && {portNames:Object.fromEntries(Object.entries(portNames).filter(([id]) => ids.has(id)).map(([id,v]) => [ids.get(id),v]))}),
+    ...(portNames && {portNames:Object.fromEntries(Object.entries(portNames).filter(([id]) => portId(id)).map(([id,v]) => [portId(id),v]))}),
     ...(bends && {bends:Object.fromEntries(Object.entries(bends).filter(([id]) => ids.has(id)).map(([id,v]) => [ids.get(id),v.map(p => add(p,shift))]))})};
   // Sections cannot nest. In focus, paste their contents into the current one.
   const baseDoc = app.editDoc;

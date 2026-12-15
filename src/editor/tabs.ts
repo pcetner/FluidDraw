@@ -1,6 +1,6 @@
 // A tab owns a view. All tabs of the open drawing use the document in App.
 import type { Schematic } from "../core/file";
-import { disarm, fit } from "./actions";
+import { disarm, fit, showItem } from "./actions";
 import type { Page } from "./actions";
 import type { App } from "./app";
 import { leaveChild } from "./child-actions";
@@ -52,6 +52,17 @@ export class Tabs {
   constructor(private readonly app: App, readonly drawings: Drawings, private readonly page: Page,
     private readonly cancelGesture: () => void) {
     app.editSection = id => { if (this.active) void this.open(this.active.drawingId, id); };
+    app.goToExit = id => {
+      const from = this.active, part = app.exitAt(id);
+      return drawings.inOrder(async () => {
+        if (!from?.sectionId || !this.list.includes(from)) return;
+        await this.go(from.drawingId,null);
+        if (this.active?.drawingId !== from.drawingId || app.focus) return;
+        if (part) showItem(app,page,part);
+        else fit(app,page,false);
+        this.save();
+      });
+    };
     app.focusLost = () => this.lost();
   }
 

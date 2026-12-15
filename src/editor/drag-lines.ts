@@ -5,7 +5,7 @@ import type { Document, End, PortEnd, Vec } from "../core/model";
 import { findLine, findPart } from "../core/model";
 import { linesAt, sameEnd } from "../core/connect";
 import { exitId } from "../core/section-end";
-import { overExit } from "../core/section-focus";
+import { exitArrowAt } from "../core/section-focus";
 import { partType } from "../core/parts";
 import type { EditResult, IdSource, LineJoin, Refusal, Which } from "../core/edit";
 import { addLine, joinLooseEnds, moveSegment, setEnd, splitLine } from "../core/edit";
@@ -39,7 +39,6 @@ export interface At { readonly page: Vec; readonly alt: boolean }
 
 /** What a dragged line end would connect to at this pointer position. */
 export function findTarget(ctx: Planner, doc: Document, p: At, skipLine?: string): Target {
-  if (overExit(doc,p.page)) return {kind:"point",at:dragPoint(p.page,p.alt)};
   const px = 1 / ctx.view.scale;
   // The nearest dot wins. At the same distance a port comes before a junction, and a junction before a loose end.
   const dots: Target[] = [];
@@ -97,7 +96,7 @@ function previewIds(): IdSource {
 /** Draw a line from a port or a junction to the pointer. */
 export function planConnect(ctx: Planner, base: Document, from: End, fromAt: Vec, p: At): LinePlan {
   const target = findTarget(ctx, base, p);
-  if (overExit(base,p.page)) return {preview:base,overlay:noOverlay,target,commit:() => null};
+  if (target.kind === "point" && exitArrowAt(base,p.page)) return {preview:base,overlay:noOverlay,target,commit:() => null};
   const self = (target.kind === "port" || target.kind === "junction") && sameEnd(target.end, from);
   /** What a release does. The new line takes the first line ID. */
   const release = (ids: IdSource): EditResult | null => {
@@ -132,7 +131,7 @@ export function planConnect(ctx: Planner, base: Document, from: End, fromAt: Vec
 /** Move the loose end of a line to a port, a junction, a line, another loose end, or a new position. */
 export function planLooseEnd(ctx: Planner, base: Document, lineId: string, which: Which, p: At): LinePlan {
   const target = findTarget(ctx, base, p, lineId);
-  if (overExit(base,p.page)) return {preview:base,overlay:noOverlay,target,commit:() => null};
+  if (target.kind === "point" && exitArrowAt(base,p.page)) return {preview:base,overlay:noOverlay,target,commit:() => null};
   const release = (ids: IdSource): EditResult | null => {
     switch (target.kind) {
       case "port":

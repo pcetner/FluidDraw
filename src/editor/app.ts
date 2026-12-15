@@ -3,6 +3,9 @@
 
 import { cleanSections, collapsedChanged, fold, joinDroppedParts, prepareSections, sectionLayout, sectionSource, unfold } from "../core/section";
 import { focusSource, focusView, unfocus } from "../core/section-focus";
+import { equalData } from "../core/json";
+import { wayKey } from "../core/section-ports";
+import { pageFlow, pageWays } from "./flow-actions";
 import { childLink } from "../core/model";
 import { childState, followChildStates } from "../core/child";
 import type { DrawingNote } from "../core/model";
@@ -14,9 +17,9 @@ import { allTypes } from "../core/parts";
 import type { Schematic } from "../core/file";
 import { DEFAULT_TITLE, newSchematic } from "../core/file";
 import type { Fluid, Names, Naming } from "../core/names";
-import { settle, usePresentLetters } from "../core/names";
+import { partNames, settle, usePresentLetters } from "../core/names";
 import type { Drawing, State } from "../core/states";
-import { defaultState, findState, followParts } from "../core/states";
+import { defaultState, findState, flowRateOf, followParts, levelOf, positionOf } from "../core/states";
 import { History } from "./history";
 import type { Label } from "../core/labels";
 import type { Pending } from "./pending";
@@ -83,6 +86,8 @@ export class App {
   focusLost?: () => void;
   /** Open a section in its own tab. Set by the tabs. */
   editSection?: (id: string) => void;
+  /** Follow a boundary pipe back to the main tab. */
+  goToExit?: (id: string) => Promise<void>;
   /** Show only this sub-schematic, or the whole drawing. It is a choice of the view: no undo step, and not in the file. */
   setFocus(id: string | null): void {
     if (id !== null && !this.doc.sections?.some(s => s.id === id)) id = null;
@@ -367,8 +372,39 @@ export class App {
     this.invalidate();
   }
 
-  undo(): void { if (this.revisionCompare || this.childPath.length) { this.readOnlyMessage(); return; } this.cancelPending(); if (this.history.undo()) { this.restore(); this.notify(); } }
-  redo(): void { if (this.revisionCompare || this.childPath.length) { this.readOnlyMessage(); return; } this.cancelPending(); if (this.history.redo()) { this.restore(); this.notify(); } }
+  undo(): void { this.historyStep("undo"); }
+  redo(): void { this.historyStep("redo"); }
+
+  // Include labels and the current state. The document alone omits both.
+  private focusPicture() {
+    const view = this.canvasDoc, focus = focusSource(view)!;
+    const types = new Set(view.parts.map(p => p.type));
+    const names = this.showNames && partNames(this.doc,this.names);
+    const flow = this.showFlow && !this.compare ? pageFlow(this) : null;
+    const ways = pageWays(this,true);
+    return {
+      style:this.style,name:this.doc.sections?.find(s => s.id === focus.id)?.name,
+      types:view.library?.types.filter(t => types.has(t.id)) ?? [],
+      symbols:view.library?.symbols.filter(s => types.has(s.type) && s.style === this.style) ?? [],
+      notes:view.notes ?? [],junctions:view.junctions,
+      parts:view.parts.map(p => [p,p[childLink],names && names.get(p.id),positionOf(this.states,this.stateId,p,view),
+        levelOf(this.states,this.stateId,p.id),flow?.parts[p.id]]),
+      lines:view.lines.map(l => [l,flow?.lines[l.id],flowRateOf(this.states,this.stateId,l.id),
+        this.fluids.find(f => f.id === l.fluid)?.color]),
+      exits:[...focus.exits].map(([id,e]) => [e.name,e.side,e.which,ways.get(wayKey(focus.id,id))]),
+    };
+  }
+
+  private historyStep(step: "undo" | "redo"): void {
+    if (this.revisionCompare || this.childPath.length) { this.readOnlyMessage(); return; }
+    this.cancelPending();
+    const before = this.focus && this.focusPicture();
+    if (!this.history[step]()) return;
+    this.restore();
+    this.notify();
+    if (before && this.focus && equalData(before,this.focusPicture()))
+      this.message((step === "undo" ? "Undid" : "Redid")+" a change in another part of the drawing.");
+  }
 
   private notify(): void {
     this.changed();

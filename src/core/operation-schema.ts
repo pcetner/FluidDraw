@@ -160,9 +160,11 @@ const turnBy = choice([90,-90]);
 const turnPart = {...oneOf(op("turn_part", {part:ref, by:turnBy}), op("turn_part", {part:ref, angle})),
   json:{...op("turn_part",{part:ref, by:optional(turnBy), angle:optional(angle)}).json,
     minProperties:3,maxProperties:3}};
+const extraMembers = optional({...array(string),json:{type:"array",items:string.json,uniqueItems:true,
+  description:"Identifiers of notes, junctions and pipes with loose ends that belong to this section beyond its inferred members."}});
 const specs = {
-  make_section: op("make_section",{id:optional(string),name:optional(string),members:optional(array(ref)),outline:optional(ref),collapsed:optional(boolean)}),
-  set_section: op("set_section",{section:ref,name:optional(string),members:optional(array(ref)),collapsed:optional(boolean),portNames:optional(renamedPorts)}),
+  make_section: op("make_section",{id:optional(string),name:optional(string),members:optional(array(ref)),extraMembers,outline:optional(ref),collapsed:optional(boolean)}),
+  set_section: op("set_section",{section:ref,name:optional(string),members:optional(array(ref)),extraMembers,collapsed:optional(boolean),portNames:optional(renamedPorts)}),
   remove_section: op("remove_section",{section:ref}),
   layout: op("layout", {parts: optional(array(ref)), mode: optional(choice(["tidy","arrange"]))}),
   put_note: op("put_note",{note}),

@@ -45,7 +45,8 @@ export function offsetView(view: Document, offsets: CloseUp, original?: Document
 
 /** Extend the saved map only for new items. Work in the coordinates the user
  * saw when placing them. New items in a batch cannot affect one another. */
-export function extendOffsets(view: Document, before: Document, offsets: CloseUp, boxRoutes?: ReadonlySet<string>): CloseUp {
+export function extendOffsets(view: Document, before: Document, offsets: CloseUp, boxRoutes?: ReadonlySet<string>,
+  extras?: ReadonlySet<string>): CloseUp {
   const items = [...before.parts,...before.junctions,...before.notes ?? []];
   const ids = new Set(items.map(i => i.id)), lines = new Map(before.lines.map(l => [l.id,l]));
   const at = {...offsets.at}, from = {...offsets.from}, to = {...offsets.to}, bends = {...offsets.bends};
@@ -63,9 +64,10 @@ export function extendOffsets(view: Document, before: Document, offsets: CloseUp
     if (!same(d,zero)) { map[id] = d; changed = true; }
   }
   for (const item of [...view.parts,...view.junctions,...view.notes ?? []]) {
-    if (!ids.has(item.id)) assign(at,item.id,item.at);
+    if (!ids.has(item.id) && !extras?.has(item.id)) assign(at,item.id,item.at);
   }
   for (const l of view.lines) {
+    if (extras?.has(l.id)) continue;
     const old = lines.get(l.id);
     if ("point" in l.from && (!old || !("point" in old.from))) assign(from,l.id,l.from.point);
     if ("point" in l.to && (!old || !("point" in old.to))) assign(to,l.id,l.to.point);

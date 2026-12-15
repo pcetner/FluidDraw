@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -224,6 +224,104 @@ test("a tab switch ends a revision comparison and restores the original view",as
   await tab("Plant").click(); await active("Plant");
   assert.deepEqual(await view(),original);
   await side.waitFor({state:"hidden"});
+});
+
+async function openBank(t, valve = false) {
+  const editor = await visit(t), {page,menu,active,upload} = editor;
+  const file = JSON.parse(await readFile("examples/filter-skid.fluid.json","utf8"));
+  file.drawingNotes = [{id:"frame",kind:"rectangle",at:[340,-80],width:380,height:150,text:"Filter bank"}];
+  const bank = {id:"bank",name:"Filter bank",outline:"frame",members:["p4","p5","p6","p7","p8"],
+    collapsed:false,portNames:{l11:"Feed",l6:"Return"}};
+  file.sections = [bank];
+  if (valve) {
+    file.parts.push({id:"p10",type:"ball-valve",at:[250,20]});
+    bank.members.push("p10");
+  } else {
+    file.lines = file.lines.filter(l => l.id !== "l12");
+  }
+  await upload(file);
+  const whole = await editor.view();
+  await page.locator("[data-section-toggle]").click({button:"right"});
+  await menu("Edit in new tab"); await active(bank.name);
+  await page.locator('[data-exit-id="l11"]').waitFor();
+  return {...editor,whole,screen:at => page.evaluate(at => window.fluiddraw.toScreen(at),at)};
+}
+
+test("a note placed outside the outline stays in the section tab after reload",async t => {
+  const {page,screen,read,active} = await openBank(t);
+  await page.getByRole("button",{name:"Text box",exact:true}).click();
+  await page.mouse.click(...await screen([420,130]));
+  const text = page.locator("#note-text");
+  await text.fill("Check after startup"); await text.press("Tab");
+  await page.waitForFunction(() => window.fluiddraw.document().notes.at(-1).text === "Check after startup"
+    && document.querySelector("#save-status").dataset.status === "saved");
+  const note = (await read()).drawingNotes.at(-1);
+  assert.ok(note.at[1] > 70);
+  await page.reload(); await ready(page); await active("Filter bank");
+  await page.locator('[data-exit-id="l11"]').waitFor();
+  assert.deepEqual((await read()).drawingNotes.at(-1),note);
+  const rows = await page.locator('[data-note-id="'+note.id+'"] text').allTextContents();
+  assert.equal(rows.join(" "),note.text);
+});
+
+test("a valve under the old exit caption can be selected outside the frame",async t => {
+  const {page,screen} = await openBank(t,true);
+  await page.mouse.click(...await screen([250,20]));
+  assert.deepEqual(await page.evaluate(() => window.fluiddraw.selection()),["p10"]);
+  const body = await page.locator('[data-part-id="p10"]').boundingBox();
+  const caption = await page.locator('[data-exit-label="l11"]').boundingBox();
+  assert.ok(caption.x+caption.width < body.x);
+});
+
+test("double-click an exit arrow or caption to show the far part or the whole drawing",async t => {
+  const {page,tab,active,whole,view,read} = await openBank(t);
+  const before = await read();
+  const arrow = page.locator('[data-exit-id="l11"]');
+  assert.equal(await arrow.evaluate(n => n.closest("g").querySelector("title")?.textContent),
+    "Double-click to go to Check in the drawing");
+  await arrow.dblclick();
+  await active("Filter skid");
+  assert.deepEqual(await page.evaluate(() => window.fluiddraw.selection()),["p3"]);
+  assert.notDeepEqual(await view(),whole);
+  await tab("Filter bank").click(); await active("Filter bank");
+  await tab("Filter skid").hover();
+  await page.getByRole("button",{name:"Close tab for Filter skid",exact:true}).click();
+  await page.locator('[data-exit-label="l6"]').dblclick();
+  await active("Filter skid");
+  assert.deepEqual(await page.evaluate(() => window.fluiddraw.selection()),[]);
+  assert.deepEqual(await view(),whole);
+  assert.deepEqual(await read(),before);
+});
+
+test("give short tab names their full width and shorten the longest names first",async t => {
+  const {page,list,tab,upload} = await visit(t);
+  const dir = process.env.FLUIDDRAW_REVIEW_DIR ?? ".sbtmp/tabs";
+  await mkdir(dir,{recursive:true});
+  for (const title of ["Pump skid","Cooling water distribution and return loop","Water treatment and distribution system"])
+    await upload({...plant,title});
+  const pump = tab("Pump skid");
+  for (const width of [1440,1024,700]) {
+    await page.setViewportSize({width,height:800});
+    await page.mouse.move(100,400);
+    await page.evaluate(async () => {await document.fonts.ready; await new Promise(requestAnimationFrame);});
+    const bar = await page.locator("#tab-bar").boundingBox();
+    const left = await page.locator(".drawing-info").boundingBox(), right = await page.locator(".drawing-actions").boundingBox();
+    assert.equal(bar.x+bar.width/2,width/2);
+    assert.ok(left.x+left.width <= bar.x && bar.x+bar.width <= right.x);
+    assert.ok(await pump.evaluate(n => n.scrollWidth <= n.clientWidth),"Pump skid was cut off at "+width);
+    if (width === 1440) {
+      const sizes = await list.getByRole("tab").evaluateAll(tabs => tabs.map(n => n.clientWidth));
+      assert.ok(sizes[1] < sizes[2] && Math.abs(sizes[2]-sizes[3]) <= 1);
+      assert.ok(await list.evaluate(n => n.scrollWidth <= n.clientWidth));
+    }
+    await page.locator("#top").screenshot({path:dir+"/mixed-"+width+".png"});
+    const before = await pump.boundingBox();
+    await pump.hover();
+    const close = await page.getByRole("button",{name:"Close tab for Pump skid"}).boundingBox();
+    const after = await pump.boundingBox();
+    assert.equal(after.width,before.width);
+    assert.ok(close.x < after.x+after.width && close.x+close.width <= after.x+after.width);
+  }
 });
 
 test("center the tabs, keep the sides clear and scroll the active tab into view",async t => {

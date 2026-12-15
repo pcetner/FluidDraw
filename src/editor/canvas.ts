@@ -3,7 +3,7 @@ import { dragPoint } from "./snap";
 // click selects or connects, hover marks, pan, zoom and the selection box.
 
 import { sectionLayout, visibleFootprint } from "../core/section";
-import { overExit } from "../core/section-focus";
+import { exitAtPoint } from "../core/section-focus";
 import { collapseSections, updateSection } from "./section-actions";
 import { legacyTank, nearestTankPort } from "../core/part-geometry";
 import { configurePart, stretchHose } from "../core/part-settings";
@@ -223,6 +223,14 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
 
   // --------------------------------------------------------------- clicks
 
+  function doubleClick(p: Press, id: string) {
+    const now = performance.now();
+    const again = lastClick && lastClick.id === id && now - lastClick.time < DOUBLE_CLICK_MS
+      && Math.hypot(p.client[0] - lastClick.client[0], p.client[1] - lastClick.client[1]) < 6;
+    lastClick = again ? null : {id,time:now,client:p.client};
+    return again;
+  }
+
   function click(p: Press, at: Pointer): void {
     const hit = p.hit;
     if (p.button !== 0) return;
@@ -245,6 +253,11 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       else if (finishConnection(pending, at)) return;
     }
     if (hit.kind === "empty") {
+      const exit = !p.shift && exitAtPoint(app.canvasDoc,p.page);
+      if (exit) {
+        if (doubleClick(p,"exit:"+exit.line.id)) app.goToExit?.(exit.line.id).catch(error => app.message((error as Error).message));
+        return;
+      }
       if (!p.shift) app.select([]);
       lastClick = null;
       return;
@@ -261,10 +274,8 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
 
     // A double-click on a line gives it the automatic route. A plain double-click on a part changes its position.
     const twice = hit.kind === "line" || ((hit.kind === "part" || hit.kind === "note") && !p.shift);
-    const now = performance.now();
-    const again = lastClick && twice && lastClick.id === id && now - lastClick.time < DOUBLE_CLICK_MS
-      && Math.hypot(p.client[0] - lastClick.client[0], p.client[1] - lastClick.client[1]) < 6;
-    lastClick = twice && !again ? { id, time: now, client: p.client } : null;
+    const again = twice && doubleClick(p,id);
+    if (!twice) lastClick = null;
     if (again && hit.kind === "note") {
       requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("#note-text")?.focus());
     } else if (again && hit.kind === "part") {
@@ -389,7 +400,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     const doc = app.canvasDoc;
     const hit = hitTest(doc, p.page, app.view.scale, app.labels, app.selection);
     const reach = PORT_HINT_REACH / app.view.scale;
-    const dots = app.copy || overExit(doc,p.page) ? [] : doc.parts
+    const dots = app.copy ? [] : doc.parts
       .filter((part) => inRect(p.page, grow(partBounds(part, doc), reach)))
       .flatMap((part) => partPorts(part, doc).map((port) => {
         const hot = hit.kind === "port" && hit.part === part.id && hit.port === port.name;
@@ -402,7 +413,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       : hit.kind === "note" && hit.handle !== undefined ? "crosshair"
       : hit.kind === "note" || hit.kind === "part" || hit.kind === "junction" ? "move"
       : hit.kind === "line" ? (several && app.selection.has(hit.id) ? "move" : hit.horizontal ? "ns-resize" : "ew-resize")
-      : "default";
+      : exitAtPoint(doc,p.page) ? "pointer" : "default";
     // The item under the pointer has the colour of the selection. A port belongs to its part, and a loose end to its line.
     const under = hit.kind === "port" ? hit.part : hit.kind === "loose" ? hit.line : hit.kind === "empty" ? null : hit.id;
     const section = !app.focus && app.doc.sections?.length ? [...sectionLayout(app.doc).sections.values()].find(info =>

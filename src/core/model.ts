@@ -137,6 +137,8 @@ export interface Section {
   readonly id: string;
   readonly name: string;
   readonly members: readonly string[];
+  /** Notes, junctions and pipes whose loose ends belong to this section. */
+  readonly extraMembers?: readonly string[];
   readonly outline?: string;
   readonly collapsed: boolean;
   readonly box?: SectionBox;

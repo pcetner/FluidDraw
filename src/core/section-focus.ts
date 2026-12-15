@@ -1,12 +1,12 @@
 // A sub-schematic uses the coordinates of the open drawing. Only the far
 // ends of boundary pipes are substitutes. Edits keep the source on spread.
-import type { Document, DrawingNote, End, Junction, Vec } from "./model";
-import { sameEnd } from "./connect";
+import type { Document, End, Section, Vec } from "./model";
+import { looseEnds, sameEnd } from "./connect";
 import { exitEnd, exitId } from "./section-end";
-import { inRect, repairLine, resolveEnd, sameRoute } from "./geometry";
+import { inRect, keepCorners, repairLine, resolveEnd, sameRoute } from "./geometry";
 import { equalData } from "./json";
 import { BUILT_IN_FLUIDS, NEW_DRAWING_NAMING, partNames, type Names } from "./names";
-import { cleanSections, placedIn, sectionLayout, type SectionLayout } from "./section";
+import { cleanSections, sectionContents, sectionLayout, type SectionLayout } from "./section";
 import { sectionExits, type Exit } from "./section-exits";
 import { extendOffsets } from "./section-offsets";
 
@@ -19,10 +19,14 @@ interface Focus {
 }
 type View = Document & {readonly [source]?: Focus};
 export const focusSource = (view: Document) => (view as View)[source];
-export function overExit(view: Document, point: Vec) {
+export function exitAtPoint(view: Document, point: Vec) {
   const focus = focusSource(view);
-  if (focus) for (const exit of focus.exits.values()) if (inRect(point,exit.box)) return true;
-  return false;
+  if (focus) for (const exit of focus.exits.values()) if (inRect(point,exit.box)) return exit;
+}
+
+export function exitArrowAt(view: Document, point: Vec) {
+  const exit = exitAtPoint(view,point);
+  if (exit && Math.abs(point[0]-exit.at[0]) <= 9 && Math.abs(point[1]-exit.at[1]) <= 9) return exit.line.id;
 }
 
 const cache = new WeakMap<Document,Map<string,{names:ReadonlyMap<string,string>; view:Document}>>();
@@ -42,11 +46,12 @@ export function focusView(doc: Document, sectionId: string, names: Names = defau
   const labels = partNames(doc,names), known = views.get(sectionId);
   if (known?.names === labels) return known.view;
   const {owner,sections} = sectionLayout(doc), info = sections.get(sectionId);
-  const exits = info ? sectionExits(doc,info,labels) : new Map<string,Exit>();
   const member = (item: {id:string}) => owner.get(item.id) === sectionId;
   const {sections:_sections,closeUp:_offsets,...fields} = doc;
-  const before: Document = {...fields,parts:doc.parts.filter(member),junctions:doc.junctions.filter(member),
-    ...(doc.notes && {notes:doc.notes.filter(member)}),
+  const contents = {...fields,parts:doc.parts.filter(member),junctions:doc.junctions.filter(member),
+    ...(doc.notes && {notes:doc.notes.filter(member)}),lines:doc.lines.filter(member)};
+  const exits = info ? sectionExits(doc,info,labels,contents) : new Map<string,Exit>();
+  const before: Document = {...contents,
     lines:doc.lines.filter(l => member(l) || exits.has(l.id)).map(line => {
       const exit = exits.get(line.id);
       if (!exit) return line;
@@ -81,7 +86,7 @@ function boxRoutes(doc: Document) {
 }
 
 // A split or join can change the ID of the pipe that reaches the box.
-// The caption, collapsed route and its offsets follow the outside half.
+// The caption, collapsed route and any outside loose end follow that half.
 function remapPorts(doc: Document, ids: Map<string,string>): Document {
   if (!ids.size) return doc;
   function remap<T>(map: Readonly<Record<string,T>>, only?: Set<string>) {
@@ -91,8 +96,9 @@ function remapPorts(doc: Document, ids: Map<string,string>): Document {
   }
   const sections = doc.sections!.map(s => {
     const portNames = s.portNames && remap(s.portNames), bends = s.bends && remap(s.bends);
-    if (portNames === s.portNames && bends === s.bends) return s;
-    return {...s,...(portNames && {portNames}),...(bends && {bends})};
+    const extraMembers = s.extraMembers?.some(id => ids.has(id)) ? s.extraMembers.map(id => ids.get(id) ?? id) : s.extraMembers;
+    if (portNames === s.portNames && bends === s.bends && extraMembers === s.extraMembers) return s;
+    return {...s,...(portNames && {portNames}),...(bends && {bends}),...(extraMembers && {extraMembers})};
   });
   const offsets = doc.closeUp, bends = offsets?.bends && remap(offsets.bends,boxRoutes(doc));
   return {...doc,sections,...(bends && bends !== offsets?.bends && {closeUp:{...offsets,bends}})};
@@ -109,14 +115,10 @@ function restore(view: View, focus: Focus): Document {
   const changed = new Map<string,string>();
   const marker = (end: End) => exits.get(exitId(end)!);
   const far = (exit: Exit) => exit.which === "from" ? exit.line.to : exit.line.from;
-  // Loose ends drawn here must remain available to reconnect or join.
-  // An existing outside point, like an outside port, stays behind its marker.
-  const inside = (end: End) => "point" in end ? placedIn(end,focus.id) : end;
   const lines = view.lines.flatMap(line => {
-    if (line === prior.get(line.id) && !exits.has(line.id)) return [line];
     const a = marker(line.from), b = marker(line.to), exit = a ?? b;
-    const from = a ? far(a) : inside(line.from), to = b ? far(b) : inside(line.to);
-    if (!exit) return [{...line,from,to}];
+    if (!exit) return [line];
+    const from = a ? far(a) : line.from, to = b ? far(b) : line.to;
     // Joining two branches can close a loop on the same outside junction.
     if (sameEnd(from,to)) return [];
     for (const end of [a,b]) if (end && end.line.id !== line.id) changed.set(end.line.id,line.id);
@@ -139,7 +141,7 @@ function restore(view: View, focus: Focus): Document {
         ...(b?.which === "to" ? [...tail].reverse() : tail)];
     }
     const restored = {...line,from,to,bends};
-    return [moved || edited ? repairLine(next,restored) : restored];
+    return [moved || edited ? repairLine(next,keepCorners(doc,original,next,restored)) : restored];
   });
   const merged = merge(doc.lines,before.lines,lines);
   // Deleting a boundary pipe can leave an outside junction without a line.
@@ -154,6 +156,47 @@ function restore(view: View, focus: Focus): Document {
   return remapPorts(result,changed);
 }
 
+// Keep the contents of the edited view, even when moving a part changed the
+// footprint. Save only the exceptions to the usual membership rules.
+function keepMembers(next: Document, section: Section, doc: Document, view: Document): Document {
+  const {extraMembers,...base} = section, id = section.id;
+  const previous = sectionLayout(doc).owner;
+  const focused = !!focusSource(view);
+  const old = new Set(doc.parts.map(p => p.id));
+  if (!focused) for (const list of [doc.junctions,doc.notes ?? [],doc.lines]) for (const item of list) old.add(item.id);
+  const added = next.parts.filter(p => !old.has(p.id) && !section.members.includes(p.id)).map(p => p.id);
+  const members = added.length ? [...section.members,...added] : section.members;
+  const kept = (key: string) => focused || !old.has(key) || previous.get(key) === id;
+  const junctions = new Set(view.junctions.map(j => j.id).filter(kept));
+  const extras = new Set<string>();
+  for (const {line} of looseEnds(view)) if (kept(line) || extraMembers?.includes(line)) extras.add(line);
+  function result(): Document {
+    const list = [...extras];
+    if (members === section.members && equalData(extraMembers ?? [],list)) return next;
+    const updated = {...base,members,...(list.length && {extraMembers:list})};
+    return {...next,sections:next.sections!.map(s => s === section ? updated : s)};
+  }
+  // A branch can give a group of junctions enough inside connections to
+  // pull the far side into the section. Stop the group at its last visible tee.
+  const crossings: [string,string][] = [];
+  for (const {from,to} of next.lines) {
+    if (!("junction" in from && "junction" in to)) continue;
+    const a = from.junction, b = to.junction;
+    if (junctions.has(a) !== junctions.has(b)) crossings.push(junctions.has(a) ? [a,b] : [b,a]);
+  }
+  // A fixed junction can split another group. Repeat only when we fixed
+  // at least one more junction, then check notes against the final footprint.
+  for (;;) {
+    const current = result(), inferred = sectionContents(current).owner;
+    const count = extras.size;
+    for (const [inside,outside] of crossings) if (inferred.get(outside) === id) extras.add(inside);
+    for (const j of junctions) if (inferred.get(j) !== id) extras.add(j);
+    if (extras.size !== count) continue;
+    for (const note of view.notes ?? []) if (kept(note.id) && inferred.get(note.id) !== id) extras.add(note.id);
+    return extras.size === count ? current : result();
+  }
+}
+
 /** Merge the view, or apply focus membership to a direct full-document edit. */
 export function unfocus(view: Document, doc: Document, sectionId = focusSource(view)?.id): Document {
   const focus = focusSource(view);
@@ -161,22 +204,9 @@ export function unfocus(view: Document, doc: Document, sectionId = focusSource(v
   const next = focus ? restore(view,focus) : view;
   const section = next.sections?.find(s => s.id === sectionId);
   if (!section) return cleanSections(next,doc);
-  const id = section.id, old = new Set(doc.parts.map(p => p.id));
-  const added = next.parts.filter(p => !old.has(p.id) && !section.members.includes(p.id)).map(p => p.id);
-  const sections = added.length ? next.sections!.map(s => s === section ? {...s,members:[...s.members,...added]} : s) : next.sections;
-  const {owner} = sectionLayout(doc);
-  function placements<T extends Junction | DrawingNote>(items: readonly T[], was: readonly T[]) {
-    if (items === was) return items;
-    const previous = new Map(was.map(item => [item.id,item]));
-    return items.map(item => {
-      const prior = previous.get(item.id);
-      return !prior || prior !== item && owner.get(item.id) === id ? placedIn(item,id) : item;
-    });
-  }
-  const junctions = placements(next.junctions,doc.junctions);
-  const notes = next.notes && placements(next.notes,doc.notes ?? []);
-  const cleaned = cleanSections({...next,sections,junctions,...(notes && {notes})},doc);
+  const cleaned = cleanSections(keepMembers(next,section,doc,view),doc);
   if (!cleaned.closeUp) return cleaned;
-  const closeUp = extendOffsets(cleaned,doc,cleaned.closeUp,boxRoutes(cleaned));
+  const extras = cleaned.sections?.find(s => s.id === section.id)?.extraMembers;
+  const closeUp = extendOffsets(cleaned,doc,cleaned.closeUp,boxRoutes(cleaned),new Set(extras));
   return closeUp === cleaned.closeUp ? cleaned : {...cleaned,closeUp};
 }

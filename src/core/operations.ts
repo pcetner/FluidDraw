@@ -1,4 +1,4 @@
-import { cleanSections, partsInOutline, sectionLayout, withSections } from "./section";
+import { cleanSections, extraMemberIds, partsInOutline, sectionLayout, withSections } from "./section";
 import { permanentId } from "./model";
 import { newNote, replaceNote, validateNote, orderNote, noteNames } from "./notes";
 import { layout } from "./layout";
@@ -38,6 +38,11 @@ function rename(file: Schematic, id: string, name: string | null): Schematic {
 
 function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[], changes: string[]): Schematic {
   const {doc, states} = file;
+  if ((op.op === "make_section" || op.op === "set_section") && op.extraMembers) {
+    const available = extraMemberIds(doc);
+    if (op.extraMembers.some(id => !available.has(id)))
+      throw new Error("Choose notes, junctions or pipes with loose ends in this drawing.");
+  }
   const edited = (result: {drawing: Schematic; changes: string[]}) => {
     changes.push(...result.changes);
     return result.drawing;
@@ -47,7 +52,7 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
       const members = op.members?.map(ref => partRef(file,ref).id) ?? partsInOutline(doc,op.outline ?? "");
       const outline = doc.notes?.find(n => n.id === op.outline);
       const section = {id:op.id ?? "group-"+permanentId(),name:op.name ?? (outline?.text.trim() || "Section"),members,
-        collapsed:op.collapsed ?? false,...(op.outline && {outline:op.outline})};
+        collapsed:op.collapsed ?? false,...(op.outline && {outline:op.outline}),...(op.extraMembers?.length && {extraMembers:op.extraMembers})};
       return {...file,doc:withSections(doc,[...doc.sections ?? [],section],file)};
     }
     case "set_section":
@@ -57,6 +62,7 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
         return {...file,doc:withSections(doc,doc.sections.filter(s => s.id !== op.section),file)};
       const members = op.members?.map(ref => partRef(file,ref).id);
       const next = withSections(doc,doc.sections.map(s => s.id === op.section ? {...s,...(members && {members}),
+        ...(op.extraMembers && {extraMembers:op.extraMembers}),
         ...(op.name !== undefined && {name:op.name}),...(op.collapsed !== undefined && {collapsed:op.collapsed}),
         ...(op.portNames && {portNames:op.portNames})} : s),file);
       if (op.portNames) {
@@ -64,7 +70,7 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
           ...Object.keys(doc.sections.find(s => s.id === op.section)!.portNames ?? {})]);
         if (Object.keys(op.portNames).some(id => !keys.has(id))) throw new Error("Choose a boundary pipe of this section to name its port.");
       }
-      return {...file,doc:next};
+      return {...file,doc:members && !op.extraMembers ? cleanSections(next,doc) : next};
     }
     case "layout": {
       const selected = op.parts && new Set(op.parts.map(ref => partRef(file, ref).id));

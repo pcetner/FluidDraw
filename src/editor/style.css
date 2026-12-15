@@ -131,14 +131,16 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 #save-status[data-status="unsaved"]{color:var(--stop);font-weight:600}
 
 /* Drawing tabs share the center of the window. The plus stays beside the scrolling list. */
-#drawing-tabs{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
-.drawing-tab{display:flex;align-items:center;min-width:90px;max-width:200px;border-radius:7px;color:var(--ink-2)}
+/* Tracks grow together until each name fits. Only the longer names need the remaining space. */
+#drawing-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(86px,max-content);gap:3px;overflow-x:auto;scrollbar-width:none}
+.drawing-tab{position:relative;display:flex;align-items:center;border-radius:7px;color:var(--ink-2)}
 .drawing-tab:hover{background:var(--panel)}
 .drawing-tab:has([aria-selected=true]){background:var(--raise);color:var(--ink)}
 .drawing-tab [role=tab]{flex:auto;height:30px;padding:0 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   border-radius:7px;background:inherit;box-shadow:none}
 .drawing-tab [role=tab]:focus-visible{outline-offset:-2px}
-.drawing-tab .icon{width:22px;height:22px;margin-right:4px;visibility:hidden}
+.drawing-tab [aria-selected=true]:not(:only-child){padding-right:31px}
+.drawing-tab .icon{position:absolute;right:3px;width:24px;height:24px;visibility:hidden;background:inherit}
 .drawing-tab:hover .icon,.drawing-tab:has([aria-selected=true]) .icon{visibility:visible}
 .drawing-tab .icon:hover{background:var(--line-2)}
 .drawing-tab .icon svg{width:13px;height:13px}
@@ -545,7 +547,6 @@ body.bare #toasts{top:12px;left:10px}
   #top .bar{margin:0 3px}
   .drawing-actions .icon{width:24px}
   #top .text{padding:0 5px}
-  .drawing-tab{min-width:78px}
 }
 @media (max-width:660px){
   #top{--wing:215px}

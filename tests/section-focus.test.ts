@@ -1,15 +1,17 @@
+import { readFileSync } from "node:fs";
 import { beforeAll, expect, it, vi } from "vitest";
-import { checkedWrite, read, write } from "../src/core/file";
+import { checkedWrite, newSchematic, read, write } from "../src/core/file";
+import { makeUse, uses } from "../src/core/child";
 import { addLine, addPart, insertPart, joinLooseEnds, moveItems, setEnd, splitLine } from "../src/core/edit";
 import { looseEnds } from "../src/core/connect";
 import { exitId } from "../src/core/section-end";
 import { lineRoute } from "../src/core/route";
-import { rectsOverlap } from "../src/core/geometry";
-import { findPart, type Document, type Part, type Section } from "../src/core/model";
+import { partBounds, rectsOverlap } from "../src/core/geometry";
+import { childLink, findPart, type Document, type Part, type Section } from "../src/core/model";
 import { newNote, replaceNote } from "../src/core/notes";
 import { configurePart } from "../src/core/part-settings";
-import { fold, sectionLayout, withSections } from "../src/core/section";
-import { saveRevision } from "../src/core/revision";
+import { cleanSections, fold, sectionLayout, withSections } from "../src/core/section";
+import { revisionCopy, saveRevision } from "../src/core/revision";
 import { focusSource, focusView, unfocus } from "../src/core/section-focus";
 import { exitLabel } from "../src/core/section-exits";
 import { wayKey } from "../src/core/section-ports";
@@ -18,15 +20,18 @@ import { deleteSelection, flipSelection, selectAll, turnSelection } from "../src
 import { copySelection, duplicateSection, paste } from "../src/editor/clipboard";
 import { findTarget, planConnect, reconnectPlan } from "../src/editor/drag-lines";
 import { newPart } from "../src/editor/drag-parts";
+import { Drawings } from "../src/editor/drawings";
 import { pageFlow, pageWays } from "../src/editor/flow-actions";
 import { hitTest } from "../src/editor/hit";
 import { renamePart } from "../src/editor/name-actions";
 import { compareRevisions, finishComparison } from "../src/editor/revision-actions";
-import { revealItem, ungroup } from "../src/editor/section-actions";
+import { assignMembers, revealItem, ungroup } from "../src/editor/section-actions";
 import { addPartAt } from "../src/editor/selection-actions";
 import { setPositions } from "../src/editor/state-actions";
 import { copyTo, saveDrafts, startCopy } from "../src/editor/value-actions";
-import { load } from "./access-fixtures";
+import { memoryStore } from "../src/editor/store";
+import { Tabs } from "../src/editor/tabs";
+import { edited, load } from "./access-fixtures";
 import { apply, randomOps } from "./random-ops";
 import skid from "../examples/filter-skid.fluid.json?raw";
 
@@ -56,6 +61,240 @@ function checkFile(app: App) {
   expect(focusSource(app.doc)).toBeUndefined();
   for (const line of app.doc.lines) expect(exitId(line.from) ?? exitId(line.to)).toBeUndefined();
 }
+
+function addOutsideItems(app: App) {
+  const note = newNote("text",[1800,600],"added"), loose = app.ids("line");
+  const line = addLine(app.canvasDoc,loose,{part:"p6",port:"b"},{point:[900,300]});
+  if (!line.ok) throw new Error(line.reason);
+  app.commit({...line.doc,notes:[...line.doc.notes!,note]});
+  const split = splitLine(app.canvasDoc,"l6",[750,20],app.ids)!;
+  app.commit(split.doc);
+  return [note.id,loose,split.junction];
+}
+
+it("saves outside notes, loose ends and split junctions through reload, revision and child copy",() => {
+  const app = open({...drawing(),closeUp:{at:{outside:[-100,0]}}});
+  const added = addOutsideItems(app);
+  const saved = load(write(app.file())), issued = load(write(saveRevision(saved,{label:"A"})));
+  const parent = newSchematic(), part = makeUse(parent,issued,"A","skid",[0,0]);
+  const system = load(write({...parent,doc:{...parent.doc,parts:[part]}}));
+  for (const {doc} of [saved,revisionCopy(issued,"A"),uses(system)[0]![childLink].copy]) {
+    const layout = sectionLayout(doc), view = focusView(doc,bank.id);
+    expect(added.map(id => layout.owner.get(id))).toEqual(["bank","bank","bank"]);
+    expect(layout.sections.get("bank")!.ports).toHaveLength(2);
+    expect(view.notes!.at(-1)!.at).toEqual([1800,600]);
+    expect(looseEnds(view).map(e => e.at)).toEqual([[900,300]]);
+    expect(ids(view.junctions)).toContain(added[2]);
+    expect(ids(fold(doc).notes!)).not.toContain("added");
+    expect(doc.closeUp?.at?.added).toBeUndefined();
+  }
+  checkFile(app);
+});
+
+it("keeps a note and tee in view when moving parts shrinks the footprint",() => {
+  const {outline:_frame,...group} = bank;
+  const app = open({...drawing(),sections:[group,other],notes:[newNote("text",[380,-40],"near")],
+    lines:file.doc.lines.map(l => l.id === "l8" ? {...l,to:{part:"p9",port:"a"}} : l)});
+  expect(ids(app.canvasDoc.junctions)).toContain("j1");
+  expect(ids(app.canvasDoc.notes!)).toContain("near");
+  app.commit(moveItems(app.canvasDoc,{...selected("p4"),parts:["p4","p7"]},[200,0]));
+  const reopened = open(load(write(app.file())).doc);
+  expect(ids(reopened.canvasDoc.notes!)).toContain("near");
+  expect(ids(reopened.canvasDoc.junctions)).toContain("j1");
+  checkFile(app);
+});
+
+it("validates extra members, removes stale entries and leaves old sections unchanged",() => {
+  const app = open(), original = write(load(write(app.file())));
+  expect(write(load(original))).toBe(original);
+  const invalid = (extraMembers: unknown, second: Section = other) =>
+    read(JSON.stringify({...JSON.parse(original),sections:[{...bank,extraMembers},second]}));
+  for (const bad of ["text",["unknown"],["p4"],["l6"],["text","text"]]) expect(invalid(bad).ok).toBe(false);
+  expect(invalid(["text"],{...other,extraMembers:["text"]}).ok).toBe(false);
+  expect(invalid(["text"],{...other,extraMembers:["frame"]}).ok).toBe(false);
+  app.commit({...app.canvasDoc,notes:[...app.canvasDoc.notes!,newNote("text",[390,-50],"inside")]});
+  expect(app.doc.sections![0]).toEqual(bank);
+  const note = newNote("text",[1800,600],"added");
+  app.commit({...app.canvasDoc,notes:[...app.canvasDoc.notes!,note]},[note.id]);
+  expect(app.doc.sections![0]!.extraMembers).toEqual([note.id]);
+  deleteSelection(app);
+  expect(app.doc.sections![0]).toEqual(bank);
+  expect(write(app.file())).not.toContain("extraMembers");
+  checkFile(app);
+});
+
+it("accepts extra members in section operations",() => {
+  const updated = edited([{op:"set_section",section:"bank",extraMembers:["outside"]}],open().file());
+  expect(sectionLayout(updated.doc).owner.get("outside")).toBe("bank");
+  const cleared = edited([{op:"set_section",section:"bank",extraMembers:[]}],updated);
+  expect(cleared.doc.sections![0]).toEqual(bank);
+});
+
+it("cleans deleted notes and junctions and pipes that no longer have loose ends",() => {
+  const app = open(), [note,line,junction] = addOutsideItems(app);
+  const doc = cleanSections({...app.doc,
+    notes:app.doc.notes!.filter(n => n.id !== note),
+    junctions:app.doc.junctions.filter(j => j.id !== junction),
+    lines:app.doc.lines.map(l => l.id === line ? {...l,to:{part:"p5",port:"in"}} :
+      "junction" in l.to && l.to.junction === junction ? {...l,to:{junction:"j4"}} : l)
+      .filter(l => !("junction" in l.from && l.from.junction === junction)),
+  },app.doc);
+  expect(doc.sections![0]!.extraMembers).toBeUndefined();
+  expect(checkedWrite({...app.file(),doc}).ok).toBe(true);
+});
+
+for (const duplicate of [false,true]) it("remaps extra members in a whole section copy, duplicate = "+duplicate,() => {
+  const app = open(), added = addOutsideItems(app);
+  app.setFocus(null);
+  app.select(["bank"]);
+  expect(duplicate ? duplicateSection(app) : copySelection(app) && paste(app)).toBe(true);
+  const doc = load(write(app.file())).doc, copy = doc.sections!.at(-1)!;
+  expect(copy.extraMembers).toHaveLength(3);
+  for (const id of copy.extraMembers!) {
+    expect(added).not.toContain(id);
+    expect(sectionLayout(doc).owner.get(id)).toBe(copy.id);
+  }
+  expect(looseEnds(focusView(doc,copy.id))).toHaveLength(1);
+  checkFile(app);
+});
+
+it("keeps Return at the split after connecting a branch inside the outline",() => {
+  const app = open(), before = app.doc;
+  const split = splitLine(app.canvasDoc,"l6",[700,20],app.ids)!;
+  app.commit(split.doc);
+  const boundary = app.doc.lines.find(l => "junction" in l.from && l.from.junction === split.junction)!;
+  const pump = addPartAt(app,"pump",[700,180]);
+  const branch = addLine(app.canvasDoc,app.ids("line"),{part:pump,port:"in"},{junction:split.junction});
+  if (!branch.ok) throw new Error(branch.reason);
+  app.commit(branch.doc);
+  for (const doc of [app.doc,load(write(app.file())).doc]) {
+    const {owner,sections} = sectionLayout(doc);
+    expect(owner.get("j4")).toBeUndefined();
+    expect(owner.get(split.junction)).toBe("bank");
+    expect(sections.get("bank")!.boundary.map(b => b.line.id)).toEqual(["l11",boundary.id]);
+    expect(doc.sections![0]!.portNames).toEqual({l11:"Feed",[boundary.id]:"Return"});
+    expect(doc.lines.filter(l => ["l13","l14"].includes(l.id))).toEqual(before.lines.filter(l => ["l13","l14"].includes(l.id)));
+    const {extraMembers:_extra,...legacy} = doc.sections![0]!;
+    expect(sectionLayout({...doc,sections:[legacy,other]}).owner.get("j4")).toBe("bank");
+  }
+  checkFile(app);
+});
+
+it("keeps every visible junction when separating an outside tee splits a group",() => {
+  const doc = drawing(), app = open({...doc,lines:doc.lines.map(l =>
+    l.id === "l11" ? {...l,from:{part:"p3",port:"out"}} : l)});
+  const view = app.canvasDoc;
+  const a = app.ids("junction"), b = app.ids("junction");
+  const from = {junction:a};
+  app.commit({...view,junctions:[...view.junctions,{id:a,at:[700,20]},{id:b,at:[350,20]}],
+    lines:[...view.lines.map(l => l.id === "l6" ? {...l,from} : l.id === "l11" ? {...l,to:{junction:b}} : l),
+      ...[{junction:b},{part:"p6",port:"b"},{part:"p5",port:"out"},{part:"p4",port:"a"}]
+        .map(to => ({id:app.ids("line"),from,to,bends:[]}))]});
+  const reread = open(load(write(app.file())).doc);
+  expect(ids(reread.canvasDoc.junctions)).toEqual(["j1","j2",a,b]);
+  expect(reread.doc.sections![0]!.portNames).toEqual(bank.portNames);
+  checkFile(app);
+});
+
+it("keeps a loose end in the neighboring section when a split changes its pipe identifier",() => {
+  const doc = drawing();
+  const app = open({...doc,sections:[bank,{...other,extraMembers:["l6"]}],
+    lines:doc.lines.map(l => l.id === "l6" ? {...l,to:{point:[900,20]}} : l)});
+  const split = splitLine(app.canvasDoc,"l6",[700,20],app.ids)!;
+  app.commit(split.doc);
+  const far = app.doc.lines.find(l => "point" in l.to)!;
+  expect(app.doc.sections![1]!.extraMembers).toEqual([far.id]);
+  expect(looseEnds(focusView(load(write(app.file())).doc,other.id))).toEqual([{line:far.id,which:"to",at:[900,20]}]);
+  checkFile(app);
+});
+
+it("keeps exits clear of a valve beyond the outline and lets real items win during a drag",() => {
+  const app = open(), valve: Part = {id:app.ids("part"),type:"ball-valve",at:[250,20],angle:0};
+  const preview = addPart(app.canvasDoc,valve);
+  expect(hitTest(preview,valve.at,1)).toMatchObject({kind:"part",id:valve.id});
+  const p = {page:[270,20] as const,alt:false};
+  expect(findTarget(app,preview,p)).toMatchObject({kind:"port",end:{part:valve.id,port:"b"}});
+  expect(planConnect(app,preview,{junction:"j1"},[460,20],p).commit()?.ok).toBe(true);
+  app.commit(preview);
+  const view = app.canvasDoc;
+  expect(hitTest(view,valve.at,1)).toMatchObject({kind:"part",id:valve.id});
+  for (const exit of focusSource(view)!.exits.values())
+    expect(rectsOverlap(exit.box,partBounds(valve,view))).toBe(false);
+});
+
+for (const duplicate of [false,true]) it("omits exit pipes when copying focused contents, duplicate = "+duplicate,() => {
+  const app = open(), before = app.doc;
+  selectAll(app);
+  expect(duplicate ? duplicateSection(app) : copySelection(app) && paste(app)).toBe(true);
+  expect(app.doc.lines).toHaveLength(before.lines.length+6);
+  expect(looseEnds(app.doc)).toEqual([]);
+  checkFile(app);
+  app.undo(); expect(app.doc).toBe(before);
+});
+
+it("does not paste a junction left without any pipe after omitting exits",() => {
+  const doc = drawing();
+  const app = open({...doc,sections:[{...bank,extraMembers:["j4"]},other],
+    lines:doc.lines.map(l => l.id === "l6" ? {...l,from:{part:"p3",port:"out"}} : l)});
+  selectAll(app);
+  expect(duplicateSection(app)).toBe(true);
+  checkFile(app);
+});
+
+it("reports shared history steps only when the focus view stays the same",() => {
+  const app = open(), message = vi.fn();
+  app.message = message;
+  app.setFocus(null);
+  app.commit(moveItems(app.doc,selected("p9"),[0,-50]));
+  app.setFocus("bank");
+  app.undo(); app.redo();
+  expect(message.mock.calls).toEqual([["Undid a change in another part of the drawing."],["Redid a change in another part of the drawing."]]);
+  message.mockClear();
+  app.commit(moveItems(app.canvasDoc,selected("p4"),[0,50]));
+  app.undo(); app.redo();
+  setPositions(app,[findPart(app.doc,"p4")!],() => "closed",app.stateId);
+  app.undo(); app.redo();
+  expect(message).not.toHaveBeenCalled();
+});
+
+it("reports undo of the first note in another part of the drawing",() => {
+  const {outline:_outline,...section} = bank;
+  const app = open({...file.doc,sections:[section]});
+  app.setFocus(null);
+  app.commit({...app.doc,notes:[newNote("text",[1800,600],"remote")]});
+  app.setFocus(bank.id);
+  const message = app.message = vi.fn();
+  app.undo();
+  expect(message).toHaveBeenCalledWith("Undid a change in another part of the drawing.");
+});
+
+it("opens the main tab at the exit destination or fits the drawing at a junction",async () => {
+  const app = new App(), page = {size:() => ({w:1200,h:800}),room:() => ({top:0,left:0,right:0,bottom:0})};
+  const drawings = new Drawings(memoryStore(),{
+    show(file,opening) { tabs.show(file,opening); },update() { tabs.refresh(); },retitle() {},say() {},
+  });
+  const tabs = new Tabs(app,drawings,page,() => {});
+  await tabs.start();
+  const doc = drawing(false);
+  await drawings.addFile(write({...file,doc:{...doc,lines:doc.lines.filter(l => l.id !== "l12")}}));
+  const main = tabs.active!, fit = app.view;
+  app.view = {x:0,y:0,scale:1};
+  await tabs.open(main.drawingId,"bank");
+  await app.goToExit!("l11");
+  expect(tabs.active).toBe(main);
+  expect([...app.selection]).toEqual(["p3"]);
+  await tabs.open(main.drawingId,"bank");
+  await app.goToExit!("l6");
+  expect(app.focus).toBeNull();
+  expect(app.selection.size).toBe(0);
+  expect(app.view).toEqual(fit);
+  expect(app.canUndo).toBe(false);
+});
+
+it("takes the hidden close button out of the inactive tab's text layout",() => {
+  const style = readFileSync("src/editor/style.css","utf8");
+  expect(/\.drawing-tab[^{]*\.icon\s*\{[^}]*position:\s*absolute/.test(style)).toBe(true);
+});
 
 for (const collapsed of [false,true]) it("shows only the raw contents and both exits, collapsed = "+collapsed,() => {
   const doc = drawing(collapsed), app = open(doc), view = app.canvasDoc;
@@ -420,4 +659,50 @@ for (const seed of [1,2,3,4,5,6]) it("round trips every gesture without changing
     expect(app.doc.notes!.find(n => n.id === "outside")).toBe(before.notes!.at(-1));
     checkFile(app);
   }
+});
+
+/** The skid with a loose pipe from part p6, made in the tab of the sub-schematic. */
+function withLoosePipe() {
+  const app = open(drawing(false)), id = app.ids("line");
+  const line = addLine(app.canvasDoc,id,{part:"p6",port:"b"},{point:[900,300]});
+  if (!line.ok) throw new Error(line.reason);
+  app.commit(line.doc);
+  expect(sectionLayout(app.doc).owner.get(id)).toBe(bank.id);
+  app.setFocus(null);
+  return {app,id};
+}
+
+it("keeps both halves of a loose pipe in the sub-schematic after a split in the whole drawing",() => {
+  const {app,id} = withLoosePipe();
+  const boundary = () => sectionLayout(app.doc).sections.get(bank.id)!.boundary.map(b => b.line.id);
+  const old = boundary(), known = new Set([...ids(app.doc.lines),...ids(app.doc.junctions)]);
+  const at = lineRoute(app.canvasDoc,app.canvasDoc.lines.find(l => l.id === id)!)[1]!;
+  app.commit(splitLine(app.canvasDoc,id,at,app.ids)!.doc);
+  const added = [...app.doc.lines,...app.doc.junctions].filter(i => !known.has(i.id));
+  expect(added).toHaveLength(2);
+  for (const item of [id,...ids(added)]) expect(sectionLayout(app.doc).owner.get(item)).toBe(bank.id);
+  expect(boundary()).toEqual(old);
+  checkFile(app);
+});
+
+it("moves a loose pipe with its part to another sub-schematic",() => {
+  const {app,id} = withLoosePipe();
+  app.select(["p6"]);
+  assignMembers(app,other.id);
+  const layout = sectionLayout(app.doc);
+  expect(layout.owner.get("p6")).toBe(other.id);
+  expect(layout.owner.get(id)).toBe(other.id);
+  expect(layout.sections.get(bank.id)!.section.extraMembers ?? []).not.toContain(id);
+  checkFile(app);
+});
+
+it("copies the name of a port that has no pipe",() => {
+  const app = open();
+  app.select(["l6"]); deleteSelection(app); app.setFocus(null);
+  const names = app.doc.sections!.find(s => s.id === bank.id)!.portNames!;
+  expect(Object.values(names)).toContain("Return");
+  app.select([bank.id]);
+  duplicateSection(app);
+  const copy = app.doc.sections!.find(s => s.name.endsWith(" copy"))!;
+  expect(Object.values(copy.portNames!).sort()).toEqual(["Feed","Return"]);
 });

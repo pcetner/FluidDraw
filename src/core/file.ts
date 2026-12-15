@@ -18,7 +18,7 @@
 // object keeps them. At the top level they are in `more`.
 
 import type { CloseUp, DrawingNote, Section } from "./model";
-import { prepareSections } from "./section";
+import { extraMemberIds, prepareSections } from "./section";
 import { matchingBends } from "./section-offsets";
 import { layout, placedMessage } from "./layout";
 import { activeRecord, childRecords, readChildren, validateParentPorts } from "./child-file";
@@ -120,7 +120,7 @@ const END = ["part", "port", "junction", "point", "parentPort", "use"];
 /** Field lists used by the writer and the pasteable format reference. */
 export const fileFields = {
   Drawing: TOP, "Last identifiers": LAST_ID, Fluid: FLUID, Part: PART,
-  Section: ["id","name","members","outline","collapsed","box","portNames","bends"],
+  Section: ["id","name","members","extraMembers","outline","collapsed","box","portNames","bends"],
   "Close-up offsets": ["at","size","bends","from","to"] satisfies (keyof CloseUp)[],
   Note: ["id","kind","at","width","height","fill","stroke","weight","dashed","noOutline","textPosition","textSize","text","layer"], Junction: JUNCTION, Line: LINE,
   "End alternatives": END, State: STATE, Library: Object.keys(defaultLibrary()), Naming: NAMING,
@@ -919,6 +919,7 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
   if (sections) {
     const invalid = (message: string): ReadResult => ({ok:false,problems:[message]});
     const ids = new Set(reader.ids()), members = new Set<string>(), outlines = new Set<string>();
+    const available = extraMemberIds({notes,junctions,lines});
     const partsById = new Set(parts.map(p => p.id)), rectangles = new Set(notes.filter(n => n.kind === "rectangle").map(n => n.id));
     const point = (v: Json | undefined) => Array.isArray(v) && v.length === 2 && v.every(n => typeof n === "number" && Math.abs(n) <= MAX_COORDINATE);
     for (const s of sections) {
@@ -933,8 +934,18 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
           return invalid("Each section member must be a part in this drawing and belong to only one section.");
         members.add(id);
       }
+      if (s.extraMembers !== undefined) {
+        if (!Array.isArray(s.extraMembers) || !s.extraMembers.length)
+          return invalid("Give extraMembers as a nonempty list of item identifiers.");
+        for (const id of s.extraMembers) {
+          if (typeof id !== "string" || !available.has(id))
+            return invalid("Each extra member must be a note, a junction or a pipe with a loose end in this drawing.");
+          if (members.has(id) || outlines.has(id)) return invalid("An extra member can belong to only one section.");
+          members.add(id);
+        }
+      }
       if (s.outline !== undefined) {
-        if (typeof s.outline !== "string" || outlines.has(s.outline) || !rectangles.has(s.outline))
+        if (typeof s.outline !== "string" || members.has(s.outline) || outlines.has(s.outline) || !rectangles.has(s.outline))
           return invalid("Choose a separate rectangle note for each section outline.");
         outlines.add(s.outline);
       }

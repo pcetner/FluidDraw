@@ -1,5 +1,6 @@
-import type { CloseUp, Document, DrawingNote, End, Junction, Line, OwnType, Part, PointEnd, Port, Rect, Section, SectionBox, Side, Vec } from "./model";
+import type { CloseUp, Document, End, Line, OwnType, Part, Port, Rect, Section, SectionBox, Side, Vec } from "./model";
 import { closeUp } from "./close-up";
+import { followExtras } from "./section-extras";
 import { cleanOffsets, extendOffsets, offsetView } from "./section-offsets";
 import { partNames, type Names } from "./names";
 import { endKey, portKey, sameEnd } from "./connect";
@@ -26,23 +27,14 @@ export function partsInOutline(doc: Document, outline: string) {
   return n ? doc.parts.filter(p => contains(noteBounds(n),partBounds(p,doc))).map(p => p.id) : [];
 }
 
-const layouts = new WeakMap<Document,ReturnType<typeof analyze>>();
-// The file only stores part membership. Remember placements made in focus
-// on the immutable items, so undo restores them and a fresh read uses geometry.
-const placements = new WeakMap<object,string>();
-export function placedIn<T extends DrawingNote | Junction | PointEnd>(item: T, section: string): T {
-  const copy = {...item};
-  placements.set(copy,section);
-  return copy;
+export function extraMemberIds(doc: Pick<Document,"notes" | "junctions" | "lines">) {
+  const ids = new Set(doc.notes?.map(n => n.id));
+  for (const j of doc.junctions) ids.add(j.id);
+  for (const l of doc.lines) if ("point" in l.from || "point" in l.to) ids.add(l.id);
+  return ids;
 }
 
-function keepPlacement<T extends object>(old: T, next: T): T {
-  const section = placements.get(old);
-  if (!section || old === next) return next;
-  const copy = {...next};
-  placements.set(copy,section);
-  return copy;
-}
+const layouts = new WeakMap<Document,ReturnType<typeof analyze>>();
 
 export function sectionLayout(doc: Document) {
   let result = layouts.get(doc);
@@ -102,42 +94,49 @@ function sizeBox(section: Section, r: Rect, center: Vec, boundary: Boundary[]) {
   return {box:{at,width,height},ports};
 }
 
-function analyze(doc: Document) {
-  const owner = new Map<string,string>(), sections = new Map<string,SectionLayout>();
+// A pipe ID stands for its loose ends until we classify the pipe itself.
+const endItem = (end: End,line: Line) => "part" in end ? end.part : "junction" in end ? end.junction : line.id;
+
+/** Infer membership without routing the boundary pipes. */
+export function sectionContents(doc: Document) {
+  const owner = new Map<string,string>();
   const footprints = new Map<string,{section:Section; footprint:Rect; center:Vec; boundary:Boundary[]}>();
-  const outlines = new Map(doc.sections?.map(s => [s.outline,s.id]));
   for (const section of doc.sections ?? []) {
     const points: Vec[] = [];
+    for (const id of section.extraMembers ?? []) owner.set(id,section.id);
     for (const id of section.members) {
       owner.set(id,section.id);
       const p = findPart(doc,id);
       if (p) { const b = partBounds(p,doc); points.push([b.x0,b.y0],[b.x1,b.y1]); }
     }
     const note = doc.notes?.find(n => n.id === section.outline);
+    if (note) owner.set(note.id,section.id);
     const members = rectOf(points), footprint = note ? noteBounds(note) : grow(members,10);
     const center = snapPoint([(members.x0+members.x1)/2,(members.y0+members.y1)/2]);
     footprints.set(section.id,{section,footprint,center,boundary:[]});
   }
-  const adjacent = new Map<string,End[]>();
-  function link(id:string,end:End) {
+  const adjacent = new Map<string,string[]>();
+  function link(id:string,end:string) {
     const ends = adjacent.get(id);
     if (ends) ends.push(end); else adjacent.set(id,[end]);
   }
-  if (doc.junctions.length) for (const {from,to} of doc.lines) {
-    if ("junction" in from) link(from.junction,to);
-    if ("junction" in to) link(to.junction,from);
+  if (doc.junctions.length) for (const line of doc.lines) {
+    const {from,to} = line;
+    if ("junction" in from) link(from.junction,endItem(to,line));
+    if ("junction" in to) link(to.junction,endItem(from,line));
   }
+  // A saved junction ends a group. Never count the branches on its other side.
   const seen = new Set<string>();
   for (const start of adjacent.keys()) {
-    if (seen.has(start)) continue;
+    if (owner.has(start) || seen.has(start)) continue;
     const stack = [start], group: string[] = [], terminals = new Set<string | undefined>();
     while (stack.length) {
       const id = stack.pop()!;
       if (seen.has(id)) continue;
       seen.add(id); group.push(id);
       for (const end of adjacent.get(id) ?? []) {
-        if ("junction" in end) stack.push(end.junction);
-        else terminals.add("part" in end ? owner.get(end.part) : placement(end));
+        if (adjacent.has(end) && !owner.has(end)) stack.push(end);
+        else terminals.add(owner.get(end));
       }
     }
     const [only] = terminals;
@@ -158,8 +157,7 @@ function analyze(doc: Document) {
         const id = stack.pop()!;
         if (group.has(id)) continue;
         group.add(id); open.delete(id);
-        for (const end of adjacent.get(id)!) {
-          const next = "part" in end ? end.part : "junction" in end ? end.junction : "";
+        for (const next of adjacent.get(id)!) {
           if (group.has(next) || open.has(next)) stack.push(next);
           else if (owner.get(next) === section.id) within++;
           else outside++;
@@ -168,20 +166,22 @@ function analyze(doc: Document) {
       if (within > 1 && within >= outside) for (const id of group) owner.set(id,section.id);
     }
   }
-  function placement(item: DrawingNote | Junction | PointEnd) {
-    const id = placements.get(item);
-    return id && footprints.has(id) ? id : undefined;
+  for (const note of doc.notes ?? []) {
+    if (owner.has(note.id)) continue;
+    for (const info of footprints.values()) if (contains(info.footprint,noteBounds(note))) {
+      owner.set(note.id,info.section.id); break;
+    }
   }
-  for (const j of doc.junctions) {
-    const id = placement(j);
-    if (id) owner.set(j.id,id);
-  }
-  const inside = (e: End) => "part" in e ? owner.get(e.part) : "junction" in e ? owner.get(e.junction) : placement(e);
+  return {owner,footprints};
+}
+
+function analyze(doc: Document) {
+  const {owner,footprints} = sectionContents(doc), sections = new Map<string,SectionLayout>();
   const boundary = new Map<Line,[string | undefined,string | undefined]>();
   for (const line of doc.lines) {
-    const a = inside(line.from), b = inside(line.to);
+    const a = owner.get(endItem(line.from,line)), b = owner.get(endItem(line.to,line));
     if (a === b) { if (a) owner.set(line.id,a); }
-    else boundary.set(line,[a,b]);
+    else { owner.delete(line.id); boundary.set(line,[a,b]); }
   }
   const routes = routesFor(doc,boundary);
   for (const [line,[a,b]] of boundary) {
@@ -196,13 +196,6 @@ function analyze(doc: Document) {
     }
   }
   for (const [id,info] of footprints) sections.set(id,{...info,...sizeBox(info.section,info.footprint,info.center,info.boundary)});
-  for (const note of doc.notes ?? []) {
-    const outline = outlines.get(note.id) ?? placement(note);
-    if (outline) owner.set(note.id,outline);
-    else for (const info of sections.values()) if (contains(info.footprint,noteBounds(note))) {
-      owner.set(note.id,info.section.id); break;
-    }
-  }
   return {owner,sections};
 }
 
@@ -303,20 +296,24 @@ export function visibleFootprint(view: Document, info: SectionLayout): Rect {
 export function cleanSections(doc: Document, before?: Document): Document {
   const saved = before && initial.get(before);
   if (doc !== before && !doc.closeUp && saved && !collapsedChanged(doc.sections,before?.sections)) doc = {...doc,closeUp:saved};
+  if (before) doc = followExtras(doc,before,d => sectionLayout(d).owner);
   if (!doc.sections?.length) {
     if (!doc.closeUp) return doc;
     const {closeUp:_offsets,...rest} = doc;
     return rest;
   }
   const parts = new Set(doc.parts.map(p => p.id)), notes = new Set(doc.notes?.filter(n => n.kind === "rectangle").map(n => n.id));
+  const available = doc.sections.some(s => s.extraMembers) ? extraMemberIds(doc) : undefined;
   let changed = false;
   const sections = doc.sections.flatMap(s => {
     const members = s.members.filter(id => parts.has(id));
-    if (members.length === s.members.length && (!s.outline || notes.has(s.outline))) return [s];
+    const extras = s.extraMembers?.filter(id => available!.has(id));
+    if (members.length === s.members.length && (!s.outline || notes.has(s.outline)) &&
+      (!s.extraMembers || extras?.length && extras.length === s.extraMembers.length)) return [s];
     changed = true;
     if (!members.length) return [];
-    const {outline,...rest} = s;
-    return [{...rest,members,...(outline && notes.has(outline) && {outline})}];
+    const {outline,extraMembers:_extra,...rest} = s;
+    return [{...rest,members,...(extras?.length && {extraMembers:extras}),...(outline && notes.has(outline) && {outline})}];
   });
   const result = changed || doc.closeUp && !sections.some(s => s.collapsed) ? withSections(doc,sections) : doc;
   if (!sections.some(s => s.portNames || s.bends)) return cleanOffsets(result);
@@ -387,17 +384,16 @@ export function unfold(view: Document, doc: Document): Document {
     const kept: T[] = [];
     for (const item of old) {
       const id = owner.get(item.id), d = id && delta.get(id);
-      if (hidden(item.id)) { if (d) kept.push(same(d,[0,0]) ? item : keepPlacement(item,move(item,d))); }
+      if (hidden(item.id)) { if (d) kept.push(same(d,[0,0]) ? item : move(item,d)); }
       else if (ids.has(item.id)) {
         while (index < visible.length && !oldIds.has(visible[index]!.id)) kept.push(visible[index++]!);
-        const next = visible[index++]!;
-        kept.push(item.id === next.id ? keepPlacement(item,next) : next);
+        kept.push(visible[index++]!);
       }
     }
     return [...kept,...visible.slice(index)];
   }
   const moved = <T extends {at:Vec}>(item: T,d: Vec) => ({...item,at:add(item.at,d)});
-  const movePoint = (e: End,d: Vec): End => "point" in e ? keepPlacement(e,{...e,point:add(e.point,d)}) : e;
+  const movePoint = (e: End,d: Vec): End => "point" in e ? {...e,point:add(e.point,d)} : e;
   const originals = new Map(doc.lines.map(l => [l.id,l]));
   const beforeLines = new Map(raw.lines.map(l => [l.id,l]));
   const fixedBoundary = new Set<string>();
@@ -416,8 +412,8 @@ export function unfold(view: Document, doc: Document): Document {
       const previous = info.section.bends && Object.hasOwn(info.section.bends,end.port) ? info.section.bends[end.port] : undefined;
       const saved = l.id === end.port && sameRoute(prior.bends,l.bends) ? previous : l.bends.length ? l.bends : undefined;
       if (saved) { const bends = routes.get(end.part) ?? {}; bends[l.id] = saved; routes.set(end.part,bends); }
-      const start = "point" in old.from ? placements.get(old.from) === end.part :
-        owner.get("part" in old.from ? old.from.part : old.from.junction) === end.part;
+      const start = "point" in old.from ? info.section.extraMembers?.includes(old.id) :
+        owner.get(endItem(old.from,old)) === end.part;
       const inside: Vec[] = [];
       for (const p of start ? old.bends : [...old.bends].reverse()) {
         const r = info.footprint;
