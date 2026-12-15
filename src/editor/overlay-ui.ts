@@ -74,7 +74,7 @@ export function closeMenu(focus = false): boolean {
 
 /** The lines of a menu that can have the focus. */
 const stops = (node: HTMLElement): HTMLElement[] =>
-  [...node.querySelectorAll<HTMLElement>("button:not(:disabled), input, a[href]")].filter((item) => item.offsetParent !== null);
+  [...node.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href], [role="dialog"] select:not(:disabled)')].filter((item) => item.offsetParent !== null);
 
 /** The row of a line: lines with the same row are side by side, and the arrow keys left and right move between them. */
 const rowOf = (item: HTMLElement): HTMLElement => item.closest<HTMLElement>("[data-row], .seg") ?? item;

@@ -12,6 +12,7 @@ export { problems } from "../src/core/problems";
 export { describe, listPartTypes } from "../src/core/describe";
 export { operations } from "../src/core/operations";
 export { renderSvg } from "../src/core/svg";
+export { exportDrawing, fluidSystems } from "../src/core/export";
 export { diff, diffText } from "../src/core/diff";
 
 const help = `FluidDraw reads and writes local schematic files. Each command accepts --root <folder>.
@@ -19,6 +20,7 @@ const help = `FluidDraw reads and writes local schematic files. Each command acc
   fluiddraw check loop.fluid.json
   fluiddraw describe loop.fluid.json
   fluiddraw render loop.fluid.json --state "Drain mode" --theme dark --out drawing.svg
+  fluiddraw export loop.fluid.json --format dexpi|proteus|epanet [--state name] [--system line-id] [--units metric|US] [--out file]
   fluiddraw diff old.fluid.json loop.fluid.json
   fluiddraw revisions loop.fluid.json
   fluiddraw save_revision loop.fluid.json [--label A] [--author "Sam"] [--changes "One change per line."]
@@ -48,7 +50,7 @@ async function main(args: string[]) {
   if (!args.length) throw new Usage(help);
   if (args.includes("--help") || args[0] === "help") { console.log(help); return 0; }
   const [cmd, ...rest] = args;
-  const flags = cmd === "render" ? ["state", "theme", "out"] : cmd === "new" ? ["title"] : cmd === "save_revision" ? ["label", "author", "changes"] : [];
+  const flags = cmd === "export" ? ["format", "state", "system", "units", "out"] : cmd === "render" ? ["state", "theme", "out"] : cmd === "new" ? ["title"] : cmd === "save_revision" ? ["label", "author", "changes"] : [];
   const {options, positional} = argumentsOf(rest, [...flags, "root"]);
   const count = cmd === "compare" ? 3 : cmd === "edit" || cmd === "diff" ? 2 : cmd === "types" ? Math.min(1, positional.length) : ["format", "mcp"].includes(cmd!) ? 0 : 1;
   if (cmd === "layout" && !positional.length) throw new Usage("Give the drawing path followed by any part names.");
@@ -62,6 +64,9 @@ async function main(args: string[]) {
     case "describe": output = await tools.describe_schematic.call(files, {path}); break;
     case "check": output = await tools.check_schematic.call(files, {path}); break;
     case "render": output = await tools.render_schematic.call(files, {path, ...params}); break;
+    case "export":
+      if (!params.format) throw new Usage("Choose --format dexpi, proteus, or epanet.");
+      output = await tools.render_schematic.call(files, {path, ...params}); break;
     case "diff": output = await tools.compare_schematics.call(files, {path, other}); break;
     case "revisions": output = await tools.revisions.call(files, {path}); break;
     case "save_revision": output = await tools.save_revision.call(files, {path, ...params, changes: params.changes?.split(/\r?\n/)}); break;

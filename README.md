@@ -19,6 +19,7 @@ Then open http://localhost:5180 in a browser.
 
 - [docs/plan.md](docs/plan.md) contains the design and the build steps.
 - [docs/requirements.md](docs/requirements.md) contains the requirements that the plan must satisfy.
+- [Exchange with other tools](docs/exchange.md) covers DEXPI, Proteus XML and EPANET exports, their mappings and their limits.
 
 ## Work with drawing files
 

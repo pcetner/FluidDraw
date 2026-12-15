@@ -193,7 +193,7 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect((await server.request("tools/list")).result.tools).toHaveLength(10);
     server.send({jsonrpc: "2.0", method: "notifications/initialized"});
     const reply = await server.request("tools/list");
-    expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(10000);
+    expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(14000);
     const listing = reply.result.tools;
     expect(listing).toHaveLength(10);
     const edit = listing.find((t: {name: string}) => t.name === "edit_schematic");

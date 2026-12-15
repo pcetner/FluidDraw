@@ -26,7 +26,7 @@ function element(tag: string, attrs: Record<string, string | number>, content = 
 
 // Resolve the page's color tokens to literal presentation attributes. Standalone
 // viewers do not need the page stylesheet, downloadable fonts, or CSS variables.
-function palette(theme: "dark" | "light") {
+export function palette(theme: "dark" | "light") {
   const colors = new Map<string, string>();
   for (const block of tokens.matchAll(/:root(\[data-theme="light"\])?\s*\{([^}]+)\}/g)) {
     if (block[1] && theme === "dark") continue;

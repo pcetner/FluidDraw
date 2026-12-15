@@ -1,0 +1,83 @@
+import { exportDrawing, formats, fluidSystems, type Format } from "../core/export";
+import type { Schematic } from "../core/file";
+import type { App } from "./app";
+import { button, element } from "./dom";
+import { fileName } from "./drawings";
+import { menuLine, openWindow, type Menu } from "./overlay-ui";
+
+type Download = (name: string, text: string, mime: string) => void;
+
+function resultWindow(name: string, notes: string[]) {
+  const messages = notes.length ? notes : ["Nothing was left out or replaced."];
+  const list = element("ol", "problems");
+  for (const text of messages) list.append(element("li", "", text));
+  const copy = button("btn", "Copy the list"), close = button("btn main", "Close");
+  const win = openWindow({title: "Export result", width: 540,
+    body: [element("p", "", 'Downloaded "' + name + '".'), list], footer: [copy, close]});
+  win.node.classList.add("file-problems");
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(messages.join("\n")); copy.textContent = "Copied"; }
+    catch {
+      const field = element("textarea", "field");
+      field.readOnly = true;
+      field.value = messages.join("\n");
+      field.setAttribute("aria-label", "Select and copy the export list");
+      list.replaceChildren(field);
+      field.focus();
+      field.select();
+      copy.textContent = "Press Ctrl+C to copy";
+    }
+  });
+  close.addEventListener("click", () => win.close());
+}
+
+function optionsWindow(file: Schematic, shown: string, format: Format, save: Download) {
+  const body = element("div"), download = button("btn main", "Download");
+  function select(label: string, choices: {id: string; name: string}[]) {
+    const row = element("label", "property-field", label), field = element("select", "field");
+    field.setAttribute("aria-label", label);
+    for (const choice of choices) field.add(new Option(choice.name, choice.id));
+    row.append(field);
+    body.append(row);
+    return field;
+  }
+  const state = select("State", file.states.map(s => ({id: s.id, name: s.name})));
+  state.value = shown;
+  let system: HTMLSelectElement | undefined;
+  if (format === "epanet") {
+    const systems = fluidSystems(file), water = systems.filter(s => s.water);
+    if (systems.length > 1 && water.length) {
+      const choices = water.map(s => ({id: s.id, name: s.label}));
+      if (water.length > 1) choices.unshift({id: "", name: "Choose a water system"});
+      system = select("Water system", choices);
+      download.disabled = !system.value;
+      system.addEventListener("change", () => { download.disabled = !system!.value; });
+    }
+    if (!water.length) {
+      body.append(element("p", "", "EPANET needs water lines. This drawing has " + (systems.map(s => s.label).join(", ") || "no fluid systems") + "."));
+      download.disabled = true;
+    }
+  }
+  const win = openWindow({title: formats[format].label, width: 420, body: [body], footer: [download]});
+  download.addEventListener("click", () => {
+    try {
+      const result = exportDrawing(file, format, {state: state.value, system: system?.value});
+      const name = fileName(file.title, formats[format].extension);
+      save(name, result.text, formats[format].mime);
+      win.close();
+      resultWindow(name, result.notes);
+    } catch (error) {
+      body.append(element("p", "warn", (error as Error).message));
+    }
+  });
+}
+
+export function exchangeMenu(node: HTMLElement, menu: Menu, app: App, save: Download) {
+  node.append(element("hr"));
+  for (const format of Object.keys(formats) as Format[]) {
+    const item = menuLine(formats[format].label);
+    item.addEventListener("click", () => { menu.close(true); optionsWindow(app.file(), app.stateId, format, save); });
+    node.append(item);
+  }
+}
+

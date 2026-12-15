@@ -21,7 +21,7 @@ export class Files {
     return new Files(folder);
   }
 
-  async path(input: string, suffix: ".fluid.json" | ".svg" | ".json"): Promise<string> {
+  async path(input: string, suffix: ".fluid.json" | ".svg" | ".json" | ".xml" | ".inp"): Promise<string> {
     if (!input.endsWith(suffix) || input.includes("\0")) throw new Usage(`Choose a file whose name ends with ${suffix}.`);
     const path = resolve(this.root ?? ".", input);
     if (process.platform === "win32" && (path.startsWith("\\\\?\\") || path.startsWith("\\\\.\\") ||

@@ -4,6 +4,7 @@
 // the markup, and it keeps the drawing safe when the page goes away.
 
 import sample from "../../examples/drain-mode.fluid.json?raw";
+import { exchangeMenu } from "./export-actions";
 import { MAX_SIZE } from "../core/file";
 import { disarm, fit } from "./actions";
 import type { App } from "./app";
@@ -248,7 +249,6 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     app.message(`Downloaded "${file.name}".`);
   }
 
-  // Export: the FluidDraw file is the only file type for now.
   exportButton.addEventListener("click", () => {
     openMenu({
       anchor: exportButton, side: "below-end", width: 290, label: "Export",
@@ -262,6 +262,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
         go.addEventListener("click", () => { popup.close(true); void download(); });
         box.append(element("p", "lab", "File type"), kind, go);
         node.append(box);
+        exchangeMenu(node, popup, app, saveAs);
       },
     });
   });

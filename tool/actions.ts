@@ -12,6 +12,7 @@ import { damageMessage, revisions, revisionCopy, revisionDamaged, saveRevision }
 import { array, choice, object, optional, string } from "../src/core/schema";
 import type { Schema } from "../src/core/schema";
 import { checkedText, editing, Files, save, Usage } from "./files";
+import { exchange, exchangeOptions } from "./exchange";
 
 interface Output {text: string; errors?: boolean; data?: object}
 function tool<T>(description: string, schema: Schema<T>, run: (files: Files, args: T) => Promise<Output>) {
@@ -32,7 +33,7 @@ export const tools = {
     await save(dest, text, {newFile: true});
     return {text: `Created "${file.title}" at ${dest}.`};
   }),
-  describe_schematic: tool("Read parts, values, connections, and states.", source, async (files, args) => {
+  describe_schematic: tool("Read parts, lines, and states.", source, async (files, args) => {
     const {file, message} = await files.load(args.path);
     return {text: [message,describe(file)].filter(Boolean).join("\n"), errors: problems(file).some((p) => p.severity === "error")};
   }),
@@ -42,7 +43,7 @@ export const tools = {
   }),
   edit_schematic: tool('Place and connect {"op":"add_part","type":"pump","from":{"part":"Tank","port":"right"}}. '
     + 'Tee from {"line":"l4"} with side "above". Port-to-port gap 40 (tanks 10). '
-    + 'Use name or id. set_line: id, list or "all". Null clears. One transaction.',
+    + 'Part name or id. set_line: id, list or "all". Null clears. One transaction.',
   {...edit, json: {...edit.json, $defs: editDefinitions}}, async (files, args) => {
     const dest = await files.path(args.path, ".fluid.json");
     return editing(dest, async () => {
@@ -72,9 +73,10 @@ export const tools = {
         errors: result.problems.some((p) => p.severity === "error")};
     });
   }),
-  render_schematic: tool("Draw a state as SVG. Omit out for image text.",
-    object({path, state: optional(string), theme: optional(choice(["light", "dark"])), out: optional(path)}), async (files, args) => {
+  render_schematic: tool("Export SVG or a format with notes.",
+    object({path, state: optional(string), theme: optional(choice(["light", "dark"])), out: optional(path), ...exchangeOptions}), async (files, args) => {
       const {file} = await files.load(args.path);
+      if (args.format) return exchange(files, file, args.format, args);
       let state;
       try { state = args.state === undefined ? file.states[0]! : stateRef(file, args.state); }
       catch (e) { throw new Usage((e as Error).message); }
@@ -89,7 +91,7 @@ export const tools = {
     return {text: revisions(file).reverse().map(r => [`Revision ${r.label}  ${r.date}${r.author ? "  " + r.author : ""}`,
       ...(revisionDamaged(file,r) ? [damageMessage(r.label)] : []), ...r.changes].join("\n")).join("\n\n") || "No revisions yet."};
   }),
-  save_revision: tool("Save a revision using the draft or new changes.", object({path, label: optional(string), author: optional(string), changes: optional(array(string))}), async (files, args) => {
+  save_revision: tool("Save a revision.", object({path, label: optional(string), author: optional(string), changes: optional(array(string))}), async (files, args) => {
     const dest = await files.path(args.path, ".fluid.json");
     return editing(dest, async () => {
       const {file, bytes} = await files.load(dest);
@@ -108,7 +110,7 @@ export const tools = {
     const first = await files.load(args.path), second = await files.load(args.other);
     return {text: diffText(diff(first.file, second.file)), errors: [first, second].some(({file}) => problems(file).some((p) => p.severity === "error"))};
   }),
-  list_part_types: tool("List types, ports, and positions. A path includes local types.", object({path: optional(path)}), async (files, args) => {
+  list_part_types: tool("List types, ports and positions.", object({path: optional(path)}), async (files, args) => {
     const doc = args.path === undefined ? undefined : (await files.load(args.path)).file.doc;
     return {text: listPartTypes(doc)};
   }),
