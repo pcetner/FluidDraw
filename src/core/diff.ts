@@ -12,7 +12,7 @@ import { revisions } from "./revision";
 
 export interface Difference {
   kind: "added" | "removed" | "moved" | "changed";
-  entity: "note" | "drawing" | "part" | "junction" | "line" | "state" | "fluid" | "type" | "symbol";
+  entity: "section" | "note" | "drawing" | "part" | "junction" | "line" | "state" | "fluid" | "type" | "symbol";
   id: string;
   name: string;
   field?: string;
@@ -98,6 +98,7 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
       else fields(item, old, row);
     }
   }
+  compare("section", before.doc.sections ?? [], after.doc.sections ?? [], s => s.name);
   compare("part", before.doc.parts, after.doc.parts, (p, added) => (added ? newNames : oldNames).get(p.id)!);
   for (const use of after.doc.parts.filter(isUse)) {
     const prior = before.doc.parts.find(p=>p.id===use.id)?.[childLink];

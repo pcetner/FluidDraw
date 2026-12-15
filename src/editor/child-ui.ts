@@ -2,8 +2,8 @@ import { installFind } from "./find-ui";
 import type { App } from "./app";
 import type { Chrome } from "./chrome";
 import type { Drawings } from "./drawings";
-import { afterPanelClick, button, byId, element, inTextField, textWidth } from "./dom";
-import { closeWindow, openWindow, seg, windowIsOpen, menuIsOpen } from "./overlay-ui";
+import { afterPanelClick, button, byId, element, textWidth } from "./dom";
+import { closeWindow, openWindow, seg } from "./overlay-ui";
 import { problems } from "../core/problems";
 import type { Problem } from "../core/problems";
 import { svg } from "./symbol";
@@ -21,7 +21,7 @@ import { changeRows, fileDiff } from "../core/change-text";
 import { MAX_SIZE, read } from "../core/file";
 import type { Schematic } from "../core/file";
 import { lastReadable, revisions, revisionCopy, revisionDamaged } from "../core/revision";
-import { snapPoint } from "../core/geometry";
+import { dragPoint } from "./snap";
 import { clearOf, TIGHT } from "./layout";
 import { toPage } from "./view";
 import { acceptChildRevision, commitChildCopy, availableRevision, childState, enterChild, focusPath, openPath, insertChild, leaveChild, selectedUse, sourceFor } from "./child-actions";
@@ -98,7 +98,7 @@ export function installChildren(app:App,chrome:Chrome,drawings:Drawings) {
     if (!armed || armed.load!==app.loads || app.childPath.length || app.revisionCompare) return;
     const {source,label}=armed; armed=undefined;
     const r=canvas.getBoundingClientRect();
-    safe(()=>{insertChild(app,source,label,snapPoint(toPage(app.view,[e.clientX-r.left,e.clientY-r.top])));
+    safe(()=>{insertChild(app,source,label,dragPoint(toPage(app.view,[e.clientX-r.left,e.clientY-r.top]),e.altKey));
       canvas.focus({preventScroll:true});
       app.message("Inserted "+source.title+", revision "+label+".");});
   }
@@ -156,23 +156,22 @@ export function installChildren(app:App,chrome:Chrome,drawings:Drawings) {
     group.append(action("Insert a schematic",fromFile,"text"));
   }
   search.addEventListener("input",()=>app.invalidate());
-  installFind(app,page);
-  window.addEventListener("keydown",e=>{
-    if (app.revisionCompare || windowIsOpen() || menuIsOpen() || document.querySelector("dialog[open]")) return;
-    if (inTextField(e.target)) return;
-    if (armed && e.key==="Escape") { armed=undefined; app.message("Placement canceled."); return; }
-    const selected=selectedUse(app);
-    if (e.key==="Enter" && selected && !(e.target instanceof HTMLButtonElement) && !(e.target instanceof SVGTextElement)) {
-      e.preventDefault();e.stopImmediatePropagation();enterChild(app,page,selected);return;
-    }
-    const directions:Record<string,Vec>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
-    const id=app.childFocus ?? [...app.selection][0], direction=Object.hasOwn(directions,e.key) && directions[e.key];
-    if (id && app.selection.size===1 && findPart(app.doc,id.split("/")[0]!) && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.getModifierState("AltGraph") && direction) {
-      e.preventDefault();e.stopImmediatePropagation();
-      const next=alongLine(app.file(),id,direction,app.stateId);
-      if (next) focusPath(app,page,next); else app.message("No connected part in that direction.");
-    }
-  },true);
+  const find = installFind(app,page);
+  function openSelected() {
+    const selected = selectedUse(app);
+    if (!selected) return false;
+    enterChild(app,page,selected);
+  }
+  function follow(direction: Vec) {
+    const id = app.childFocus ?? [...app.selection][0];
+    if (!id || app.selection.size !== 1 || !findPart(app.doc,id.split("/")[0]!)) return false;
+    const next = alongLine(app.file(),id,direction,app.stateId);
+    if (next) focusPath(app,page,next); else app.message("No connected part in that direction.");
+  }
+  function cancelPlacement() {
+    if (!armed) return false;
+    armed = undefined; app.message("Placement canceled."); return true;
+  }
 
   function update(use:Use,source:Schematic,label:string) {
     const link=use[childLink], copy=revisionCopy(source,label), load=app.loads;
@@ -371,4 +370,5 @@ export function installChildren(app:App,chrome:Chrome,drawings:Drawings) {
       if (view!==app.view) {app.view=view;app.invalidate();}
     }
   }));
+  return {find,openSelected,follow,cancelPlacement};
 }

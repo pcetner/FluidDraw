@@ -1,6 +1,8 @@
 // The Find window. While the person types, the drawing stays where it is: the matches are marked and
 // the rest is faint. The arrow keys move the view smoothly from match to match.
 
+import { fold, sectionLayout } from "../core/section";
+import { revealItem } from "./section-actions";
 import type { App } from "./app";
 import type { Page } from "./actions";
 import { enterChild, focusPath } from "./child-actions";
@@ -25,11 +27,18 @@ export function placeOf(file: Schematic, {path, entry}: FindResult): FoundMark |
   const frames: Use[] = [];
   let doc = file.doc, id = entry.id;
   for (const key of path) {
+    const owner = doc.sections?.length && sectionLayout(doc).owner.get(key);
+    if (owner && doc.sections?.some(s => s.id === owner && s.collapsed)) { id = owner; break; }
     const use = findPart(doc,key);
     if (!use || !isUse(use)) return null;
     if (use[childLink].display === "block") { id = key; break; }
     frames.push(use);
     doc = use[childLink].copy.doc;
+  }
+  if (doc.sections?.length) {
+    const owner = sectionLayout(doc).owner.get(id);
+    if (doc.sections.some(s => s.id === owner && s.collapsed)) id = owner!;
+    doc = fold(doc);
   }
   const part = findPart(doc,id), middle = middleOf(doc,id);
   if (!middle) return null;
@@ -86,7 +95,8 @@ export function installFind(app: App, page: Page) {
       const {path,entry} = row;
       app.revisionPanel = false;
       app.compare = null;
-      const place = placeOf(file,row);
+      const opened = revealItem(app,path[0] ?? entry.id);
+      const place = placeOf(app.file(),row);
       // Only a part of a child that is drawn in place can be selected from here. Anything else opens the child.
       const inner = path.length && (entry.kind !== "part" || place?.id !== [...path,entry.id].join("/"));
       if (inner) for (const key of path) {
@@ -101,7 +111,7 @@ export function installFind(app: App, page: Page) {
         app.view = view;
       } else {
         app.select([entry.id]);
-        const at = inner && middleOf(app.doc,entry.id);
+        const at = (opened || inner) && middleOf(app.doc,entry.id);
         if (at) glide(app,centreView(app.view,at,page.size(),page.room(true)),page.size());
       }
       app.keepSelectionView = !narrow();
@@ -160,10 +170,5 @@ export function installFind(app: App, page: Page) {
   }
 
   byId("find-button").addEventListener("click",open);
-  window.addEventListener("keydown",e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.getModifierState("AltGraph") ||
-      !["f","k"].includes(e.key.toLowerCase())) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    open();
-  },true);
+  return open;
 }

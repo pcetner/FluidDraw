@@ -21,6 +21,16 @@ Then open http://localhost:5180 in a browser.
 - [docs/requirements.md](docs/requirements.md) contains the requirements that the plan must satisfy.
 - [Exchange with other tools](docs/exchange.md) covers PDF drawing sheets and DEXPI, Proteus XML and EPANET exports.
 
+## Page options and shortcuts
+
+Press **?** to search shortcuts by action, key, or group. The **Mouse** group lists pointer actions. The gear in the top bar opens **Options**. Its default shortcut is **Ctrl+,** on Windows and **Cmd+,** on a Mac.
+
+In **General**, choose a theme, label size, animation speed, and units for new values. The timed theme uses local time and starts with light at 07:00 and dark at 19:00. Reduced motion in the system settings turns off movement. You can also show or hide part names, flow, and the grid. Grid visibility and snapping are independent. With snapping off, parts and bends move in one-unit steps. Hold Alt during a drag to reverse snapping. Ports still connect at their exact positions.
+
+In **Shortcuts**, select a key and press its replacement. Escape cancels. If another command uses the key in the same context, **Use it here** moves it to the selected command. **Reset** restores one command. **Reset all shortcuts** restores the defaults and offers **Undo**. The browser keeps these options across drawings and reloads. Label size applies to the editor. Exports use the standard label size.
+
+For tank level movement, multiply the normal duration by the exported `animationFactor()` from `src/editor/options.ts`, or use the CSS variable `--animation-factor`. Both give zero when motion is off.
+
 ## Work with drawing files
 
 Click a state to show it. Parts that change position briefly show a sand outline. Click the open state or right-click any state to open its menu. Press F2 to rename the open state. Escape closes the menu and returns focus to the state.

@@ -4,10 +4,11 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 
 | Object | Fields |
 | --- | --- |
-| Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, drawingNotes, parts, junctions, lines, states, revisions, children, library |
+| Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, drawingNotes, sections, parts, junctions, lines, states, revisions, children, library |
 | Last identifiers | part, junction, line, state |
 | Fluid | id, name, letter, color |
 | Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, parentPort, size, pressureRating, makerModel, length |
+| Section | id, name, members, outline, collapsed, box, portNames, bends |
 | Note | id, kind, at, width, height, fill, stroke, weight, dashed, noOutline, textPosition, textSize, text, layer |
 | Junction | id, at |
 | Line | id, from, to, bends, fluid, size, material, pressure, pressureRating, length |
@@ -23,6 +24,12 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Child copy | kind, copy, drawing |
 
 Use `"format":"fluiddraw"` and numeric `"version":1`. Give the drawing a title. The symbol style is `custom` (default), `iso1219` or `isa`. The four `lastId` counts record the highest numbers issued, including deleted items. The reader supplies omitted counts. Omit revisions or use an empty list for a drawing without saved revisions. Use an empty list for a drawing without children. The library holds the drawing's own types and any replacement symbols. Naming style is `fluiddraw`, `isa` or `iso`. The letters object maps part types to replacement codes. The area digit is 0 through 9. Omit the part name to get a suggested name from its number, fluid and naming settings. Omit its number to allocate one.
+
+A section groups parts of this drawing. Each member belongs to one section. The optional `outline` is the identifier of a rectangle note. Without it the footprint encloses the member bodies with a 10-unit margin. A group of junctions connected directly by pipes belongs to the section if it reaches at least one member and every branch ends at a member of that same section. If some branches end at a loose end or an outside part, the junctions of the group that lie in the footprint and touch each other belong to the section only when two or more of their pipes go to the section and no more than that number go out of it. A pipe belongs when both ends belong. Notes completely inside the footprint belong too. In overlapping footprints each outline belongs to its own section and other notes belong to the first matching section in file order.
+
+The optional box stores its center `at` and its `width` and `height` in page units. Port names and collapsed pipe bends are keyed by boundary pipe identifier. Ports follow the sides and order in which the drawn pipes leave the footprint, including automatic routes around other parts. Each port serves one existing pipe. Connect new branches to the pipe. A dropped ungrouped part joins the first open rectangle outline that completely contains its body. Moving a box moves its members, internal junctions, pipes and notes together.
+
+Use `make_section` with a name and member part references or an outline identifier. Use `set_section` with a section identifier to change its name, members, collapsed setting or port names. Use `remove_section` to keep its parts and remove their grouping. The render command accepts `--sections open` to show the contents of every section.
 
 Each fluid has an identifier, display name and a naming prefix of one to three characters. The optional color can be a named theme color, a three- or six-digit hex color starting with #, or `ink` for the drawing line color. Use `set_fluid_color` with `fluid` and `color` to change an existing fluid. An omitted or empty fluid list supplies water and compressed air. Each line uses a fluid identifier. The fluid of a path passes through junctions and inline parts. At an off-page connector, the path continues at a connector of the same name. It stops at tank ports and disconnected couplings.
 

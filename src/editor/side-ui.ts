@@ -1,9 +1,11 @@
+import { keyHint, options } from "./options";
 // The panel on the right side. It appears when something is selected and
 // shows the properties of the selection: of one part, of one line, or what
 // several items share. While the page compares two states, it lists the
 // parts that change. The content comes from selection-actions.ts and
 // state-actions.ts. This file only makes the markup.
 
+import { sectionPanel, sectionTools } from "./section-panel";
 import { noteBounds } from "../core/notes";
 import { replaceLine } from "../core/edit";
 import { withEndUse } from "../core/values";
@@ -63,7 +65,7 @@ export function installSide(app: App, host: SideHost): void {
   const values = valueSection(app);
   const clearOffers = () => side.querySelectorAll(".unit-offer").forEach(offer => offer.remove());
   side.addEventListener("input", clearOffers);
-  let key = "";
+  let key = "", sectionDoc: App["doc"] | undefined;
   /** The selection that the panel last moved the drawing for, in a narrow window. */
   let cleared = "";
   // The message about the fluid of the lines has an Undo button. It goes away when Undo no longer takes that change back.
@@ -152,14 +154,14 @@ export function installSide(app: App, host: SideHost): void {
   function foot(turn: boolean): HTMLElement {
     const footer = element("footer");
     if (turn) {
-      const left = iconButton("turnl", "Turn left ( [ )"), right = iconButton("turnr", "Turn right ( ] )");
+      const left = iconButton("turnl", keyHint("turn-left","Turn left")), right = iconButton("turnr", keyHint("turn-right","Turn right"));
       left.dataset.key = "turn-left";
       right.dataset.key = "turn-right";
       left.addEventListener("click", () => turnSelection(app, -90));
       right.addEventListener("click", () => turnSelection(app, 90));
       footer.append(left, right);
     }
-    const remove = iconButton("trash", "Delete (Delete)");
+    const remove = iconButton("trash", keyHint("delete","Delete"));
     remove.dataset.key = "delete";
     remove.addEventListener("click", () => deleteSelection(app));
     footer.append(element("span", "grow"), remove);
@@ -224,7 +226,12 @@ export function installSide(app: App, host: SideHost): void {
     const scroll = element("div", "scroll");
     const header = head(model.title, model.sub, "Close (Esc)", clear);
     side.append(header, scroll);
+    if (model.kind === "part" || model.kind === "several" || model.kind === "note") {
+      const tools = sectionTools(app);
+      if (tools.childElementCount) scroll.append(tools);
+    }
     switch (model.kind) {
+      case "section": scroll.append(sectionPanel(app,model.section)); side.append(foot(false)); break;
       case "note": scroll.append(noteProperties(app,model.note)); side.append(foot(false)); break;
       case "part": {
         const partId = model.part.id;
@@ -347,7 +354,7 @@ export function installSide(app: App, host: SideHost): void {
           element("p", "note above", model.automatic ? "FluidDraw finds the route of this line." : "This line has corners that you made."),
           route,
         ));
-        const footer = foot(false), copy = button("btn", "Copy line data", "Copy size, material and pressure rating to other lines (Ctrl+Shift+C).");
+        const footer = foot(false), copy = button("btn", "Copy line data", keyHint("copy-line-data","Copy size, material and pressure rating to other lines"));
         copy.dataset.key = "copy-line-data";
         copy.addEventListener("click", () => startCopy(app));
         footer.prepend(copy);
@@ -424,15 +431,21 @@ export function installSide(app: App, host: SideHost): void {
     if (!compared) values.update();
     // The value list updates its own rows. Only rebuild the surrounding panel when its content changes.
     const tankView = model?.kind === "part" && model.part.type === "tank"
-      ? [app.style,app.doc.library?.symbols.some(s => s.type === "tank" && s.style === "custom")] : null;
+      ? [app.style,options.get().units,app.doc.library?.symbols.some(s => s.type === "tank" && s.style === "custom")] : null;
     const levels = app.state.levels || app.states[0]?.levels
       ? [...app.selection].map(id => [app.state.levels?.[id],app.states[0]?.levels?.[id]]) : null;
+    const details = model?.kind === "section" ? app.doc : undefined;
+    const sectionChanged = sectionDoc !== details;
     const next = JSON.stringify(compared
       ? ["compare", compared.from.name, compared.to.name, compared.differences.map((d) => [d.part.id, d.text])]
-      : [model, tankView, levels, model?.kind==="line" ? [model.line.from,model.line.to] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
+      : [details ? model?.kind : model, details ? undefined : app.doc.sections, tankView, levels, options.get().bindings, model?.kind==="line" ? [model.line.from,model.line.to] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
         field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
         : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
-    if (next !== key) {
+    if (next !== key || sectionChanged) {
+      const active = document.activeElement;
+      if (model?.kind === "section" && active instanceof HTMLInputElement && active.dataset.section === model.section.id &&
+        active.value !== active.defaultValue) return;
+      sectionDoc = details;
       const name = side.querySelector<HTMLInputElement>(".name-field");
       if (name && name === document.activeElement && model?.kind === "part" && name.dataset.part === model.part.id) return;
       if (compared) values.close();

@@ -1,3 +1,4 @@
+import { dragPoint, freeDrag } from "./snap";
 // Gestures on lines: draw a line from a port, drag a loose end, and move a segment.
 
 import type { Document, End, PortEnd, Vec } from "../core/model";
@@ -7,7 +8,7 @@ import { partType } from "../core/parts";
 import type { EditResult, IdSource, LineJoin, Refusal, Which } from "../core/edit";
 import { addLine, joinLooseEnds, moveSegment, setEnd, splitLine } from "../core/edit";
 import { detachEnd } from "../core/slide";
-import { distance, same, snapPoint, snapToGrid } from "../core/geometry";
+import { distance, same, snapToGrid } from "../core/geometry";
 import type { App, Overlay } from "./app";
 import { noOverlay } from "./app";
 import type { Gesture, Pointer } from "./gesture";
@@ -47,15 +48,15 @@ export function findTarget(ctx: Planner, doc: Document, p: At, skipLine?: string
   const nearest = dots.sort((a, b) => distance(a.at, p.page) - distance(b.at, p.page))[0];
   if (nearest) return nearest;
   const line = nearestLine(doc, p.page, LINE_TARGET_REACH * px, (id) => id === skipLine);
-  if (line) return { kind: "line", line: line.id, at: p.alt ? line.point : alongSegment(line) };
-  return { kind: "point", at: p.alt ? p.page : snapPoint(p.page) };
+  if (line) return { kind: "line", line: line.id, at: alongSegment(line,p.alt) };
+  return { kind: "point", at: dragPoint(p.page,p.alt) };
 }
 
 /** The hit point moved to the grid along its segment, and kept on the segment. */
-function alongSegment(hit: LineHit): Vec {
+function alongSegment(hit: LineHit, alt: boolean): Vec {
   const k = hit.horizontal ? 0 : 1;
   const lo = Math.min(hit.from[k], hit.to[k]), hi = Math.max(hit.from[k], hit.to[k]);
-  const c = Math.max(lo, Math.min(hi, snapToGrid(hit.point[k])));
+  const c = Math.max(lo, Math.min(hi, (freeDrag(alt) ? Math.round : snapToGrid)(hit.point[k])));
   return k === 0 ? [c, hit.point[1]] : [hit.point[0], c];
 }
 
@@ -67,6 +68,7 @@ function marks(target: Target): Overlay {
 
 /** What the page says when an edit is refused. */
 export const refusals: Record<Refusal, string> = {
+  "section-port": "Each section port serves one pipe. Connect to the pipe to add a branch.",
   "duplicate": "A line already joins these two ends.",
   "same-end": "A line cannot start and end at the same place.",
   "missing": "That end is gone.",
@@ -204,25 +206,25 @@ function lineGesture(app: App, plan: (p: Pointer) => LinePlan, quiet = false): G
 
 /** Drag from a port to draw a line. */
 export function connectGesture(app: App, from: PortEnd, fromAt: Vec): Gesture {
-  const base = app.doc;
+  const base = app.canvasDoc;
   return lineGesture(app, (p) => planConnect(app, base, from, fromAt, p));
 }
 
 /** Drag from the port of a one-port part that has its line: the far end of the line follows the pointer. */
 export function reconnectGesture(app: App, lineId: string, which: Which, at: Vec): Gesture {
-  const plan = reconnectPlan(app.doc, lineId, which, at);
+  const plan = reconnectPlan(app.canvasDoc, lineId, which, at);
   return lineGesture(app, (p) => plan(app, p), true);
 }
 
 /** Drag a loose end to a port, a junction, a line, another loose end, or a new position. */
 export function looseEndGesture(app: App, lineId: string, which: Which): Gesture {
-  const base = app.doc;
+  const base = app.canvasDoc;
   return lineGesture(app, (p) => planLooseEnd(app, base, lineId, which, p));
 }
 
 /** Drag one segment of a line across itself. */
 export function segmentGesture(app: App, hit: LineHit, grab: Vec): Gesture {
-  const base = app.doc;
+  const base = app.canvasDoc;
   const axis = hit.horizontal ? 1 : 0;          // a horizontal segment moves in y
   const start = hit.from[axis];
   let preview = base;
@@ -230,7 +232,7 @@ export function segmentGesture(app: App, hit: LineHit, grab: Vec): Gesture {
     cursor: hit.horizontal ? "ns-resize" : "ew-resize",
     update(p: Pointer) {
       const raw = start + p.page[axis] - grab[axis];
-      const offset = (p.alt ? raw : snapToGrid(raw)) - start;
+      const offset = (freeDrag(p.alt) ? Math.round(raw) : snapToGrid(raw)) - start;
       preview = findLine(base, hit.id) ? moveSegment(base, hit.id, hit.segment, offset) : base;
       app.show(preview);
     },

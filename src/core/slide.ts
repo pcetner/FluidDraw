@@ -204,7 +204,7 @@ function finishSlide(before: Document, placed: Document, tee: Tee): Document {
  * of the run the junction stops and the line bends.
  * Gives undefined if the part is not a tap.
  */
-export function slideTap(doc: Document, partId: string, at: Vec): Document | undefined {
+export function slideTap(doc: Document, partId: string, at: Vec, step = GRID): Document | undefined {
   const tap = tapOf(doc, partId);
   if (!tap) return undefined;
   const points = runPoints(doc, tap);
@@ -239,9 +239,9 @@ export function slideTap(doc: Document, partId: string, at: Vec): Document | und
         const near = to > 0 ? (axis === 0 ? r.x0 : r.y0) : (axis === 0 ? r.x1 : r.y1);
         const gap = to * (near - line);
         if (gap >= room) return;
-        // The part stops on the next grid line that is far enough.
+        // Round outward so the body keeps enough clearance.
         const moved = pos[axis] + to * (room - gap);
-        pos[axis] = (to > 0 ? Math.ceil(moved / GRID) : Math.floor(moved / GRID)) * GRID;
+        pos[axis] = (to > 0 ? Math.ceil(moved / step) : Math.floor(moved / step)) * step;
       };
       if (facing && side * (pos[m] + offset[m] - p[m]) < STUB) pos[m] = p[m] + side * STUB - offset[m];
       if (!facing) clear(m, p[m], side, GRID);

@@ -46,7 +46,7 @@ export function enterChild(app: App, page:Page, use: Use) {
   // The way back leads to the end of a move that still runs.
   app.view=restingView(app);
   app.openChild(use);
-  fit(app,page);
+  fit(app,page,false);
 }
 export function leaveChild(app:App, page:Page, depth:number, select?:string) {
   while (app.childPath.length>depth) app.childPath.at(-1)!.restore();

@@ -25,7 +25,7 @@ export interface ChangeRow {
   item?: string;
 }
 
-const fieldLists = {note:"Note", part:"Part", line:"Line", junction:"Junction", state:"State", fluid:"Fluid", drawing:"Drawing"} as const;
+const fieldLists = {section:"Section", note:"Note", part:"Part", line:"Line", junction:"Junction", state:"State", fluid:"Fluid", drawing:"Drawing"} as const;
 const words = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").toLowerCase();
 function value(v: unknown): string {
   if (v === undefined) return "unspecified";
@@ -87,6 +87,13 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
     : d.entity === "drawing" ? "the drawing"
     : (d.entity === "type" ? "the part type" : "the " + d.entity) + " " + d.name);
   const row = (text: string): ChangeRow => ({difference: d, item, text});
+  if (d.entity === "section") {
+    if (d.field === "collapsed") return row((d.after ? "Collapsed " : "Opened ") + subject + ".");
+    if (d.field === "members") return row("Changed the member parts of " + subject + ".");
+    if (d.field === "box") return row("Changed the size or position of " + subject + ".");
+    if (d.field === "bends") return row("Rerouted the boundary pipes of " + subject + ".");
+    if (d.field === "portNames") return row("Changed the port names of " + subject + ".");
+  }
   if (part && isUse(part)) {
     if (!d.field) return row((d.kind==="added" ? "Added " : "Removed ")+d.name+".");
     if (d.field==="revision") return row("Changed "+d.name+" from revision "+d.before+" to revision "+d.after+".");
@@ -209,7 +216,7 @@ function qualifyLines(rows: ChangeRow[], before: Schematic, after: Schematic): v
 
 function recordLocation(file: Schematic, d: Difference): string {
   if (d.entity === "drawing") return "drawing settings";
-  const records = {note:file.doc.notes ?? [], part:file.doc.parts, junction:file.doc.junctions, line:file.doc.lines, state:file.states,
+  const records = {section:file.doc.sections ?? [],note:file.doc.notes ?? [], part:file.doc.parts, junction:file.doc.junctions, line:file.doc.lines, state:file.states,
     fluid:file.fluids, type:file.doc.library?.types ?? []};
   const index = d.entity === "symbol"
     ? file.doc.library!.symbols.findIndex(s => s.type + "/" + s.style === d.id)

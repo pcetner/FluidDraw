@@ -10,7 +10,7 @@ import { newPart } from "../src/editor/drag-parts";
 import { rowNote } from "../src/editor/drawings";
 import { findTypes } from "../src/editor/library";
 import type { Entry, Item } from "../src/editor/menu-model";
-import { SHORTCUTS, contextMenu, items, mainMenu, selectFor, stateMenu, targetOf } from "../src/editor/menu-model";
+import { contextMenu, items, mainMenu, selectFor, stateMenu, targetOf } from "../src/editor/menu-model";
 import { addPartAt, autoRoute, connectedParts, lineEnds, middleOf, panel } from "../src/editor/selection-actions";
 import type { AlsoChanged, Removed } from "../src/editor/state-actions";
 import { addNewState, positionsInStates, rename, setPositions, switchPositionIn } from "../src/editor/state-actions";
@@ -61,14 +61,14 @@ describe("the right-click menu", () => {
     const target = targetOf({ kind: "part", id: "p2" });
     selectFor(app, target);
     expect([...app.selection]).toEqual(["p2"]);
-    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["[Open|Closed]", "-", "Turn right", "Turn left", "-", "Delete"]);
+    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["[Open|Closed]", "-", "Turn right", "Turn left", "Make section", "-", "Delete"]);
   });
 
   it("has no position for a part without positions", () => {
     const app = plant();
     const target = targetOf({ kind: "part", id: "p4" });
     selectFor(app, target);
-    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["Turn right", "Turn left", "-", "Delete"]);
+    expect(labels(contextMenu(app, target, [0, 0], noHost))).toEqual(["Turn right", "Turn left", "Make section", "-", "Delete"]);
   });
 
   it("sets the position of the part in the state on the screen, and tells about the states that follow", () => {
@@ -229,11 +229,6 @@ describe("the main menu", () => {
     expect(find(menu, "shortcuts").keys).toBe("?");
   });
 
-  it("lists each shortcut one time", () => {
-    const names = SHORTCUTS.map(([name]) => name);
-    expect(new Set(names).size).toBe(names.length);
-    for (const key of ["P", "?", "Ctrl + \\", "F2", "Esc"]) expect(SHORTCUTS.some(([, keys]) => keys === key)).toBe(true);
-  });
 });
 
 describe("the position of a part in every state", () => {

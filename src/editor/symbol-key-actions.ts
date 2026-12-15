@@ -1,41 +1,42 @@
 import type { Vec } from "../core/model";
+import { chord, commandFor } from "./commands";
+import type { Command as Entry, Tool } from "./commands";
+import { options } from "./options";
 
-export const toolKeys = {select:"V",line:"L",rectangle:"R",circle:"C",arc:"A",polygon:"G",text:"T",port:"P"} as const;
-export type Tool = keyof typeof toolKeys;
+export type { Tool } from "./commands";
+export { toolKeys } from "./commands";
 type Key = Pick<KeyboardEvent,"key"|"ctrlKey"|"metaKey"|"altKey"|"shiftKey">;
 type Command = Tool | "save" | "ignore" | "undo" | "redo" | "duplicate" | "copy" | "paste" |
   "snapOff" | "pan" | "finish" | "delete" | "fit" | {move:Vec};
 
-const arrows: Record<string,Vec> = {arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]};
 
-/** Unhandled keys retain their native behavior inside the modal, including editing text and activating buttons. */
+type SymbolId = Extract<Entry,{scope:"symbol"}>["id"];
+const actions = {
+  "symbol-save":"save", "symbol-undo":"undo", "symbol-redo":"redo", "symbol-duplicate":"duplicate",
+  "symbol-copy":"copy", "symbol-paste":"paste", "symbol-delete":"delete", "symbol-fit":"fit", "symbol-finish":"finish",
+} as const satisfies Record<Extract<SymbolId,`symbol-${string}`>,Command>;
+const arrows: Record<string,Vec> = {Left:[-1,0],Right:[1,0],Up:[0,-1],Down:[0,1]};
+
 export function symbolShortcut(e: Key, target: "field" | "button" | "canvas"): Command | null {
-  const key = e.key.toLowerCase(), command = e.ctrlKey || e.metaKey;
-  if (command && key === "s") return "save";
-  if (command && key === "o") return "ignore";
+  const key = chord(e);
+  const c = commandFor("symbol",key,options.get().bindings);
+  if (c?.id === "symbol-save" && (target !== "field" || e.ctrlKey || e.metaKey)) return "save";
+  if (!c && ["Ctrl+O","Cmd+O"].includes(key)) return "ignore";
   if (target === "field") return null;
-  if (key === "alt") return "snapOff";
-  if (e.altKey) return null;
-  if (command) {
-    switch (key) {
-      case "z": return e.shiftKey ? "redo" : "undo";
-      case "y": return "redo";
-      case "c": return "copy";
-      case "v": return "paste";
-      case "d": return "duplicate";
-      default: return null;
-    }
+  if (e.key === "Alt") return "snapOff";
+  if (target === "canvas" && key === "Space") return "pan";
+  if (!c || c.scope !== "symbol") return null;
+  if (target !== "canvas" && ["Enter","Space"].includes(key)) return null;
+  if (Object.hasOwn(actions,c.id)) {
+    if (c.id === "symbol-finish" && target !== "canvas") return null;
+    return actions[c.id as keyof typeof actions];
   }
-  if (key === "delete" || key === "backspace") return "delete";
-  if (key === "f") return "fit";
-  if (target === "canvas") {
-    if (key === " ") return "pan";
-    if (key === "enter") return "finish";
-    const arrow = arrows[key];
-    if (arrow) {
-      const step = e.shiftKey ? 10 : 1;
-      return {move:[arrow[0]*step,arrow[1]*step]};
-    }
+  const [prefix,name] = c.id.split("-");
+  if (prefix === "tool") return name as Tool;
+  if (prefix === "move" || prefix === "step") {
+    if (target !== "canvas") return null;
+    const delta = arrows[name!]!, step = prefix === "step" ? 10 : 1;
+    return {move:[delta[0]*step,delta[1]*step]};
   }
-  return (Object.keys(toolKeys) as Tool[]).find(tool => toolKeys[tool].toLowerCase() === key) ?? null;
+  return null;
 }

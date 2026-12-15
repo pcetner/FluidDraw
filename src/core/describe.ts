@@ -1,3 +1,4 @@
+import { sectionLayout } from "./section";
 import { childLink } from "./model";
 import { childState, isUse, parentPorts } from "./child";
 import type { Schematic } from "./file";
@@ -34,6 +35,11 @@ export function describe(file: Schematic, scope=""): string {
   const out = [file.title, `Fluids: ${file.fluids.map((f) => `${f.name} (${f.id})`).join(", ")}.`];
   for (const f of file.fluids) if (f.color) out.push(`The line color for ${f.name} is ${f.color}.`);
   out.push(`Atmospheric pressure is ${doc.atmosphericPressure ?? DEFAULT_ATMOSPHERE_PSIA + " psia"}.`);
+  if (doc.sections?.length) for (const {section,boundary} of sectionLayout(doc).sections.values()) {
+    const members = section.members.map(id => name(id)+" ("+id+")").join(", ");
+    const pipes = boundary.length ? "Its boundary "+(boundary.length === 1 ? "pipe is " : "pipes are ")+boundary.map(b => b.line.id).join(", ")+"." : "It has no boundary pipes.";
+    out.push(`Section "${section.name}" (${section.id}) is ${section.collapsed ? "collapsed" : "open"}. It contains ${members}. ${pipes}`);
+  }
   for (const type of doc.library?.types ?? []) {
     const paths = type.paths ?? [type.ports.map((p) => p.name)];
     const pairs = paths.map((p) => p.join(" and ")).join(", ");

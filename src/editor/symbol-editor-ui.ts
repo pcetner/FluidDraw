@@ -1,3 +1,5 @@
+import { symbolTools } from "./commands";
+import { keyHint } from "./options";
 import "./symbol-editor.css";
 import { partType } from "../core/parts";
 import type { App } from "./app";
@@ -11,7 +13,7 @@ import { keepSymbol, mySymbolsStore } from "./my-symbols-actions";
 import { importPicture, PICTURE_BYTES } from "./svg-import-actions";
 import { SymbolTools } from "./symbol-tool-actions";
 import type { SymbolClipboard } from "./symbol-tool-actions";
-import { symbolShortcut, toolKeys } from "./symbol-key-actions";
+import { symbolShortcut } from "./symbol-key-actions";
 import type { Tool } from "./symbol-key-actions";
 import { changeReport, saveDraft, startDraft, symbolChecks } from "./symbol-type-actions";
 import type { EditMode } from "./symbol-type-actions";
@@ -56,7 +58,7 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
     const count = app.doc.parts.filter(p=>p.type===source).length;
     scope.textContent = mode === "own" ? `${count} ${count===1?"part uses":"parts use"} this type in this drawing.` :
       edit.locked ? "Only this drawing’s current symbol style changes." : "New part type for this drawing.";
-    const undo = iconButton("undo","Undo (Ctrl+Z)"), redo = iconButton("redo","Redo (Ctrl+Shift+Z)");
+    const undo = iconButton("undo",keyHint("symbol-undo","Undo")), redo = iconButton("redo",keyHint("symbol-redo","Redo"));
     const cancel = button("btn","Cancel"), save = button("btn main","Save symbol");
     save.setAttribute("aria-describedby","symbol-checks");
     const header = element("header");
@@ -72,8 +74,8 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
       }
     });
     function choose(tool: Tool, repeat = false) { edit.finish(); edit.choose(tool,repeat); refresh(); board.canvas.focus(); }
-    for (const tool of Object.keys(toolKeys) as Tool[]) {
-      const name = tool[0]!.toUpperCase()+tool.slice(1), help = name+" ("+toolKeys[tool]+")";
+    for (const tool of symbolTools) {
+      const name = tool[0]!.toUpperCase()+tool.slice(1), help = keyHint(`tool-${tool}`,name);
       const item = iconButton(tool,help);
       item.disabled = tool==="port" && edit.locked;
       item.addEventListener("click",e=>choose(tool,e.shiftKey || e.detail >= 2)); buttons.set(tool,item); rail.append(item);
@@ -103,7 +105,7 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
     function validate(issues = symbolChecks(app.drawing,draft,edit.forSave,edit.renamedPorts)) {
       const error = panel.fieldError ?? issues.find(i=>i.error);
       save.disabled = !!error || saving;
-      save.title = error?.text ?? "Save the symbol to the drawing (Ctrl+S).";
+      save.title = error?.text ?? keyHint("symbol-save","Save the symbol to the drawing");
     }
     function refresh(fields = true) {
       title.textContent = edit.type.name || "New symbol";
@@ -112,7 +114,7 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
         node.setAttribute("aria-pressed",String(tool===edit.tool));
         if (tool === "port") {
           node.disabled = !!edit.portToolProblem;
-          node.title = edit.portToolProblem ? "Port (P). " + edit.portToolProblem : "Port (P)";
+          node.title = keyHint("tool-port","Port") + (edit.portToolProblem ? ". "+edit.portToolProblem : "");
         }
       }
       if (fields) panel.renderFields();

@@ -17,7 +17,7 @@
 // or line end they stay on the object itself, so every edit that copies the
 // object keeps them. At the top level they are in `more`.
 
-import type { DrawingNote } from "./model";
+import type { DrawingNote, Section } from "./model";
 import { layout, placedMessage } from "./layout";
 import { activeRecord, childRecords, readChildren, validateParentPorts } from "./child-file";
 import { childLink } from "./model";
@@ -103,7 +103,7 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 
 // ----------------------------------------------------------------- write
 
-const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "drawingNotes", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
+const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "drawingNotes", "sections", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
 const PART = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "parentPort", ...HOSE_FIELDS];
 const FLUID = ["id", "name", "letter", "color"];
@@ -116,6 +116,7 @@ const END = ["part", "port", "junction", "point", "parentPort", "use"];
 /** Field lists used by the writer and the pasteable format reference. */
 export const fileFields = {
   Drawing: TOP, "Last identifiers": LAST_ID, Fluid: FLUID, Part: PART,
+  Section: ["id","name","members","outline","collapsed","box","portNames","bends"],
   Note: ["id","kind","at","width","height","fill","stroke","weight","dashed","noOutline","textPosition","textSize","text","layer"], Junction: JUNCTION, Line: LINE,
   "End alternatives": END, State: STATE, Library: Object.keys(defaultLibrary()), Naming: NAMING,
   "Value entry": ["value", "marks"] satisfies (keyof ValueEntry)[],
@@ -274,6 +275,7 @@ export function write(file: Schematic, embeddedChildren?: readonly Json[]): stri
       ? [["atmosphericPressure", quote(doc.atmosphericPressure)] as const] : []),
     ...(doc.extraMarks?.length ? [["extraMarks", compact(doc.extraMarks)] as const] : []),
     ...(doc.notes ? [["drawingNotes", rows(doc.notes.map(n => compact(n as unknown as Json)))] as const] : []),
+    ...(doc.sections ? [["sections", rows(doc.sections.map(s => compact(s as unknown as Json)))] as const] : []),
     ["parts", rows(doc.parts.map(p => partText(p,doc)))],
     ["junctions", rows(doc.junctions.map(junctionText))],
     ["lines", rows(doc.lines.map(lineText))],
@@ -294,6 +296,7 @@ export function differenceLines(file: Schematic, change: Difference): string {
     return found ? print(found) : "";
   }
   switch (entity) {
+    case "section": return row(file.doc.sections ?? [], s => compact(s as unknown as Json));
     case "note": return row(file.doc.notes ?? [], n => compact(n as unknown as Json));
     case "part": {
       const part = file.doc.parts.find(p=>p.id===id);
@@ -890,7 +893,38 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
 
   // No two parts have the same name. A part with no number gets the lowest free number of its prefix.
   const names = { fluids, naming };
-  const read: Document = { ...settings, ...(has(top,"drawingNotes") && {notes}), parts, junctions, lines };
+  const sections = has(top,"sections") ? listField(top,"sections",[],problems) : undefined;
+  if (sections) {
+    const invalid = (message: string): ReadResult => ({ok:false,problems:[message]});
+    const ids = new Set(reader.ids()), members = new Set<string>(), outlines = new Set<string>();
+    const partsById = new Set(parts.map(p => p.id)), rectangles = new Set(notes.filter(n => n.kind === "rectangle").map(n => n.id));
+    const point = (v: Json | undefined) => Array.isArray(v) && v.length === 2 && v.every(n => typeof n === "number" && Math.abs(n) <= MAX_COORDINATE);
+    for (const s of sections) {
+      if (!isObject(s) || typeof s.id !== "string" || !ID.test(s.id) || FORBIDDEN_NAMES.has(s.id) || ids.has(s.id))
+        return invalid("Give each section its own unused item identifier.");
+      ids.add(s.id); reserveItemId(counts,s.id);
+      if (typeof s.name !== "string" || !s.name.trim() || typeof s.collapsed !== "boolean")
+        return invalid("Give the section a name and set collapsed to true or false.");
+      if (!Array.isArray(s.members) || !s.members.length) return invalid("Choose at least one part for the section.");
+      for (const id of s.members) {
+        if (typeof id !== "string" || !partsById.has(id) || members.has(id))
+          return invalid("Each section member must be a part in this drawing and belong to only one section.");
+        members.add(id);
+      }
+      if (s.outline !== undefined) {
+        if (typeof s.outline !== "string" || outlines.has(s.outline) || !rectangles.has(s.outline))
+          return invalid("Choose a separate rectangle note for each section outline.");
+        outlines.add(s.outline);
+      }
+      if (s.box !== undefined && (!isObject(s.box) || !point(s.box.at) || ![s.box.width,s.box.height].every(n =>
+        typeof n === "number" && n > 0 && n <= MAX_COORDINATE))) return invalid("Give the section box a center and positive dimensions in page units.");
+      if (s.portNames !== undefined && (!isObject(s.portNames) || !Object.values(s.portNames).every(v => typeof v === "string")))
+        return invalid("Give the section port names as text keyed by pipe identifier.");
+      if (s.bends !== undefined && (!isObject(s.bends) || !Object.values(s.bends).every(v => Array.isArray(v) && v.every(point))))
+        return invalid("Give the section bends as lists of points keyed by pipe identifier.");
+    }
+  }
+  const read: Document = { ...settings, ...(sections && {sections:sections as unknown as Section[]}), ...(has(top,"drawingNotes") && {notes}), parts, junctions, lines };
   try { validateParentPorts(read); } catch (error) { problems.push((error as Error).message); }
   for (const { name, parts: ids } of duplicatePartNames(read, names)) {
     problems.push(`The name "${name}" is used ${ids.length === 2 ? "twice" : `${ids.length} times`}: by the parts ${named(ids)}. Every part needs its own name. Change the "number" or the "name" of all but one, or remove "number" there.`);

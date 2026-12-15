@@ -1,3 +1,5 @@
+import { keyText } from "./options";
+import { openOptions, openShortcuts } from "./options-ui";
 // The main menu, the right-click menu, the shortcuts window, and the two
 // buttons of an empty drawing. The lists are in menu-model.ts. This file
 // opens them at the right place.
@@ -9,6 +11,7 @@ import { isUse, displayChild } from "../core/child";
 import { childLink } from "../core/model";
 import { partBounds } from "../core/geometry";
 import { findPart } from "../core/model";
+import { collapseSections } from "./section-actions";
 import { fit } from "./actions";
 import { tidyLayout } from "./layout-actions";
 import type { App } from "./app";
@@ -19,8 +22,8 @@ import type { Pointer } from "./gesture";
 import type { Hit } from "./hit";
 import { freeCentre } from "./layout";
 import type { Target } from "./menu-model";
-import { SHORTCUTS, SYMBOL_SHORTCUTS, contextMenu, mainMenu, selectFor, targetOf } from "./menu-model";
-import { fillMenu, menuLine, openMenu, openWindow } from "./overlay-ui";
+import { contextMenu, mainMenu, selectFor, targetOf } from "./menu-model";
+import { fillMenu, menuLine, openMenu } from "./overlay-ui";
 import { copyTo, endCopy } from "./value-actions";
 import { lineEnds, middleOf } from "./selection-actions";
 import type { StatesUi } from "./states-ui";
@@ -64,24 +67,15 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
     if (seen && starting) done.focus();
     if (!seen && hadFocus) document.querySelector<HTMLElement>('[data-key="copy-line-data"]')?.focus();
   });
-  function shortcuts(): void {
-    function list(entries: readonly (readonly [string,string])[]) {
-      const list = element("dl", "keys");
-      for (const [what, keys] of entries) {
-        const row = element("div");
-        row.append(element("dt", "", what), element("dd", "", keys));
-        list.append(row);
-      }
-      return list;
-    }
-    openWindow({ title: "Shortcuts", width: 560, body: [list(SHORTCUTS),element("h4","","Symbol editor"),list(SYMBOL_SHORTCUTS)] });
-  }
+  const shortcuts = openShortcuts;
+  byId("options-button").addEventListener("click",openOptions);
 
   const brand = byId<HTMLButtonElement>("brand");
   brand.addEventListener("click", () => {
     openMenu({
       anchor: brand, side: "below", width: 230, label: "Main menu",
       fill: (node, menu) => fillMenu(node, menu, mainMenu({
+        ...(app.doc.sections?.length && {sections:(collapsed: boolean) => collapseSections(app,collapsed)}),
         newDrawing: files.newDrawing,
         openFile: files.openFile,
         tidy: () => tidyLayout(app,chrome),
@@ -101,7 +95,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
 
   /** The point in the window at the upper right corner of a part, with a small gap. */
   function beside(part: Part): Vec {
-    const b = partBounds(part, app.doc), r = stage.getBoundingClientRect();
+    const b = partBounds(part, app.canvasDoc), r = stage.getBoundingClientRect();
     const at = toScreen(app.view, [b.x1, b.y0]);
     return [at[0] + r.left + 8, at[1] + r.top];
   }
@@ -114,7 +108,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
     if (use && isUse(use)) {
       const block=use[childLink].display==="block";
       openMenu({anchor:client,side:"at",width:220,label:"Child schematic",quiet,fill(node,menu){
-        const open=menuLine("Open schematic"), display=menuLine(block ? "Show in place" : "Show as a block");
+        const open=menuLine("Open schematic",{keys:keyText("child")}), display=menuLine(block ? "Show in place" : "Show as a block");
         open.addEventListener("click",()=>{menu.close();enterChild(app,chrome.page,use);});
         display.addEventListener("click",()=>{menu.close();app.commit(displayChild(app.doc,use,block?"in-place":"block"),[use.id]);});
         node.append(open,display);
@@ -147,8 +141,8 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
       open(target, at, pointer.page, true);
     },
     contextForSelection() {
-      const selected = app.selected();
-      const part = selected.parts[0] !== undefined ? findPart(app.doc, selected.parts[0]) : undefined;
+      const selected = app.selected(app.selection,app.canvasDoc);
+      const part = selected.parts[0] !== undefined ? findPart(app.canvasDoc, selected.parts[0]) : undefined;
       if (part) {
         open({ kind: "part", id: part.id }, beside(part), part.at);
         return;

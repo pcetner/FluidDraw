@@ -1,6 +1,6 @@
 // Positions, routes and distances. Pure functions of the document.
 
-import type { TypeContext, Angle, Document, End, EndUse, Part, PartType, Port, Rect, Vec } from "./model";
+import type { TypeContext, Angle, Document, Line, End, EndUse, Part, PartType, Port, Rect, Vec } from "./model";
 import { findJunction, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partType } from "./parts";
 
@@ -368,6 +368,16 @@ function throughBends(a: RouteEnd, bends: readonly Vec[], b: RouteEnd): Vec[] {
     out.push(q);
   }
   return simplify(out);
+}
+
+/** Repair the stored corners when a pipe endpoint moves. */
+export function repairLine(doc: Document, line: Line): Line {
+  if (!line.bends.length) return line;
+  const a = resolveEnd(doc,line.from), b = resolveEnd(doc,line.to);
+  if (!a || !b) return line;
+  const route = fixedRoute(a,line.bends,b);
+  const bends = routeIsBroken(route,a,b) ? [] : route.slice(1,-1);
+  return sameRoute(bends,line.bends) ? line : {...line,bends};
 }
 
 /** The route of a user-routed line, or the plain automatic route, with nothing else on the page. */

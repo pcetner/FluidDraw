@@ -1,3 +1,5 @@
+import { chord, keysFor } from "./commands";
+import { keyHint, options } from "./options";
 // The states bar at the bottom of the page: one tab for each state, the menu
 // of a state, the plus button and Compare. While the page compares two
 // states, the bar has the two states to choose. This file only joins the
@@ -157,7 +159,7 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
       fill: (node, menu) => fillMenu(node, menu, stateMenu(app, id, host)),
     });
     menu?.node.addEventListener("keydown", e => {
-      if (e.key !== "F2") return;
+      if (e.defaultPrevented || !keysFor("rename",options.get().bindings).includes(chord(e))) return;
       e.preventDefault();
       e.stopPropagation();
       startRename(id);
@@ -168,7 +170,7 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
     const all = tabs(app);
     if (renaming && !findState(app.states, renaming.id)) renaming = null;
     const editable = !app.childPath.length;
-    const key = JSON.stringify([all, renaming?.id ?? null, app.loads, editable]);
+    const key = JSON.stringify([all, renaming?.id ?? null, app.loads, editable,options.get().bindings]);
     if (key === tabsKey) return;
     if (tabList.querySelector('[aria-expanded="true"]')) closeMenu(true);
     const shownBefore = tabList.querySelector<HTMLElement>('[aria-selected="true"]')?.dataset.id;
@@ -184,10 +186,10 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
       node.setAttribute("aria-selected", String(tab.shown));
       // The arrow keys move between the tabs, so only the open tab is a stop of the Tab key.
       node.tabIndex = tab.shown ? 0 : -1;
-      const key = tab.number <= 9 ? ` (key ${tab.number})` : "";
-      node.title = `Show the state "${tab.name}"${key}.`;
+      const tip = 'Show the state "'+tab.name+'".';
+      node.title = tab.number <= 9 ? keyHint(("state-"+tab.number) as `state-${1|2|3|4|5|6|7|8|9}`,tip) : tip;
       if (editable && tab.shown) {
-        node.title = `Open the menu for "${tab.name}". Press F2 to rename this state.`;
+        node.title = 'Open the menu for "'+tab.name+'". '+keyHint("rename","Rename this state");
         node.append(icon("down", true));
         node.setAttribute("aria-haspopup", "menu");
         node.setAttribute("aria-expanded", "false");
@@ -202,7 +204,7 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
         if (shown.getAttribute("aria-expanded") !== "true") openStateMenu(tab.id, shown);
       });
       node.addEventListener("keydown", (e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
         e.preventDefault();
         e.stopPropagation();
         step(e.key === "ArrowRight" ? 1 : -1);
@@ -282,14 +284,18 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
   function drawOutlines(): void {
     const before = last;
     last = { loads: app.loads, stateId: app.stateId };
-    if (before.loads !== app.loads || app.compare || app.revisionCompare) { outlines.replaceChildren(); return; }
+    if (before.loads !== app.loads || app.compare || app.revisionCompare || options.get().animation === "off") { outlines.replaceChildren(); return; }
     if (before.stateId === app.stateId) return;
     outlines.replaceChildren();
     if (!findState(app.states, before.stateId)) return;
-    const byPart = new Map(app.doc.parts.map((part) => [part.id, part]));
+    const byPart = new Map(app.canvasDoc.parts.map((part) => [part.id, part]));
+    const sections = new Set<string>();
     for (const change of compareStates(app.states, before.stateId, app.stateId, app.doc.parts, app.doc)) {
-      const part = byPart.get(change.part)!;
-      const outline = symbol(partType(part, app.doc), app.style, change.to, part.angle);
+      const section = app.doc.sections?.find((s) => s.collapsed && s.members.includes(change.part));
+      if (section && sections.has(section.id)) continue;
+      if (section) sections.add(section.id);
+      const part = byPart.get(section?.id ?? change.part)!;
+      const outline = symbol(partType(part, app.canvasDoc), app.style, change.to, part.angle);
       outline.setAttribute("transform", `translate(${part.at.join(" ")}) rotate(${part.angle})`);
       outline.addEventListener("animationend", () => outline.remove());
       outlines.append(outline);
@@ -306,7 +312,7 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
   return {
     switchSelection() {
       const parts = selectedParts(app);
-      if (parts.length === 0) { app.message("Select a part with positions first. Press O to change its position."); return; }
+      if (parts.length === 0) { app.message("Select a part with positions first."); return; }
       tell(switchPositions(app, parts));
     },
     switchPart(id) {

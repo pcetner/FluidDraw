@@ -149,6 +149,9 @@ const turnPart = {...oneOf(op("turn_part", {part:ref, by:turnBy}), op("turn_part
   json:{...op("turn_part",{part:ref, by:optional(turnBy), angle:optional(angle)}).json,
     minProperties:3,maxProperties:3}};
 const specs = {
+  make_section: op("make_section",{id:optional(string),name:optional(string),members:optional(array(ref)),outline:optional(ref),collapsed:optional(boolean)}),
+  set_section: op("set_section",{section:ref,name:optional(string),members:optional(array(ref)),collapsed:optional(boolean),portNames:optional(renamedPorts)}),
+  remove_section: op("remove_section",{section:ref}),
   layout: op("layout", {parts: optional(array(ref)), mode: optional(choice(["tidy","arrange"]))}),
   put_note: op("put_note",{note}),
   add_type: op("add_type", {type: typeDefinition}),

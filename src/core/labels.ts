@@ -60,7 +60,7 @@ const PORT_REACH = 10;
 export const estimateWidth = (text: string, size: number): number => text.length * size * 0.64;
 
 export const LINE_HEIGHT = 1.2;
-export const nameSize = (scale: number): number => Math.min(14, Math.max(11, 11.5 / scale));
+export const nameSize = (scale: number, factor = 1): number => factor * Math.min(14, Math.max(11, 11.5 / scale));
 
 export function wantedNames(doc: Document, names: ReadonlyMap<string, string> | null | undefined,
   size: number, measure = estimateWidth): Wanted[] {
@@ -86,7 +86,47 @@ interface Obstacle { readonly box: Rect; readonly cost: number; readonly part?: 
 // No side is clear: a text over a line or a port can still be read, and a text over a symbol or over another text cannot.
 const BODY_COST = 8, TEXT_COST = 8, LINE_COST = 3, PORT_COST = 2;
 
-export function obstacles(doc: Document): Obstacle[] {
+const CELL = 120;
+/** Finds the boxes near a box without a look at every box of a large drawing. */
+class BoxGrid {
+  private readonly cells = new Map<string, Obstacle[]>();
+  constructor(items: readonly Obstacle[] = []) { for (const item of items) this.add(item); }
+  private *keys(b: Rect): Generator<string> {
+    const x1 = Math.floor(b.x1 / CELL), y1 = Math.floor(b.y1 / CELL);
+    for (let x = Math.floor(b.x0 / CELL); x <= x1; x++) for (let y = Math.floor(b.y0 / CELL); y <= y1; y++) yield x + "," + y;
+  }
+  add(item: Obstacle): void {
+    for (const key of this.keys(item.box)) {
+      const cell = this.cells.get(key);
+      if (cell) cell.push(item); else this.cells.set(key, [item]);
+    }
+  }
+  /** What a text in this box covers, without the body of its own part. */
+  cost(box: Rect, part?: string): number {
+    const seen = new Set<Obstacle>();
+    let sum = 0;
+    for (const key of this.keys(box)) for (const item of this.cells.get(key) ?? []) {
+      if (seen.has(item) || !rectsOverlap(box, item.box)) continue;
+      seen.add(item);
+      if (part === undefined || item.part !== part) sum += item.cost;
+    }
+    return sum;
+  }
+}
+const grids = new WeakMap<readonly Obstacle[], BoxGrid>(), found = new WeakMap<Document, readonly Obstacle[]>();
+const gridOf = (items: readonly Obstacle[]): BoxGrid => {
+  let grid = grids.get(items);
+  if (!grid) grids.set(items, grid = new BoxGrid(items));
+  return grid;
+};
+
+export function obstacles(doc: Document): readonly Obstacle[] {
+  let items = found.get(doc);
+  if (!items) found.set(doc, items = findObstacles(doc));
+  return items;
+}
+
+function findObstacles(doc: Document): Obstacle[] {
   const out: Obstacle[] = [];
   for (const part of doc.parts) {
     out.push({ box: partBounds(part, doc), cost: BODY_COST, part: part.id });
@@ -130,7 +170,7 @@ export function portLabels(doc: Document, part: Part, labels: readonly Label[], 
  */
 export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: LabelMemory = new Map(), fixed?: readonly Obstacle[]): Label[] {
   if (wanted.length === 0) { memory.clear(); return []; }
-  const barriers = fixed ?? obstacles(doc);
+  const barriers = gridOf(fixed ?? obstacles(doc)), texts = new BoxGrid();
   const freeNotes = doc.notes?.length ? doc.notes.filter(n => !layoutGroups(doc).owned.has(n.id)) : [];
   const placed: Label[] = [];
   const next: LabelMemory = new Map();
@@ -140,10 +180,8 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
     const last = memory.get(key);
     const order = ORDER[want.kind];
     const cost = (box: Rect): number => {
-      let sum = 0;
-      for (const item of barriers) if (item.part !== want.part.id && rectsOverlap(box, item.box)) sum += item.cost;
+      let sum = barriers.cost(box, want.part.id) + texts.cost(box);
       if (want.kind === "name") for (const note of freeNotes) if (noteCoversName(note,box)) sum += TEXT_COST;
-      for (const other of placed) if (rectsOverlap(box, grow(other.box, CLEAR))) sum += TEXT_COST;
       return sum;
     };
     let best: { side: LabelSide; box: Rect; cost: number } | undefined;
@@ -158,6 +196,7 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
     }
     if (!best) continue;
     next.set(key, best.side);
+    texts.add({ box: grow(best.box, CLEAR), cost: TEXT_COST });
     placed.push({ part: want.part.id, kind: want.kind, text: want.text, side: best.side, box: best.box });
   }
   memory.clear();

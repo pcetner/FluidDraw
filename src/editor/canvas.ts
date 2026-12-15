@@ -1,10 +1,13 @@
+import { dragPoint } from "./snap";
 // Pointer and wheel input on the drawing area: what a press starts, what a
 // click selects or connects, hover marks, pan, zoom and the selection box.
 
+import { sectionLayout } from "../core/section";
+import { collapseSections, updateSection } from "./section-actions";
 import { legacyTank, nearestTankPort } from "../core/part-geometry";
 import { configurePart } from "../core/part-settings";
 import { noteBounds, replaceNote, resizeNote } from "../core/notes";
-import { rotate, snapPoint, sub, turn } from "../core/geometry";
+import { rotate, sub, turn } from "../core/geometry";
 import type { Rect, Vec } from "../core/model";
 import { builtInType, findLine } from "../core/model";
 import { resetRoute } from "../core/edit";
@@ -43,6 +46,7 @@ interface Press {
   /** The connection that was pending at the press. */
   readonly pending: Pending | null;
   readonly copy: App["copy"];
+  readonly resize?: string;
 }
 
 interface Raw { readonly client: Vec; readonly alt: boolean; readonly shift: boolean }
@@ -82,7 +86,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   }
 
   function idsIn(rect: Rect): string[] {
-    const doc = app.doc;
+    const doc = app.canvasDoc;
     return [
       ...(doc.notes ?? []).filter(n => {
         const b = noteBounds(n);
@@ -114,29 +118,41 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
 
   function dragSelection(p: Press, id: string, anchor: { kind: "part" | "junction"; id: string } | null): Gesture {
     if (!app.selection.has(id)) app.select(p.shift ? [...app.selection, id] : [id]);
-    return moveGesture(app, p.page, app.selected(), anchor);
+    return moveGesture(app, p.page, app.selected(app.selection,app.canvasDoc), anchor);
   }
 
   function startGesture(p: Press): Gesture {
     const hit = p.hit;
     if (p.button === 1 || app.childPath.length) return panGesture(p.client);
-    const block=hit.kind==="part" && app.doc.parts.find(part=>part.id===hit.id);
+    if (p.resize) {
+      const id = p.resize, base = app.doc, {box} = sectionLayout(base).sections.get(id)!;
+      let next = base;
+      return {cursor:"nwse-resize",update(pointer) {
+        const [x,y] = dragPoint(sub(pointer.page,box.at),pointer.alt);
+        next = updateSection(base,id,{box:{at:box.at,width:Math.max(20,2*Math.abs(x)),height:Math.max(20,2*Math.abs(y))}});
+        app.show(next);
+      },finish() {app.commit(next,[id]);}};
+    }
+    const block=hit.kind==="part" && app.canvasDoc.parts.find(part=>part.id===hit.id);
     if (block && isUse(block) && insidePart(block,p.page)) return panGesture(p.client);
+    if (hit.kind === "port" && app.doc.sections?.some(s => s.id === hit.part)) {
+      app.message(refusals["section-port"]); return {update(){},finish(){}};
+    }
     switch (hit.kind) {
       case "note": {
-        const base = app.doc, note = base.notes!.find(n => n.id === hit.id)!;
+        const base = app.canvasDoc, note = base.notes!.find(n => n.id === hit.id)!;
         if (hit.handle === undefined) return dragSelection(p,hit.id,null);
         const handle = hit.handle;
         let next = base;
         return {cursor:"crosshair", update(pointer) {
-          next = replaceNote(base,resizeNote(note,handle,pointer.alt ? pointer.page : snapPoint(pointer.page)));
+          next = replaceNote(base,resizeNote(note,handle,dragPoint(pointer.page,pointer.alt)));
           app.show(next);
         }, finish() { app.commit(next); }};
       }
       case "loose": return looseEndGesture(app, hit.line, hit.which);
       case "port": {
         // A one-port part keeps one line: a drag from its port moves that line.
-        const base = app.doc, part = base.parts.find(p => p.id === hit.part);
+        const base = app.canvasDoc, part = base.parts.find(p => p.id === hit.part);
         if (part && builtInType(part.type,base) === "tank" && app.selection.has(part.id)) {
       const tank = part.tank ?? legacyTank;
           let next = base;
@@ -148,7 +164,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
           }, finish() {app.commit(next);}};
         }
         const own = { part: hit.part, port: hit.port };
-        const move = lineToMove(app.doc, own);
+        const move = lineToMove(app.canvasDoc, own);
         if (move) return reconnectGesture(app, move.line, move.which, hit.at);
         return connectGesture(app, own, hit.at);
       }
@@ -193,6 +209,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     }
     // A plain click on a dot starts a connection. The click that stopped one does not start the next.
     const dot = p.pending || p.shift ? null : dotOf(hit);
+    if (hit.kind === "port" && app.doc.sections?.some(s => s.id === hit.part)) { app.message(refusals["section-port"]); return; }
     if (dot) startConnection(dot);
     // A plain click on a port leaves the selection as it is.
     if (hit.kind === "port" && !p.shift) { lastClick = null; return; }
@@ -209,13 +226,14 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     if (again && hit.kind === "note") {
       requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("#note-text")?.focus());
     } else if (again && hit.kind === "part") {
-      options.partDoubleClick?.(id);
+      if (app.doc.sections?.some(s => s.id === id)) collapseSections(app,false,id);
+      else options.partDoubleClick?.(id);
     } else if (again) {
-      const line = findLine(app.doc, id);
-      if (line && line.bends.length > 0) app.commit(resetRoute(app.doc, id));
+      const line = findLine(app.canvasDoc, id);
+      if (line && line.bends.length > 0) app.commit(resetRoute(app.canvasDoc, id));
       else app.message("This line already has the automatic route.");
     } else if (hit.kind==="part" && !p.shift) {
-      const use=app.doc.parts.find(part=>part.id===id);
+      const use=app.canvasDoc.parts.find(part=>part.id===id);
       if (use && isUse(use)) app.childFocus=insidePart(use,p.page);
     }
   }
@@ -224,13 +242,13 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
 
   /** The pending connection. It stops if the document is no longer the one it started from. */
   function livePending(): Pending | null {
-    if (app.pending && app.pending.doc !== app.doc) app.cancelPending();
+    if (app.pending && app.pending.doc !== app.canvasDoc) app.cancelPending();
     return app.pending;
   }
 
   /** The first click: the line follows the pointer from this dot until the next click. */
   function startConnection(start: Dot): void {
-    app.pending = startPending(app.doc, start);
+    app.pending = startPending(app.canvasDoc, start);
     wasPending = true;
     drawn = null;
     app.invalidate();
@@ -290,12 +308,12 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   function showArmed(p: Pointer): void {
     if (!app.armed) return;
     if (typeof app.armed === "object" && "note" in app.armed) {
-      const note = {...app.armed.note, at:p.alt ? p.page : snapPoint(p.page)};
-      app.show({...app.doc,notes:[...app.doc.notes ?? [],note]});
+      const note = {...app.armed.note, at:dragPoint(p.page,p.alt)};
+      app.show({...app.canvasDoc,notes:[...app.canvasDoc.notes ?? [],note]});
       return;
     }
     const type = typeof app.armed === "string" ? app.armed : app.armed.type;
-    const doc = typeof app.armed === "string" ? app.doc : app.armed.doc;
+    const doc = typeof app.armed === "string" ? app.canvasDoc : app.armed.doc;
     if (!armed || armed.part.doc !== doc || armed.part.type !== type) armed = { part: newPart(app,type,doc), plan: null };
     armed.plan = armed.part.plan(p.page, p.alt);
     app.show(armed.plan.preview, { ...armed.plan.overlay, ghosts: [armed.part.id] });
@@ -314,14 +332,14 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     armed = null;
     app.armed = null;
     app.show(null);
-    if (placed?.plan) app.commit(placed.plan.commit(), [placed.part.id]);
+    if (placed?.plan) app.commitDrop(placed.plan.commit(), [placed.part.id], [placed.part.id]);
   }
 
   // ---------------------------------------------------------------- hover
 
   function hover(p: Pointer): void {
     if (app.revisionCompare) { canvas.style.cursor = "default"; return; }
-    const doc = app.doc;
+    const doc = app.canvasDoc;
     const hit = hitTest(doc, p.page, app.view.scale, app.labels, app.selection);
     const reach = PORT_HINT_REACH / app.view.scale;
     const dots = app.copy ? [] : doc.parts
@@ -340,7 +358,10 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       : "default";
     // The item under the pointer has the colour of the selection. A port belongs to its part, and a loose end to its line.
     const under = hit.kind === "port" ? hit.part : hit.kind === "loose" ? hit.line : hit.kind === "empty" ? null : hit.id;
-    const key = cursor + (under ?? "") + JSON.stringify(dots);
+    const section = app.doc.sections?.length ? [...sectionLayout(app.doc).sections.values()].find(info =>
+      !info.section.collapsed && !info.section.outline && inRect(p.page,info.footprint)) : undefined;
+    app.hoverSection = section?.section.id ?? null;
+    const key = cursor + (under ?? "") + (app.hoverSection ?? "") + JSON.stringify(dots);
     if (key === hoverKey) return;
     hoverKey = key;
     app.hover = under;
@@ -350,12 +371,18 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
 
   function clearHover(): void {
     hoverKey = "";
-    app.hover = null;
+    app.hover = null; app.hoverSection = null;
     if (!runner.running) app.show(null); else app.invalidate();
   }
 
   // --------------------------------------------------------------- events
 
+  canvas.addEventListener("keydown",e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const id = e.target instanceof Element && e.target.closest("[data-section-toggle]")?.getAttribute("data-section-toggle");
+    const section = id && app.doc.sections?.find(s => s.id === id);
+    if (section) { e.preventDefault(); collapseSections(app,!section.collapsed,section.id); }
+  });
   canvas.addEventListener("pointerdown", (e) => {
     // A new press replaces a press that never got its release, for example after the window lost focus.
     if (runner.running || (e.button !== 0 && e.button !== 1)) return;
@@ -363,11 +390,20 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     // The shortcuts now apply to the page, so a button must not keep the focus.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     const p = runner.pointer(rawOf(e));
+    const target = e.target instanceof Element ? e.target : null;
+    const toggle = target?.closest("[data-section-toggle]")?.getAttribute("data-section-toggle");
+    const outline = target?.closest("[data-section-outline]")?.getAttribute("data-section-outline");
+    if (e.button === 0 && !app.armed && (toggle || outline)) {
+      const s = app.doc.sections?.find(s => s.id === (toggle ?? outline));
+      if (s && toggle) collapseSections(app,!s.collapsed,s.id);
+      else if (s) app.select([s.id]);
+      return;
+    }
     capturePointer(canvas, e.pointerId);
     press = {
       pointerId: e.pointerId, button: e.button, client: p.client, page: p.page, shift: e.shiftKey,
-      hit: e.button === 0 && !app.armed ? hitTest(app.doc, p.page, app.view.scale, app.labels, app.selection) : { kind: "empty" },
-      pending: livePending(), copy: app.copy,
+      hit: e.button === 0 && !app.armed ? hitTest(app.canvasDoc, p.page, app.view.scale, app.labels, app.selection) : { kind: "empty" },
+      pending: livePending(), copy: app.copy, resize:target?.getAttribute("data-section-resize") ?? undefined,
     };
     track(rawOf(e));   // a tap has no hover before it
   });
@@ -418,7 +454,9 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     // No menu during a drag or while a part waits for its place.
     if (runner.running || press || app.armed || app.copy) return;
     const p = runner.pointer(rawOf(e));
-    options.contextMenu?.(hitTest(app.doc, p.page, app.view.scale, app.labels, app.selection), p);
+    const id = e.target instanceof Element && e.target.closest("[data-section-outline],[data-section-toggle]");
+    if (id) { options.contextMenu?.({kind:"part",id:id.getAttribute("data-section-outline") ?? id.getAttribute("data-section-toggle")!},p); return; }
+    options.contextMenu?.(hitTest(app.canvasDoc, p.page, app.view.scale, app.labels, app.selection), p);
   });
 
   // Alt switches the snapping of a pending connection off and on with no pointer move.

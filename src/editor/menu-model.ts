@@ -1,7 +1,10 @@
+import { keyText } from "./options";
 // The menus as data: what each menu lists, and what each line does. The page
 // draws a menu from these lists (overlay-ui.ts). Nothing here knows the
 // markup, so tests can read a menu and run its commands.
 
+import { canPaste, copySelection, duplicateSection, paste } from "./clipboard";
+import { collapseSections, makeSection, selectedOutline, selectedSection, ungroup } from "./section-actions";
 import type { PartTypeId, Role, Vec } from "../core/model";
 import { groupsOf, typesIn } from "../core/parts";
 import { deleteSelection, selectAll, turnSelection } from "./actions";
@@ -110,15 +113,25 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
   const selected = app.selected();
   const tidy: Entry[] = selected.parts.length && host.tidy ? [{kind:"item", id:"tidy", label:"Tidy the layout", run:() => host.tidy!(selected.parts)}] : [];
   if (selected.parts.length && host.arrange) tidy.push({kind:"item",id:"arrange",label:"Arrange again from the start",run:() => host.arrange!(selected.parts)});
-  const remove: Entry = { kind: "item", id: "delete", label: "Delete", icon: "trash", keys: "Delete", run: () => deleteSelection(app) };
+  const remove: Entry = { kind: "item", id: "delete", label: "Delete", icon: "trash", keys: keyText("delete"), run: () => deleteSelection(app) };
   const route = (): Entry => {
-    const own = hasOwnRoute(app.doc, selected.lines);
+    const own = hasOwnRoute(app.canvasDoc, selected.lines);
     return {
       kind: "item", id: "auto-route", label: "Automatic route", icon: "line", disabled: !own,
       help: own ? "Remove the corners that you made. FluidDraw finds the route again." : "This line already has the automatic route.",
       run: () => { autoRoute(app, selected.lines); },
     };
   };
+  const note = selectedOutline(app);
+  const owner = selectedSection(app) ?? app.doc.sections?.find(s => s.outline && s.outline === note?.id || target.kind === "part" && s.members.includes(target.id));
+  const toggle: Item | undefined = owner && {kind:"item",id:"toggle-section",label:owner.collapsed ? "Open section" : "Collapse section",
+    run:() => collapseSections(app,!owner.collapsed,owner.id)};
+  if (selectedSection(app) && owner && toggle) return [toggle,
+    {kind:"item",id:"copy-section",label:"Copy section", keys:keyText("copy-parts"),run:() => { copySelection(app); }},
+    {kind:"item",id:"duplicate-section",label:"Duplicate section",keys:keyText("duplicate-section"),run:() => { duplicateSection(app); }},
+    {kind:"item",id:"ungroup",label:"Ungroup",run:() => ungroup(app,owner)},remove];
+  const commands: Entry[] = toggle ? [toggle] : selected.parts.length || note ? [{kind:"item",id:"make-section",keys:keyText("make-section"),
+    label:note ? "Make section from this outline" : "Make section",run:() => makeSection(app)}] : [];
   switch (target.kind) {
     case "part": {
       const entries: Entry[] = [];
@@ -133,30 +146,31 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
         }, separator);
       }
       entries.push(
-        { kind: "item", id: "turn-right", label: "Turn right", icon: "turnr", keys: "]", run: () => turnSelection(app, 90) },
-        { kind: "item", id: "turn-left", label: "Turn left", icon: "turnl", keys: "[", run: () => turnSelection(app, -90) },
+        { kind: "item", id: "turn-right", label: "Turn right", icon: "turnr", keys: keyText("turn-right"), run: () => turnSelection(app, 90) },
+        { kind: "item", id: "turn-left", label: "Turn left", icon: "turnl", keys: keyText("turn-left"), run: () => turnSelection(app, -90) },
       );
       if (selected.lines.length > 0) entries.push(route());
       if (host.editSymbol && app.selection.size === 1) entries.push({ kind:"item", id:"edit-symbol", label:"Edit symbol", icon:"pen", run:()=>host.editSymbol!(target.id) });
-      entries.push(...tidy, separator, remove);
+      entries.push(...commands,...tidy, separator, remove);
       return entries;
     }
     case "line":
       return [
-        ...(app.selection.size === 1 ? [{ kind: "item", id: "copy-line-data", label: "Copy line data", icon: "copy", keys: "Ctrl+Shift+C", run: () => { startCopy(app); } } as const] : []),
+        ...(app.selection.size === 1 ? [{ kind: "item", id: "copy-line-data", label: "Copy line data", icon: "copy", keys: keyText("copy-line-data"), run: () => { startCopy(app); } } as const] : []),
         route(),
         { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", help: "Put a part into this line", items: partItems(app, at) },
         ...tidy, separator, remove,
       ];
     case "note": case "junction":
-      return [...tidy, remove];
+      return [...commands,...tidy, remove];
     case "empty": {
       const empty = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length + (app.doc.notes?.length ?? 0) === 0;
       return [
         { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", items: partItems(app, at) },
         separator,
-        { kind: "item", id: "select-all", label: "Select all", icon: "select", keys: "Ctrl+A", disabled: empty, run: () => selectAll(app) },
-        { kind: "item", id: "fit", label: "Fit the drawing", icon: "search", keys: "F", run: () => host.fit() },
+        ...(canPaste(app) ? [{kind:"item",id:"paste",label:"Paste",keys:keyText("paste-parts"),run:() => { paste(app); }} as const] : []),
+        { kind: "item", id: "select-all", label: "Select all", icon: "select", keys: keyText("select-all"), disabled: empty, run: () => selectAll(app) },
+        { kind: "item", id: "fit", label: "Fit the drawing", icon: "search", keys: keyText("fit"), run: () => host.fit() },
       ];
     }
   }
@@ -182,7 +196,7 @@ function hasTimedLevel(drawing: Pick<Drawing,"states"|"doc">, state: string): bo
 export function stateMenu(app: App, id: string, host: StateHost): Entry[] {
   const commands = tabCommands(app, id);
   const entries: Entry[] = [
-    { kind: "item", id: "rename", label: "Rename", icon: "pen", keys: "F2", run: () => host.rename(id) },
+    { kind: "item", id: "rename", label: "Rename", icon: "pen", keys: keyText("rename"), run: () => host.rename(id) },
     {
       kind: "item", id: "duplicate", label: "Duplicate", icon: "copy",
       run: () => { const copy = duplicate(app, id); if (copy) host.say(`Made "${copy.name}", a copy of the state.`); },
@@ -206,6 +220,7 @@ export function stateMenu(app: App, id: string, host: StateHost): Entry[] {
 // ---------------------------------------------------------------- main menu
 
 export interface MainHost {
+  sections?(collapsed: boolean): void;
   tidy?(): void;
   arrange?(): void;
   newDrawing(): void;
@@ -225,12 +240,14 @@ export interface MainHost {
 export function mainMenu(host: MainHost): Entry[] {
   return [
     { kind: "item", id: "new", label: "New drawing", icon: "file", run: () => host.newDrawing() },
-    { kind: "item", id: "open", label: "Open file", icon: "open", keys: "Ctrl+O", run: () => host.openFile() },
+    { kind: "item", id: "open", label: "Open file", icon: "open", keys: keyText("open"), run: () => host.openFile() },
+    ...(host.sections ? [{kind:"item",id:"collapse-all",label:"Collapse all sections",run:() => host.sections!(true)},
+      {kind:"item",id:"open-all",label:"Open all sections",run:() => host.sections!(false)}] as const : []),
     ...(host.tidy ? [{kind:"item", id:"tidy", label:"Tidy the layout", run:host.tidy} as const] : []),
     ...(host.arrange ? [{kind:"item", id:"arrange", label:"Arrange again from the start", run:host.arrange} as const] : []),
     separator,
     { kind: "item", id: "settings", label: "Drawing settings", icon: "gear", run: () => host.settings() },
-    { kind: "item", id: "shortcuts", label: "Shortcuts", icon: "keys", keys: "?", run: () => host.shortcuts() },
+    { kind: "item", id: "shortcuts", label: "Shortcuts", icon: "keys", keys: keyText("shortcuts"), run: () => host.shortcuts() },
     {
       kind: "item", id: "names", label: host.namesShown ? "Hide the part names" : "Show the part names", icon: "text",
       help: host.namesShown ? "Hide the names of the parts on the drawing. The panels still show them." : "Show the name of each part beside its symbol.",
@@ -239,61 +256,3 @@ export function mainMenu(host: MainHost): Entry[] {
     { kind: "item", id: "theme", label: host.dark ? "Light theme" : "Dark theme", icon: "theme", run: () => host.theme() },
   ];
 }
-
-// ---------------------------------------------------------------- shortcuts
-
-/** The keys and mouse actions, as the shortcuts window lists them. */
-export const SHORTCUTS: readonly (readonly [string, string])[] = [
-  ["Copy line data", "Ctrl + Shift + C"],
-  ["Save a revision", "Ctrl + Alt + S"],
-  ["Move a part", "Drag"],
-  ["Draw a line", "Drag from a dot"],
-  ["Connect two dots", "Click, then click"],
-  ["Connect a loose end", "Drag the amber dot"],
-  ["Move a line segment", "Drag the line"],
-  ["Automatic route", "Double-click a line"],
-  ["Change a part's position", "O or double-click the part"],
-  ["Show system state 1 to 9", "1 to 9"],
-  ["Find in the schematic", "Ctrl + F or Ctrl + K"],
-  ["Move through Find results", "Up or down arrow"],
-  ["Open the marked result", "Enter"],
-  ["Open the selected child schematic", "Enter"],
-  ["Close Find and restore the view", "Esc"],
-  ["Follow a connection", "Ctrl + arrow"],
-  ["Next or previous system state", "Alt + arrow"],
-  ["Open the state menu", "Click the open state or right-click any state"],
-  ["Rename the open state", "F2"],
-  ["Add to the selection", "Shift + click"],
-  ["Select with a box", "Shift + drag"],
-  ["Select all", "Ctrl + A"],
-  ["Copy and paste selected parts", "Ctrl + C / V"],
-  ["Menu for the selection", "Right-click"],
-  ["Pan", "Drag the page"],
-  ["Pan sideways", "Shift + wheel"],
-  ["Zoom", "Wheel"],
-  ["Fit the drawing", "F"],
-  ["No snapping", "Hold Alt"],
-  ["Turn", "[ and ]"],
-  ["Delete", "Delete"],
-  ["Undo", "Ctrl + Z"],
-  ["Redo", "Ctrl + Shift + Z"],
-  ["Download", "Ctrl + S"],
-  ["Open a file", "Ctrl + O"],
-  ["Parts library", "P"],
-  ["Show or hide the flow", "W"],
-  ["Hide all bars", "Ctrl + \\"],
-  ["Shortcuts", "?"],
-  ["Close or cancel", "Esc"],
-];
-
-export const SYMBOL_SHORTCUTS: readonly (readonly [string,string])[] = [
-  ["Select, line, rectangle, circle", "V, L, R, C"],
-  ["Arc, polygon, text, port", "A, G, T, P"],
-  ["Finish a symbol outline", "Enter or double-click"],
-  ["Move a symbol point or selection", "Arrow / Shift + arrow"],
-  ["Copy, paste, duplicate in a symbol", "Ctrl + C / V / D"],
-  ["Pan the symbol grid", "Space + drag or middle drag"],
-  ["Save the symbol", "Ctrl + S"],
-  ["Undo and redo", "Ctrl + Z / Ctrl + Shift + Z"],
-  ["End the tool, clear the selection, then close", "Esc"],
-];

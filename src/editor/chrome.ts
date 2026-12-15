@@ -1,3 +1,6 @@
+import { applyAppearance, keyHint, keyText, options } from "./options";
+import { byCommand } from "./commands";
+import type { CommandId } from "./commands";
 // The frame of the page: undo and redo in the top bar, the messages, the zoom
 // buttons, the colour theme, Ctrl+\ that hides every bar, and the hints for
 // an empty drawing and for a connection in progress.
@@ -9,14 +12,12 @@ import { button, byId, element } from "./dom";
 import type { IconName } from "./icons";
 import { icon, iconButton } from "./icons";
 import { fitRoom, zoomText } from "./layout";
+import type { Size } from "./layout";
 import { flowMessage, pageFlow } from "./flow-actions";
 import { closeMenu, openWindow } from "./overlay-ui";
 
 const MESSAGE_MS = 2600;
 const NOTICE_MS = 9000;
-const THEME_KEY = "fluiddraw-theme";
-const NAMES_KEY = "fluiddraw-names";
-const FLOW_KEY = "fluiddraw-flow";
 
 /** A message that stays until its time is over or until it is closed. */
 export interface Notice { close(): void }
@@ -53,11 +54,16 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     node.prepend(icon(node.dataset.icon as IconName, node.dataset.small !== undefined));
   }
 
+  // A read of the size makes the browser lay out the page, so it happens only after a change.
+  let size: Size | undefined;
+  const forget = () => { size = undefined; };
+  window.addEventListener("resize", forget);
+  new ResizeObserver(forget).observe(stage);
   const page: Page = {
-    size: () => ({ w: stage.clientWidth, h: stage.clientHeight }),
+    size: () => size ??= { w: stage.clientWidth, h: stage.clientHeight },
     room: (properties = false) => fitRoom({
       properties,
-      width: stage.clientWidth,
+      width: page.size().w,
       hidden: document.body.classList.contains("bare"),
       library: !app.childPath.length && !document.body.classList.contains("no-library"),
     }),
@@ -119,35 +125,26 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     return { close };
   };
 
-  // Theme: dark until the menu changes it. The browser keeps the choice.
   const root = document.documentElement;
-  const dark = (): boolean => root.dataset.theme !== "light";
-  let saved: string | null = null;
-  try { saved = localStorage.getItem(THEME_KEY); } catch { /* storage is off: use dark */ }
-  root.dataset.theme = saved === "light" ? "light" : "dark";
-  const toggleTheme = (): void => {
-    root.dataset.theme = dark() ? "light" : "dark";
-    try { localStorage.setItem(THEME_KEY, dark() ? "dark" : "light"); } catch { /* the choice lasts until a reload */ }
-  };
-
-  // The names of the parts on the drawing: shown until the menu hides them. The browser keeps the choice,
-  // because it is a way to look at a drawing and not a fact of the drawing.
-  try { app.showNames = localStorage.getItem(NAMES_KEY) !== "hidden"; } catch { /* storage is off: show the names */ }
-  const toggleNames = (): void => {
-    app.showNames = !app.showNames;
-    try { localStorage.setItem(NAMES_KEY, app.showNames ? "shown" : "hidden"); } catch { /* the choice lasts until a reload */ }
-    app.message(app.showNames ? "The drawing shows the names of the parts." : "The names of the parts are hidden. The main menu shows them again.");
-    app.invalidate();
-  };
-
-  // The flow in the pipes: hidden until the button shows it.
+  const dark = () => root.dataset.theme !== "light";
+  const toggleTheme = () => options.set({theme:dark() ? "light" : "dark"});
   const flowButton = byId<HTMLButtonElement>("flow-button");
-  try { app.showFlow = localStorage.getItem(FLOW_KEY) === "shown"; } catch { /* storage is off: hide the flow */ }
-  const toggleFlow = (): void => {
-    app.showFlow = !app.showFlow;
-    try { localStorage.setItem(FLOW_KEY, app.showFlow ? "shown" : "hidden"); } catch { /* the choice lasts until a reload */ }
-    if (app.showFlow) notice(flowMessage(app.file(), pageFlow(app)));
+  applyAppearance(() => {
+    app.showNames = options.get().names;
+    app.showFlow = options.get().flow;
+    for (const node of document.querySelectorAll<HTMLElement>("[data-shortcut]")) {
+      const id = node.dataset.shortcut as CommandId;
+      node.title = keyHint(id,node.dataset.tip ?? byCommand.get(id)!.name);
+    }
     app.invalidate();
+  });
+  const toggleNames = (): void => {
+    options.set({names:!app.showNames});
+    app.message(app.showNames ? "The drawing shows the names of the parts." : "The names of the parts are hidden.");
+  };
+  const toggleFlow = (): void => {
+    options.set({flow:!app.showFlow});
+    if (app.showFlow) notice(flowMessage(app.file(),pageFlow(app)));
   };
   flowButton.addEventListener("click", toggleFlow);
 
@@ -155,7 +152,7 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
   const toggleBars = (): void => {
     closeMenu();
     const bare = document.body.classList.toggle("bare");
-    if (bare) app.message("The bars are hidden. Press Ctrl+\\ to show them again.");
+    if (bare) app.message("The bars are hidden. Press "+keyText("bars")+" to show them again.");
     else toast.hidden = true;
     app.invalidate();
   };
@@ -174,8 +171,10 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     empty.hidden = !!app.revisionCompare || !blank || app.busy || app.preview !== null || app.pending !== null || app.armed !== null
       || document.body.classList.contains("loading");
     // A hint while a connection or a part waits for the next click.
-    const hint = app.pending ? "Click another dot or a line to connect. Press Esc to stop."
-      : app.armed ? "Click the drawing to place the selected item. Press Esc to stop." : "";
+    const cancel = keyText("cancel");
+    const stop = cancel ? " Press "+cancel+" to stop." : "";
+    const hint = app.pending ? "Click another dot or a line to connect."+stop
+      : app.armed ? "Click the drawing to place the selected item."+stop : "";
     if (status.textContent !== hint) status.textContent = hint;
     status.hidden = hint === "";
     stage.classList.toggle("armed", app.armed !== null);

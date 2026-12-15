@@ -1,3 +1,4 @@
+import { keyText } from "./options";
 import { add, distance, grow, inRect, rectOf, rotate, same, sub } from "../core/geometry";
 import { positionPaths } from "../core/names";
 import { equalData } from "../core/json";
@@ -109,7 +110,10 @@ export class SymbolTools {
       case "rectangle": return this.points.length ? "Click the opposite corner." : "Drag a rectangle or click its first corner.";
       case "circle": return this.points.length ? "Click the edge of the circle." : "Drag from the center or click the center first.";
       case "arc": return ["Click the start of the arc.", "Click the end of the arc.", "Click a point on the curve, away from the straight line."][this.points.length]!;
-      default: return this.points.length ? "Click the next point, click the first point to close, or press Enter to finish." : "Click the first point.";
+      default: {
+        const key = keyText("symbol-finish");
+        return this.points.length ? "Click the next point or click the first point to close."+(key ? " Press "+key+" to finish." : "") : "Click the first point.";
+      }
     }
   }
 

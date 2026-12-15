@@ -8,7 +8,8 @@ import { showItem } from "./actions";
 import { write } from "../core/file";
 import type { Document, Vec } from "../core/model";
 import { pageFlow } from "./flow-actions";
-import { findState, levelsIn } from "../core/states";
+import { findState, levelEntry, levelsIn } from "../core/states";
+import { isSectionBox, sectionSource } from "../core/section";
 import { partNames } from "../core/names";
 import { App } from "./app";
 import { installCanvas } from "./canvas";
@@ -52,14 +53,21 @@ app.draw(() => {
   const review = app.revisionCompare, shown = review?.after;
   const state = review ? review.state || shown!.states[0]!.id : app.stateId;
   const states = shown?.states ?? app.states;
+  const sectionPosition = (id: string) => {
+    const members = state === app.states[0]!.id ? undefined : app.doc.sections?.find(s => s.id === id)?.members;
+    return {position:"",role:"none",set:!!members?.some(m => Object.hasOwn(app.state.set,m) || levelEntry(app.state.levels,m) !== undefined)} as const;
+  };
+  // A collapsed section hides its parts, but Compare counts them.
+  const whole = sectionSource(app.shown) ?? app.shown, drawn = new Map(app.shown.parts.map(p => [p.id,p]));
+  const parts = whole === app.shown ? whole.parts : whole.parts.map(p => drawn.get(p.id) ?? p);
   app.labels = render(layers, {
     state,childFocus:app.childFocus,replay:app.levelReplay,
     levels:levelsIn(states,state),setLevels:state === states[0]!.id ? undefined : findState(states,state)?.levels,
     revision: review,
     doc: shown?.doc ?? app.shown, style: shown?.style ?? app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
-    hover: review ? null : app.hover, found: app.found, overlay: app.overlay, view: app.view,
-    position: (part) => shownPosition(states, state, part, shown?.doc ?? app.shown),
-    differences: comparison(app, app.shown.parts, app.shown)?.differences ?? null,
+    hover: review ? null : app.hover, hoverSection:app.hoverSection, found: app.found, overlay: app.overlay, view: app.view,
+    position: (part) => isSectionBox(part) ? sectionPosition(part.id) : shownPosition(states, state, part, shown?.doc ?? app.shown),
+    differences: comparison(app, parts, whole)?.differences ?? null,
     // The names are those of the committed drawing, so no name changes in the middle of a drag.
     names: app.showNames ? partNames(shown?.doc ?? app.doc, shown ?? app.names) : null,
     // The flow is that of the committed drawing, so a drag does not calculate it again.
@@ -74,8 +82,8 @@ app.view = fitView(undefined, chrome.page.size(), chrome.page.room());
 const states = installStates(app, chrome);
 installSide(app, { page: chrome.page, tell: states.tell, notice: chrome.notice });
 const files = installFiles(app, runner, chrome, browserStore());
-installChildren(app,chrome,files.drawings);
-installRevisions(app, chrome, files, runner);
+const children = installChildren(app,chrome,files.drawings);
+const revision = installRevisions(app, chrome, files, runner);
 const menus = installMenus(app, stage, chrome, files, states);
 installCanvas(app, runner, stage, canvas, { partDoubleClick: (id) => {
   const part = app.doc.parts.find(p => p.id === id);
@@ -85,7 +93,7 @@ installCanvas(app, runner, stage, canvas, { partDoubleClick: (id) => {
   if (partner) showItem(app,chrome.page,partner.id);
   else states.switchPart(id);
 }, contextMenu: menus.context });
-installKeys(app, runner, { chrome, states, library, menus });
+installKeys(app, runner, { chrome, states, library, menus, files, children, revision });
 app.invalidate();
 
 if (import.meta.env.DEV) {

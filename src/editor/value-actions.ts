@@ -1,3 +1,4 @@
+import { defaultUnit } from "./options";
 import type { Document, Line, Selection } from "../core/model";
 import { builtInType, findLine } from "../core/model";
 import type { Drawing } from "../core/states";
@@ -73,7 +74,7 @@ export interface Draft {
 }
 export function draftFor(doc: Document, key: Field, original?: ValueEntry, index = 0): Draft {
   const parsed = original && unitField(key) && readValue(original.value, key, undefined, pressureOf(doc));
-  const unit = parsed && parsed.ok ? parsed.value.unit : key === "size" ? "in" : key === "length" ? "ft" : unitField(key) ? "psig" : undefined;
+  const unit = parsed && parsed.ok ? parsed.value.unit : unitField(key) ? defaultUnit(key) : undefined;
   const text = parsed && parsed.ok ? parsed.value.value : original?.value ?? "";
   return { text, initialText: text, unit, initialUnit: unit, marks: original?.marks ?? [], original, originalIndex: original ? index : undefined };
 }

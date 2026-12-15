@@ -55,7 +55,7 @@ export const tools = {
     await save(dest, text, {newFile: true});
     return {text: `Created "${file.title}" at ${dest}.`};
   }),
-  describe_schematic: tool("Read parts, lines and states. Set flow to a state name or true for default-state flow as JSON.",
+  describe_schematic: tool("Read parts, lines, states and sections. Set flow to a state name or true for default-state flow as JSON.",
   object({path,flow:optional(oneOf(boolean,string))}), async (files, args) => {
     const {file, message} = await files.load(args.path);
     if (args.flow === true || typeof args.flow === "string") {
@@ -90,6 +90,7 @@ export const tools = {
           const line = findLine(doc, id)!;
           return `Line ${id}: ${endName(result.file, line.from)} to ${endName(result.file, line.to)}`;
         }
+        if (kind === "section") return `Added section "${name}" (${id}).`;
         if (kind === "note") return "Added " + name.toLowerCase() + " " + id + ".";
         if (kind === "type") return `Part type ${id} is named "${name}".`;
         if (kind === "junction") return `Junction ${id} at (${findJunction(doc, id)!.at.join(", ")})`;
@@ -102,7 +103,7 @@ export const tools = {
     });
   }),
   render_schematic: tool("Export SVG, PDF drawing sheets, or an exchange file with notes.",
-    object({path, state: optional(string), theme: optional(choice(["light", "dark"])), flow: optional(choice(["hide", "show"])), out: optional(path), ...exchangeOptions}), async (files, args) => {
+    object({path, state: optional(string), theme: optional(choice(["light", "dark"])), flow: optional(choice(["hide", "show"])), sections:optional(choice(["open","saved"])), out: optional(path), ...exchangeOptions}), async (files, args) => {
       const {file} = await files.load(args.path);
       if (args.format !== "pdf" && (args.states !== undefined || args.paper !== undefined))
         throw new Usage("Choose PDF to use paper or states.");
@@ -110,7 +111,7 @@ export const tools = {
       let state;
       try { state = args.state === undefined ? file.states[0]! : stateRef(file, args.state); }
       catch (e) { throw new Usage((e as Error).message); }
-      const svg = renderSvg(file, state.id, args.theme,args.units,undefined,args.flow === "show" ? flowOf(file,state.id) : undefined), errors = problems(file).some((p) => p.severity === "error");
+      const svg = renderSvg(file, state.id, args.theme,args.units,undefined,args.flow === "show" ? flowOf(file,state.id) : undefined,args.sections), errors = problems(file).some((p) => p.severity === "error");
       if (args.out === undefined) return {text: svg, errors};
       const dest = await files.path(args.out, ".svg");
       await save(dest, svg);

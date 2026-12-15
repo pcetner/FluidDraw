@@ -1,3 +1,5 @@
+import { chord, commandFor } from "./commands";
+import { keyHint, options } from "./options";
 import { affectedDrawings } from "../core/child-path";
 import { portChanges, sourceId } from "../core/child";
 import { nextLabel } from "../core/revision";
@@ -39,7 +41,7 @@ function pick(label: string, entries: readonly [string,string][], selected: stri
   return node;
 }
 
-export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runner: GestureRunner): void {
+export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runner: GestureRunner) {
   const top = byId<HTMLButtonElement>("revisions-button"), side = byId("side"), bar = element("div", "states-row revision-bar");
   byId("states").append(bar);
   const authorKey = "fluiddraw-revision-author";
@@ -143,6 +145,8 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
       try { localStorage.setItem(authorKey, author); } catch { /* Keep the name for this visit. */ }
     });
     const submit = action("", ()=>save(), "btn main wide");
+    submit.dataset.shortcut = "revision";
+    submit.title = keyHint("revision","Save a revision");
     function saveLabel() {
       const target=label.value.trim();
       const earlier=target!==d.last && revisions(file).some(r=>r.label===target && !revisionDamaged(file,r));
@@ -290,28 +294,25 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
 
   window.addEventListener("keydown", e => {
     if (windowIsOpen() || document.querySelector("dialog[open]") || runner.running || document.body.classList.contains("loading")) return;
-    if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === "KeyS") {
-      if (e.getModifierState("AltGraph") || inTextField(e.target) || inTextField(document.activeElement)) return;
-      e.preventDefault(); e.stopImmediatePropagation(); save(); return;
-    }
     if (!app.revisionPanel || inTextField(e.target)) return;
     if (e.key === "Escape" && !document.querySelector('[role="menu"]')) {
       e.preventDefault(); e.stopImmediatePropagation(); close(); return;
     }
     if (!app.revisionCompare || e.key === "Tab" ||
       ["Shift","Control","Alt","Meta","Enter"," "].includes(e.key)) return;
-    if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey) return;
+    if (commandFor("drawing",chord(e),options.get().bindings)?.when.review) return;
     if (e.ctrlKey && e.key.toLowerCase() === "c") return;
     e.preventDefault(); e.stopImmediatePropagation(); app.readOnlyMessage();
   }, true);
   // Keep write controls out of the comparison, including keyboard-activated buttons.
   function guard(e: Event) {
     if (!app.revisionCompare || !(e.target instanceof Element)) return;
-    if (e.target.closest("#side,#states,#view,#revisions-button,#toasts")) return;
+    if (e.target.closest("#side,#states,#view,#revisions-button,#options-button,#toasts")) return;
     if (e.target.closest("#canvas") && e instanceof PointerEvent && e.button === 1) return;
     if (e.target.closest("#stage,#library,#library-show,#top")) {
       e.preventDefault(); e.stopImmediatePropagation(); app.readOnlyMessage();
     }
   }
   for (const event of ["pointerdown","click","contextmenu","beforeinput","drop"]) document.addEventListener(event, guard, true);
+  return () => save();
 }

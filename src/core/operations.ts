@@ -1,3 +1,5 @@
+import { cleanSections, partsInOutline, sectionLayout, withSections } from "./section";
+import { permanentId } from "./model";
 import { newNote, replaceNote, validateNote, orderNote, noteNames } from "./notes";
 import { layout } from "./layout";
 import { runLayout } from "./layout-command";
@@ -41,6 +43,28 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
     return result.drawing;
   };
   switch (op.op) {
+    case "make_section": {
+      const members = op.members?.map(ref => partRef(file,ref).id) ?? partsInOutline(doc,op.outline ?? "");
+      const outline = doc.notes?.find(n => n.id === op.outline);
+      const section = {id:op.id ?? "group-"+permanentId(),name:op.name ?? (outline?.text.trim() || "Section"),members,
+        collapsed:op.collapsed ?? false,...(op.outline && {outline:op.outline})};
+      return {...file,doc:withSections(doc,[...doc.sections ?? [],section])};
+    }
+    case "set_section":
+    case "remove_section": {
+      if (!doc.sections?.some(s => s.id === op.section)) throw new Error("Choose a section in this drawing.");
+      if (op.op === "remove_section" || op.members?.length === 0)
+        return {...file,doc:withSections(doc,doc.sections.filter(s => s.id !== op.section))};
+      const members = op.members?.map(ref => partRef(file,ref).id);
+      const next = withSections(doc,doc.sections.map(s => s.id === op.section ? {...s,...(members && {members}),
+        ...(op.name !== undefined && {name:op.name}),...(op.collapsed !== undefined && {collapsed:op.collapsed}),
+        ...(op.portNames && {portNames:op.portNames})} : s));
+      if (op.portNames) {
+        const keys = new Set(sectionLayout(next).sections.get(op.section)!.boundary.map(b => b.line.id));
+        if (Object.keys(op.portNames).some(id => !keys.has(id))) throw new Error("Choose a boundary pipe of this section to name its port.");
+      }
+      return {...file,doc:next};
+    }
     case "layout": {
       const selected = op.parts && new Set(op.parts.map(ref => partRef(file, ref).id));
       const next = runLayout(doc,op.mode,selected,file);
@@ -148,6 +172,7 @@ export function createdItems(before: Schematic, after: Schematic) {
     return next.filter((row) => !ids.has(row.id));
   };
   return [
+    ...added(before.doc.sections ?? [],after.doc.sections ?? []).map(s => ({kind:"section",id:s.id,name:s.name})),
     ...added(before.doc.notes ?? [],after.doc.notes ?? []).map(n => ({kind:"note",id:n.id,name:noteNames[n.kind]})),
     ...added(before.doc.parts, after.doc.parts).map((p) => ({kind: "part", ...partInfo(after, p)})),
     ...added(before.doc.lines, after.doc.lines).map((l) => ({kind: "line", ...lineInfo(after, l)})),
@@ -170,10 +195,11 @@ export function operations(original: Schematic, input: unknown) {
       const joins: LineJoin[] = [];
       const next = apply(file, op, ids, joins, notes);
       const structured = next.states===file.states ? next.doc : followChildStates(next.doc,next.states);
-      const doc = settle(structured, next, {doc: file.doc, names: file}, next.states[0]!.set,next.states[0]!.id);
+      const doc = settle(cleanSections(structured,file.doc), next, {doc: file.doc, names: file}, next.states[0]!.set,next.states[0]!.id);
       const note = [joinMessage(joins), splitMessage(file.doc, doc)].filter(Boolean).join(" ");
       if (note) notes.push(`Operation ${index + 1}: ${note}`);
       const lastId = {...file.lastId, ...ids.last()};
+      if (op.op === "make_section" && op.id) reserveItemId(lastId,op.id);
       if (op.op === "put_note") reserveItemId(lastId,op.note.id);
       file = {...next, doc, states: followParts(next.states, file.doc.parts, doc.parts, doc), lastId};
       const checked = checkedWrite(file);

@@ -1,6 +1,9 @@
+import { glide, restingView } from "./glide";
 // Commands that the keyboard, the menus and the panels share. A command that
 // acts on the selection stops a pending connection first.
 
+import { revealItem } from "./section-actions";
+import { sectionLayout } from "../core/section";
 import { deleteItems, turnParts } from "../core/edit";
 import { rectOf } from "../core/geometry";
 import type { LineJoin } from "../core/edit";
@@ -27,33 +30,37 @@ export function deleteSelection(app: App): void {
   if (!app.selection.size) return;
   const joins: LineJoin[] = [];
   const messages: string[] = [];
-  const doc = deleteItems(app.doc, app.selected(), (join) => joins.push(join), text => messages.push(text));
+  const ids = new Set(app.selection);
+  if (app.doc.sections?.length) for (const [id,owner] of sectionLayout(app.doc).owner) if (app.selection.has(owner)) ids.add(id);
+  const doc = deleteItems(app.doc, app.selected(ids), (join) => joins.push(join), text => messages.push(text));
   app.commit(doc, [], joins, messages);
 }
 
 export function selectAll(app: App): void {
   app.cancelPending();
-  app.select([...app.doc.parts, ...app.doc.junctions, ...app.doc.lines, ...app.doc.notes ?? []].map((item) => item.id));
+  const doc = app.canvasDoc;
+  app.select([...doc.parts, ...doc.junctions, ...doc.lines, ...doc.notes ?? []].map((item) => item.id));
 }
 
 /** Show the whole drawing in the part of the window that the bars and panels leave free. */
-export function fit(app: App, page: Page): void {
+export function fit(app: App, page: Page, animate = true): void {
   const review = app.revisionCompare;
-  const newer = documentBounds(review?.after.doc ?? app.doc), older = review && documentBounds(review.before.doc);
+  const newer = documentBounds(review?.after.doc ?? app.canvasDoc), older = review && documentBounds(review.before.doc);
   const bounds = older && newer ? rectOf([[older.x0, older.y0], [older.x1, older.y1], [newer.x0, newer.y0], [newer.x1, newer.y1]]) : newer ?? older ?? undefined;
   const room = page.room(!!app.childPath.length);
-  app.view = fitView(bounds, page.size(), review ? {...room, right:Math.max(room.right, SIDE_WIDTH + 20)} : room);
-  app.invalidate();
+  const to = fitView(bounds,page.size(),review ? {...room,right:Math.max(room.right,SIDE_WIDTH+20)} : room);
+  if (animate) glide(app,to,page.size());
+  else { app.view = to; app.invalidate(); }
 }
 
 /** Zoom in (1) or out (-1) by one step. */
 export function zoom(app: App, page: Page, direction: 1 | -1): void {
-  app.view = zoomStep(app.view, direction, page.size(), page.room());
-  app.invalidate();
+  glide(app,zoomStep(restingView(app),direction,page.size(),page.room()),page.size());
 }
 
 /** Move the drawing so that an item is in the middle of the free part of the window, and select the item. */
 export function showItem(app: App, page: Page, id: string): void {
+  revealItem(app,id);
   const at = middleOf(app.doc, id);
   if (!at) return;
   app.cancelPending();

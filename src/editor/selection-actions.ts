@@ -2,6 +2,8 @@
 // act on it. Nothing here knows the markup of the page, so the panel can
 // change its look and tests can run every command.
 
+import { selectedSection } from "./section-actions";
+import type { Section } from "../core/model";
 import { connectorPartners } from "../core/part-settings";
 import type { DrawingNote } from "../core/model";
 import { noteNames } from "../core/notes";
@@ -119,7 +121,7 @@ export const lineEnds = (doc: Document, names: Names, line: Line): EndInfo[] =>
 
 /** Give lines the automatic route, as one undo step. Returns the number of lines that changed. */
 export function autoRoute(app: App, ids: readonly string[]): number {
-  let doc = app.doc, count = 0;
+  let doc = app.canvasDoc, count = 0;
   for (const id of ids) {
     const line = findLine(doc, id);
     if (!line || line.bends.length === 0) continue;
@@ -190,14 +192,17 @@ export interface SeveralPanel {
   readonly ownRoute: boolean;
 }
 
-export type Panel = {kind:"note"; note:DrawingNote; title:string; sub:string} | PartPanel | LinePanel | JunctionPanel | SeveralPanel;
+export type Panel = {kind:"section"; section:Section; title:string; sub:string} | {kind:"note"; note:DrawingNote; title:string; sub:string} | PartPanel | LinePanel | JunctionPanel | SeveralPanel;
 
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** What the properties panel shows, or null if nothing is selected. */
 export function panel(app: App): Panel | null {
   const doc = app.doc, selected = app.selected();
-  const total = (selected.notes?.length ?? 0) + selected.parts.length + selected.junctions.length + selected.lines.length;
+  const section = selectedSection(app);
+  if (section) return {kind:"section",section,title:section.name,sub:count(section.members.length,"part")};
+  const groupsSelected = doc.sections?.filter(s => app.selection.has(s.id)).length ?? 0;
+  const total = groupsSelected + (selected.notes?.length ?? 0) + selected.parts.length + selected.junctions.length + selected.lines.length;
   if (total === 0) return null;
   if (total === 1 && selected.notes?.length) {
     const note = doc.notes!.find(n => n.id === selected.notes![0])!;
@@ -217,7 +222,7 @@ export function panel(app: App): Panel | null {
     const name = (end: EndInfo): string => (end.part ? end.text : end.text.toLowerCase());
     return {
       kind: "line", line, title: lineTitle(app, line), sub: `${ends[0]!.text} to ${name(ends[1]!)}`,
-      fluids: fluidChoices(app, line), ends, automatic: line.bends.length === 0,
+      fluids: fluidChoices(app, line), ends, automatic: !findLine(app.canvasDoc,line.id)?.bends.length,
     };
   }
   if (total === 1) {
@@ -226,6 +231,7 @@ export function panel(app: App): Panel | null {
     return { kind: "junction", id, title: "Junction", sub: `${count(lines, "line")} ${lines === 1 ? "ends" : "meet"} here` };
   }
   const groups = [
+    groupsSelected ? count(groupsSelected,"section") : "",
     selected.notes?.length ? count(selected.notes.length,"note") : "",
     selected.parts.length > 0 ? count(selected.parts.length, "part") : "",
     selected.lines.length > 0 ? count(selected.lines.length, "line") : "",
@@ -265,6 +271,6 @@ export function middleOf(doc: Document, id: string): Vec | null {
 export function addPartAt(app: App, type: PartTypeId, at: Vec): string {
   app.cancelPending();
   const fresh = newPart(app, type);
-  app.commit(fresh.plan(at, false).commit(), [fresh.id]);
+  app.commitDrop(fresh.plan(at, false).commit(), [fresh.id], [fresh.id]);
   return fresh.id;
 }

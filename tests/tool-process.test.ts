@@ -271,14 +271,14 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect((await server.request("tools/list")).result.tools).toHaveLength(14);
     server.send({jsonrpc: "2.0", method: "notifications/initialized"});
     const reply = await server.request("tools/list");
-    expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(14000);
+    expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(15_000);
     expect(reply.result.nextCursor).toBeUndefined();
     const listing = reply.result.tools;
     expect(listing).toHaveLength(14);
     expect(listing.map((t:{name:string}) => t.name)).toEqual(expect.arrayContaining([
       "list_children","add_child","set_child_state","set_child_display"]));
     const edit = listing.find((t: {name: string}) => t.name === "edit_schematic");
-    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(24);
+    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(27);
     const schemaText = JSON.stringify(edit.inputSchema);
     expect(schemaText.match(/"right_of":/g)).toHaveLength(1);
     const references = [...schemaText.matchAll(/"\$ref":"([^"]+)"/g)].map(match => match[1]!);
@@ -334,6 +334,29 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect((await call("describe_schematic", {path: "../escape.fluid.json"})).isError).toBe(true);
   } finally { await server.end(); }
 }, 15000);
+
+it("creates a section through the server and renders it open or collapsed from the command line",async () => {
+  const server = mcp(), path = "sections.fluid.json";
+  const call = async (name: string,args: object) => {
+    const reply = await server.request("tools/call",{name,arguments:{path,...args},_meta:{
+      "io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}});
+    expect(reply.result.isError).not.toBe(true);
+    return reply.result.content[0].text;
+  };
+  try {
+    await call("new_schematic",{});
+    const created = await call("edit_schematic",{operations:[...loopOps,{op:"make_section",id:"skid",name:"Pump skid",members:["p1","p2"]}]});
+    expect(created).toContain('Added section "Pump skid" (skid).');
+    await call("save_revision",{label:"A"});
+    expect(cli(["edit",path,"-"],JSON.stringify([{op:"set_section",section:"skid",collapsed:true,portNames:{l2:"Feed"}}])).code).toBe(0);
+    expect(cli(["render",path]).out).toContain('data-part-path="skid"');
+    expect(cli(["render",path,"--sections","open"]).out).toContain('data-part-path="p2"');
+    expect(await call("describe_schematic",{})).toContain("Its boundary pipes are l2, l3.");
+    expect(await call("compare",{from:"A",to:"now"})).toContain("Collapsed the section Pump skid.");
+    await call("edit_schematic",{operations:[{op:"remove_section",section:"skid"}]});
+    expect(cli(["describe",path]).out).not.toContain("Pump skid");
+  } finally { await server.end(); }
+});
 
 it("serves the child commands over the Model Context Protocol",async()=>{
   const server=mcp(), parent="mcp-parent.fluid.json", child="mcp-child.fluid.json";

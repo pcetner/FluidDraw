@@ -1,6 +1,9 @@
+import { labelFactor } from "./options";
 // Draws the document. A drag preview is a document too, so the preview and
 // the committed drawing use this one function.
 
+import { sectionLayout, sectionSource, isSectionBox } from "../core/section";
+import { boxDrawing, openOutline } from "../core/section-drawing";
 import { isUse } from "../core/child";
 import { tankInterior, liquidColor } from "../core/tank-level-geometry";
 import type { State } from "../core/states";
@@ -11,7 +14,7 @@ import { builtInType } from "../core/model";
 import { hasChildren } from "../core/child-geometry";
 import { partPorts } from "../core/geometry";
 import type { Angle, Document, Part, PartType, Rect, StyleId, Vec } from "../core/model";
-import { falseConnections } from "../core/check";
+import { visibleFalseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
 import { endTriangle, GRID, partBounds } from "../core/geometry";
 import type { Fluid } from "../core/names";
@@ -61,6 +64,7 @@ export interface Scene {
   readonly selection: ReadonlySet<string>;
   /** The part, line or junction under the pointer. */
   readonly hover?: string | null;
+  readonly hoverSection?: string | null;
   readonly overlay: Overlay;
   readonly view: View;
   /** The position of a part in the state on the screen. Without it, parts have no position colours. */
@@ -160,13 +164,25 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     if (transform !== node.transform) { node.g.setAttribute("transform", transform); node.transform = transform; }
     if (part.angle !== node.angle) { turnLetters(node.symbol, type, style, part.angle); node.angle = part.angle; }
     if (shown?.position !== node.position) { paint(node.symbol, type, style, shown?.position); node.position = shown?.position; }
+    if (isSectionBox(part)) {
+      const source = sectionSource(doc)!, info = sectionLayout(source).sections.get(part.id)!;
+      const size = nameSize(scene.view.scale,labelFactor());
+      if (node.childKey !== String(size)) {
+        node.g.dataset.sectionBox = part.id;
+        node.symbol.replaceChildren(...boxDrawing(source,info,size).map(n => {
+          const el = svg(n.tag,n.attrs); el.textContent = n.text ?? ""; return el;
+        }));
+        node.symbol.removeAttribute("class");
+        node.childKey = String(size);
+      }
+    }
     if (isUse(part)) {
       const state = scene.state ?? "", theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
       const joined=joinedEndMarks(doc,part);
-      const key = [flowNumber(scene.flow),scene.flow && arrowSize(scene.view.scale),state,theme,part.angle,scene.childFocus,scene.names!==null,nameSize(scene.view.scale),...joined].join("|");
+      const key = [flowNumber(scene.flow),scene.flow && arrowSize(scene.view.scale),state,theme,part.angle,scene.childFocus,scene.names!==null,nameSize(scene.view.scale,labelFactor()),...joined].join("|");
       if (node.childKey!==key) {
         const g = svg("g",{"data-child-caption":part.id});
-        const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale,joined,flow:scene.flow ?? undefined,moving:true});
+        const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale,labelFactor:labelFactor(),joined,flow:scene.flow ?? undefined,moving:true});
         const fragment=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+text+'</svg>',"image/svg+xml");
         g.append(...fragment.documentElement.children);
         node.content?.remove();
@@ -199,7 +215,7 @@ function removedItems(view: RevisionComparison, selected: ReadonlySet<string>, p
       [symbol(type, old.style, pos?.position, part.angle)]));
     const b = partBounds(part, old.doc);
     if (namesVisible) {
-      const label = svg("text", {class:"name-label removed", x:(b.x0 + b.x1)/2, y:b.y1 + 15 * px, "font-size":12 * px, "text-anchor":"middle"});
+      const label = svg("text", {class:"name-label removed", x:(b.x0 + b.x1)/2, y:b.y1 + 15 * px * labelFactor(), "font-size":12 * px * labelFactor(), "text-anchor":"middle"});
       label.textContent = names.get(part.id) ?? "";
       nodes.push(label);
     }
@@ -229,7 +245,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
     const {points: route, straights} = drawnLine(doc, line);
     if (route.length < 2) return [];
     const node = svg("polyline", {
-      points: pointList(route), ...(line.fluid && {"data-fluid":line.fluid}),
+      points: pointList(route), "data-line-id":line.id, ...(line.fluid && {"data-fluid":line.fluid}),
       class: classes("line", scene.revision?.colors.get(line.id), selection.has(line.id) && "selected", scene.hover === line.id && "hover", scene.found?.marks.has(line.id) && "found", targetLines.has(line.id) && "target"),
     });
     const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid));
@@ -245,8 +261,18 @@ export function render(layers: Layers, scene: Scene): Label[] {
   layers.world.style.setProperty("--flow-time", scene.flow ? `${-(performance.now() % FLOW_MS)}ms` : "0s");
 
   // While the page compares two states, everything but the parts that differ is faint.
-  const differences = scene.differences ?? null;
-  layers.world.classList.toggle("comparing", differences !== null);
+  const source = sectionSource(doc) ?? doc;
+  const layout = source.sections?.length ? sectionLayout(source) : undefined;
+  const differences = scene.differences && [...scene.differences];
+  if (layout && differences) for (const {section} of layout.sections.values()) {
+    if (!section.collapsed || !sectionSource(doc)) continue;
+    const hidden = differences.filter(d => section.members.includes(d.part.id));
+    if (!hidden.length) continue;
+    for (const d of hidden) differences.splice(differences.indexOf(d),1);
+    const part = doc.parts.find(p => p.id === section.id);
+    if (part) differences.push({...hidden[0]!,part,change:hidden.length + (hidden.length === 1 ? " part differs" : " parts differ")});
+  }
+  layers.world.classList.toggle("comparing", differences != null);
   renderParts(layers.parts, scene, new Set(differences?.map((d) => d.part.id)));
   let motion = tankMotion.get(layers.parts);
   if (scene.levels || hasChildren(doc) || motion) {
@@ -278,7 +304,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   }
   // The name of each part, and a text such as "Open to closed" at each part that differs. Each goes to a
   // side of its part that is clear of the lines, the ports, the other parts and the other texts.
-  const nameFont = nameSize(view.scale), changeFont = DIFFER_FONT * px;
+  const nameFont = nameSize(view.scale,labelFactor()), changeFont = DIFFER_FONT * px;
   const differing = new Set(differences?.map((d) => d.part.id));
   const wanted: Wanted[] = wantedNames(doc, scene.names, nameFont, (text, size) => textWidth(text, size, 400)).filter(w=>!isUse(w.part));
   for (const difference of differences ?? []) {
@@ -335,7 +361,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   }
   // A port or loose end that lies on a line or port without a connection. Not shown where the
   // drag in progress will connect it on release.
-  for (const flaw of scene.revision ? [] : falseConnections(doc)) {
+  for (const flaw of scene.revision ? [] : visibleFalseConnections(doc)) {
     const willConnect = overlay.targets.some((t) => t[0] === flaw.at[0] && t[1] === flaw.at[1])
       || (flaw.line !== undefined && targetLines.has(flaw.line));
     if (!willConnect) marks.push(svg("circle", { cx: flaw.at[0], cy: flaw.at[1], r: FALSE_R * px, class: "false-ring" }));
@@ -387,6 +413,25 @@ export function render(layers: Layers, scene: Scene): Label[] {
     (note.layer === "back" ? back : marks).push(g);
     if (selection.has(note.id)) for (const [i,[x,y]] of noteHandles(note).entries())
       handles.push(svg("rect",{x:x-3*px,y:y-3*px,width:6*px,height:6*px,fill:"var(--sand)","data-note-handle":i}));
+  }
+  if (layout && !scene.revision) for (const info of layout.sections.values()) {
+    const s = info.section, part = s.collapsed && doc.parts.find(p => p.id === s.id);
+    const r = part ? partBounds(part,doc) : info.footprint;
+    if (!s.collapsed && !s.outline) {
+      const frame = svg("g",{"data-section-outline":s.id,class:classes("section-outline",selection.has(s.id) && "selected",scene.hoverSection === s.id && "hover")});
+      for (const n of openOutline(info)) {
+        const el = svg(n.tag,n.attrs); el.textContent = n.text ?? ""; frame.append(el);
+      }
+      back.push(frame);
+    }
+    const button = svg("g",{"data-section-toggle":s.id,"aria-label":(s.collapsed ? "Open " : "Collapse ")+s.name,role:"button",tabindex:0,"aria-expanded":String(!s.collapsed),
+      transform:`translate(${r.x1} ${r.y0}) scale(${px})`,class:"section-toggle"},[
+      svg("rect",{x:-16,y:-17,width:18,height:18,rx:3}),
+      svg("path",{d:s.collapsed ? "M-11 -8h8m-4-4v8" : "M-11 -8h8"})]);
+    handles.push(button);
+    if (part && selection.has(s.id)) for (const [x,y] of [[r.x0,r.y0],[r.x1,r.y1],[r.x0,r.y1],[r.x1,r.y0]]) {
+      handles.push(svg("rect",{"data-section-resize":s.id,x:x!-4*px,y:y!-4*px,width:8*px,height:8*px,class:"section-resize"}));
+    }
   }
   layers.lines.prepend(...back);
   layers.marks.replaceChildren(...marks,...handles);

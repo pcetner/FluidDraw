@@ -1,12 +1,13 @@
 // Edits. Every function takes a document and returns a new document.
 // No function changes its input.
 
+import { cleanSections, sectionSource } from "./section";
 import { GRID } from "./geometry";
 import type { Angle, Document, End, Line, Part, Selection, Vec } from "./model";
 import { joinValues, splitValues } from "./values";
 import { builtInType, findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
 import { hasLineBetween, linesAt, portIsFree, sameEnd } from "./connect";
-import { ANGLES, STUB, add, distance, dot, endPosition, fixedRoute, inRect, nearestOnRoute, partPort, partPorts, rectOf, resolveEnd, rotate, routeIsBroken, same, sameRoute, scale, simplify, snapToGrid, sub, throughPairs, turn } from "./geometry";
+import { ANGLES, STUB, add, distance, dot, endPosition, repairLine, inRect, nearestOnRoute, partPort, partPorts, rectOf, resolveEnd, rotate, same, sameRoute, scale, simplify, snapToGrid, sub, throughPairs, turn } from "./geometry";
 import { floatParts, lineRoute } from "./route";
 import type { RouteEnd } from "./geometry";
 import { findPosition, partType } from "./parts";
@@ -34,7 +35,7 @@ export const LINK = 40;
 const MARGIN = 10;
 
 export type Which = "from" | "to";
-export type Refusal = "same-end" | "duplicate" | "missing";
+export type Refusal = "same-end" | "duplicate" | "missing" | "section-port";
 /** The two input lines and the line left by a join. Closing a loop can remove both lines. */
 export interface LineJoin { readonly first: Line; readonly second: Line; readonly result: Line | null }
 export type EditResult = { readonly ok: true; readonly doc: Document; readonly joins?: readonly LineJoin[] } | { readonly ok: false; readonly reason: Refusal };
@@ -72,14 +73,9 @@ export function relax(doc: Document, ids: readonly string[]): Document {
 export function normalise(doc: Document): Document {
   let changed = false;
   const lines = doc.lines.map((line) => {
-    if (line.bends.length === 0) return line;
-    const a = resolveEnd(doc, line.from), b = resolveEnd(doc, line.to);
-    if (!a || !b) return line;
-    const route = fixedRoute(a, line.bends, b);
-    const bends = routeIsBroken(route, a, b) ? [] : route.slice(1, -1);
-    if (sameRoute(bends, line.bends)) return line;
-    changed = true;
-    return { ...line, bends };
+    const next = repairLine(doc,line);
+    if (next !== line) changed = true;
+    return next;
   });
   return changed ? { ...doc, lines } : doc;
 }
@@ -155,14 +151,20 @@ export function moveItems(doc: Document, sel: Selection, delta: Vec): Document {
 // ------------------------------------------------------------------ lines
 
 export function addLine(doc: Document, id: string, from: End, to: End, bends: readonly Vec[] = []): EditResult {
+  if (boxPort(doc,from) || boxPort(doc,to)) return refuse("section-port");
   if (!resolveEnd(doc, from) || !resolveEnd(doc, to)) return refuse("missing");
   if (sameEnd(from, to)) return refuse("same-end");
   if (hasLineBetween(doc, from, to)) return refuse("duplicate");
   return { ok: true, doc: normalise({ ...doc, lines: [...doc.lines, { id, from, to, bends }] }) };
 }
 
+function boxPort(doc: Document, end: End): boolean {
+  return isPortEnd(end) && !!doc.sections?.some(s => s.collapsed && s.id === end.part);
+}
+
 /** Put one end of a line at a port, a junction or a free point. */
 export function setEnd(doc: Document, lineId: string, which: Which, end: End): EditResult {
+  if (boxPort(doc,end)) return refuse("section-port");
   const line = findLine(doc, lineId);
   if (!line || !resolveEnd(doc, end)) return refuse("missing");
   const prior = line[which];
@@ -260,7 +262,7 @@ export function splitLine(
  * without turning the part. Other ports keep their connections.
  */
 export function insertPart(
-  doc: Document, partId: string, lineId: string, near: Vec, ids: IdSource,
+  doc: Document, partId: string, lineId: string, near: Vec, ids: IdSource, round = snapToGrid,
 ): Document | undefined {
   const part = findPart(doc, partId), line = findLine(doc, lineId);
   if (!part || !line || [line.from, line.to].some(end => isPortEnd(end) && end.part === partId)) return undefined;
@@ -287,7 +289,7 @@ export function insertPart(
 
   // The middle of the two ports, on the grid if the grid point leaves room on both sides.
   const lo = span / 2 + MARGIN, hi = length - span / 2 - MARGIN;
-  const t = Math.max(lo, Math.min(hi, (snapToGrid(hit.point[k]) - s[k]) * sign));
+  const t = Math.max(lo, Math.min(hi, (round(hit.point[k]) - s[k]) * sign));
   const mid = add(s, scale(u, t));
   const localMid = scale(add(p0.at, p1.at), 0.5);
   const placed: Part = { ...part, angle, at: sub(mid, rotate(localMid, angle)) };
@@ -311,7 +313,7 @@ export function insertPart(
  * the junction, straight across the line. A straight line joins the two.
  */
 export function teePart(
-  doc: Document, partId: string, lineId: string, near: Vec, ids: IdSource,
+  doc: Document, partId: string, lineId: string, near: Vec, ids: IdSource, round = snapToGrid,
 ): Document | undefined {
   const part = findPart(doc, partId), line = findLine(doc, lineId);
   if (!part || !line) return undefined;
@@ -325,7 +327,7 @@ export function teePart(
   if (!hit) return undefined;
   const s = route[hit.segment]!, e = route[hit.segment + 1]!;
   const k = s[1] === e[1] ? 0 : 1;
-  const c = Math.max(Math.min(s[k], e[k]), Math.min(Math.max(s[k], e[k]), snapToGrid(hit.point[k])));
+  const c = Math.max(Math.min(s[k], e[k]), Math.min(Math.max(s[k], e[k]), round(hit.point[k])));
   const at: Vec = k === 0 ? [c, s[1]] : [s[0], c];
 
   // The part stays on the side of the line where it is. On the line itself: above, or left.
@@ -505,5 +507,6 @@ export function deleteItems(doc: Document, sel: Selection, onJoin?: (join: LineJ
       return { ...line, from, to, bends: bendsOf(lineRoute(doc, line)) };
     }),
   };
-  return cleanUpJunctions(relax(next, [...loosened, ...healed]), touched, onJoin);
+  const result = cleanUpJunctions(relax(next, [...loosened, ...healed]), touched, onJoin);
+  return sectionSource(doc) ? result : cleanSections(result);
 }

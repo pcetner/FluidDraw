@@ -26,7 +26,7 @@
     <div id="empty" hidden>
       <p>Drag a symbol from the left to start.</p>
       <div class="buttons">
-        <button type="button" class="btn" id="empty-open" title="Open a FluidDraw file from this computer as a new drawing (Ctrl+O)">Open file</button>
+        <button type="button" class="btn" id="empty-open" data-shortcut="open" data-tip="Open a FluidDraw file from this computer as a new drawing" title="Open a FluidDraw file from this computer as a new drawing">Open file</button>
         <button type="button" class="btn" id="empty-sample" title="Open a small cooling loop with two system states as a new drawing">Open the sample drawing</button>
       </div>
     </div>
@@ -41,33 +41,34 @@
     <button type="button" class="icon" id="drawings-button" data-icon="down" title="Your drawings" aria-label="Your drawings" aria-haspopup="menu" aria-expanded="false"></button>
     <span id="save-status" role="status" data-status="saved">Saved in this browser</span>
     <span class="grow"></span>
-    <button type="button" class="icon" id="undo" data-icon="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled></button>
-    <button type="button" class="icon" id="redo" data-icon="redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo" disabled></button>
+    <button type="button" class="icon" id="undo" data-icon="undo" data-shortcut="undo" data-tip="Undo" title="Undo" aria-label="Undo" disabled></button>
+    <button type="button" class="icon" id="redo" data-icon="redo" data-shortcut="redo" data-tip="Redo" title="Redo" aria-label="Redo" disabled></button>
     <i class="bar"></i>
-    <button type="button" class="icon" id="find-button" data-icon="search" aria-label="Find" title="Find a part (Ctrl+F)"></button>
+    <button type="button" class="icon" id="find-button" data-icon="search" aria-label="Find" data-shortcut="find" data-tip="Find a part" title="Find a part"></button>
+    <button type="button" class="icon" id="options-button" data-icon="options" data-shortcut="options" aria-label="Options" aria-haspopup="dialog"></button>
     <button type="button" class="text" id="revisions-button" aria-label="Revisions" title="Revisions" aria-controls="side" aria-expanded="false">No revisions</button>
-    <button type="button" class="text" id="export-button" title="Download the drawing as a file (Ctrl+S)" aria-haspopup="menu" aria-expanded="false">Export</button>
+    <button type="button" class="text" id="export-button" data-shortcut="download" data-tip="Download the drawing as a file" title="Download the drawing as a file" aria-haspopup="menu" aria-expanded="false">Export</button>
   </header>
 
   <aside id="library" class="float" aria-label="Parts library">
     <header>
       <input type="text" class="field" id="library-search" placeholder="Find a symbol" aria-label="Find a symbol" spellcheck="false" autocomplete="off">
-      <button type="button" class="icon" id="library-hide" data-icon="hide" title="Hide the parts library (P)" aria-label="Hide the parts library"></button>
+      <button type="button" class="icon" id="library-hide" data-icon="hide" data-shortcut="library" data-tip="Hide the parts library" title="Hide the parts library" aria-label="Hide the parts library"></button>
     </header>
     <div class="scroll" id="tiles"></div>
     <footer><button type="button" class="text" id="new-symbol" title="Draw a new part symbol"><span data-icon="plus"></span>New symbol</button></footer>
   </aside>
-  <button type="button" class="btn float" id="library-show" title="Show the parts library (P)" hidden><span data-icon="parts"></span>Parts</button>
+  <button type="button" class="btn float" id="library-show" data-shortcut="library" data-tip="Show the parts library" title="Show the parts library" hidden><span data-icon="parts"></span>Parts</button>
 
   <aside id="side" class="float" aria-label="Details" hidden></aside>
 
   <nav id="states" class="float" aria-label="System state"></nav>
 
   <div id="view" class="float" role="group" aria-label="Flow and zoom">
-    <button type="button" class="text" id="flow-button" title="Show the pipes that carry flow in this state, and the direction (W)" aria-pressed="false"><span data-icon="flow"></span>Flow</button>
+    <button type="button" class="text" id="flow-button" data-shortcut="flow" data-tip="Show the pipes that carry flow in this state, and the direction" title="Show the pipes that carry flow in this state, and the direction" aria-pressed="false"><span data-icon="flow"></span>Flow</button>
     <i class="bar"></i>
     <button type="button" class="icon" id="zoom-out" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
-    <button type="button" class="text" id="zoom-fit" title="Fit the drawing (F)">100%</button>
+    <button type="button" class="text" id="zoom-fit" data-shortcut="fit" data-tip="Fit the drawing" title="Fit the drawing">100%</button>
     <button type="button" class="icon" id="zoom-in" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
   </div>
 

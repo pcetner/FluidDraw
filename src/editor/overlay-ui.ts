@@ -74,7 +74,7 @@ export function closeMenu(focus = false): boolean {
 
 /** The lines of a menu that can have the focus. */
 const stops = (node: HTMLElement): HTMLElement[] =>
-  [...node.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href], [role="dialog"] select:not(:disabled)')].filter((item) => item.offsetParent !== null);
+  [...node.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href], [role="dialog"] select:not(:disabled), [role="dialog"] [tabindex="0"]')].filter((item) => item.offsetParent !== null);
 
 /** The row of a line: lines with the same row are side by side, and the arrow keys left and right move between them. */
 const rowOf = (item: HTMLElement): HTMLElement => item.closest<HTMLElement>("[data-row], .seg") ?? item;
@@ -285,7 +285,8 @@ export function openWindow(options: WindowOptions): Win {
   closeMenu();
   const previous = options.parent ? openWin : null;
   if (!options.parent) closeWindow();
-  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const active = document.activeElement;
+  const before = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
   const shade = element("div", "shade");
   const node = element("div", "float window");
   node.setAttribute("role", "dialog");

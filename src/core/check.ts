@@ -2,6 +2,7 @@
 // exactly on a line or on a port that it has no connection to reads as a
 // joint on the page. The page marks these places.
 
+import { sectionSource } from "./section";
 import type { Document, Line, Vec } from "./model";
 import { builtInType } from "./model";
 import { hasLineBetween, looseEnds, sameEnd } from "./connect";
@@ -18,6 +19,14 @@ export interface FalseConnection {
 interface Span { readonly lo: number; readonly hi: number; readonly line: Line; readonly order: number }
 
 const cache = new WeakMap<Document, FalseConnection[]>();
+
+/** Mark a false connection only when it is also visible in the folded geometry. */
+export function visibleFalseConnections(doc: Document): FalseConnection[] {
+  const marks = falseConnections(doc), source = sectionSource(doc);
+  if (!source || !marks.length) return marks;
+  const actual = falseConnections(source);
+  return marks.filter(mark => actual.some(a => a.line === mark.line && a.at[0] === mark.at[0] && a.at[1] === mark.at[1]));
+}
 
 /** Every port and loose end that lies on a line or port without a connection to it. */
 export function falseConnections(doc: Document): FalseConnection[] {

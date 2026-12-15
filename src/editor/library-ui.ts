@@ -1,3 +1,5 @@
+import { chord, keysFor } from "./commands";
+import { options } from "./options";
 // The parts library: a search field, and the part types in their groups, each
 // as a symbol in the style of the drawing with its name. Drag a symbol onto
 // the drawing, or click a symbol and then click the drawing. The P key hides
@@ -77,7 +79,7 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
         app.show(plan.preview, { ...plan.overlay, ghosts: [part.id] });
       },
       // Released on a bar or a panel, or outside the window: nothing happens.
-      finish() { hideGhost(); if (plan) app.commit(plan.commit(), [part.id]); },
+      finish() { hideGhost(); if (plan) app.commitDrop(plan.commit(), [part.id], [part.id]); },
       cancel() { hideGhost(); done(); },
     };
   }
@@ -193,7 +195,7 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
         });
         tile.node.addEventListener("contextmenu",e=>{ e.preventDefault(); menu([e.clientX,e.clientY]); });
         tile.node.addEventListener("keydown",e=>{
-          if (e.key!=="ContextMenu" && !(e.shiftKey && e.key==="F10")) return;
+          if (!keysFor("context",options.get().bindings).includes(chord(e))) return;
           e.preventDefault(); e.stopPropagation(); menu();
         });
         saved.append(tile.node);

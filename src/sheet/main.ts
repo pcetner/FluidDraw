@@ -1,3 +1,4 @@
+import { applyAppearance, options } from "../editor/options";
 // The symbol sheet: every part type in every style and every position, side
 // by side. It reads the same data as the editor and draws with the same
 // function, so what the sheet shows is what a drawing shows.
@@ -12,7 +13,6 @@ const ROOM = 8;
 const SIZES = [1, 2, 4] as const;
 const ANGLES: readonly Angle[] = [0, 90, 180, 270];
 const PORT_R = 3.2; // screen pixels
-const THEME_KEY = "fluiddraw-theme";
 
 function need<T extends Element>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -186,19 +186,12 @@ toggle("#colour", "no-colour");
 // The theme: dark until the button is used. The editor uses the same choice.
 const root = document.documentElement;
 const theme = need<HTMLButtonElement>("#theme");
-const setTheme = (dark: boolean): void => {
-  root.dataset.theme = dark ? "dark" : "light";
+applyAppearance(() => {
+  const dark = root.dataset.theme === "dark";
   theme.textContent = dark ? "Light" : "Dark";
   theme.title = `Use ${dark ? "light" : "dark"} colors`;
-};
-let saved: string | null = null;
-try { saved = localStorage.getItem(THEME_KEY); } catch { /* storage is off: use dark */ }
-setTheme(saved !== "light");
-theme.addEventListener("click", () => {
-  const dark = root.dataset.theme === "light";
-  setTheme(dark);
-  try { localStorage.setItem(THEME_KEY, dark ? "dark" : "light"); } catch { /* the choice lasts until a reload */ }
 });
+theme.addEventListener("click", () => options.set({theme:root.dataset.theme === "light" ? "dark" : "light"}));
 need<HTMLButtonElement>("#print").addEventListener("click", () => window.print());
 
 draw();

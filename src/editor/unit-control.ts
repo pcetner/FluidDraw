@@ -1,14 +1,15 @@
+import { defaultUnit, options } from "./options";
 import { commonUnits, convertValue, isFeetAndInches, readValue, unitsFor, writeValue } from "../core/units";
 import type { UnitId, UnitValue, ValueKind } from "../core/units";
 import { button, element } from "./dom";
 
-const lastUnit = new Map<ValueKind, UnitId>();
 let nextId = 0;
 
 /** The field keeps its draft until the drawing accepts the number and unit together. */
 export function unitControl(kind: ValueKind, label: string, initial: UnitValue | undefined, atmosphere: number,
   save: (value: UnitValue | undefined) => string | undefined) {
   const node = element("div", "unit-control"), pair = element("div", "value-pair unit-pair");
+  node.dataset.unitSystem = options.get().units;
   const field = element("input", "field"), select = element("select", "field");
   const message = element("p", "note unit-message");
   message.id = `unit-message-${++nextId}`;
@@ -21,7 +22,7 @@ export function unitControl(kind: ValueKind, label: string, initial: UnitValue |
   node.append(pair, message);
   const units = unitsFor(kind), common = commonUnits[kind];
   const memory = kind === "pressureRating" ? "pressure" : kind;
-  let saved = initial, savedUnit = initial?.unit ?? lastUnit.get(memory) ?? common[0]!;
+  let saved = initial, savedUnit = initial?.unit ?? defaultUnit(kind);
   let dirty = false;
 
   function showUnit(id: UnitId): void {
@@ -52,7 +53,7 @@ export function unitControl(kind: ValueKind, label: string, initial: UnitValue |
     if (why) { feedback(why); return false; }
     saved = value;
     savedUnit = id;
-    lastUnit.set(memory, id);
+    if (options.get().lastUnits[memory] !== id) options.set({lastUnits:{...options.get().lastUnits,[memory]:id}});
     restore();
     return true;
   }

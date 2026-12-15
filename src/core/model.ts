@@ -124,7 +124,20 @@ export interface ChangedSymbol {
   readonly shapes: readonly Shape[];
 }
 
+export interface SectionBox { readonly at: Vec; readonly width: number; readonly height: number }
+export interface Section {
+  readonly id: string;
+  readonly name: string;
+  readonly members: readonly string[];
+  readonly outline?: string;
+  readonly collapsed: boolean;
+  readonly box?: SectionBox;
+  readonly portNames?: Readonly<Record<string,string>>;
+  readonly bends?: Readonly<Record<string,readonly Vec[]>>;
+}
+
 export interface Document extends TypeContext {
+  readonly sections?: readonly Section[];
   readonly atmosphericPressure?: string;
   readonly extraMarks?: readonly string[];
   readonly notes?: readonly DrawingNote[];

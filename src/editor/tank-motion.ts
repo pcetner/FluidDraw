@@ -1,5 +1,6 @@
 import type { Level } from "../core/levels";
 import { endLevel, levelAt } from "../core/levels";
+import { animationFactor } from "./options";
 
 interface Track {
   node: SVGGElement;
@@ -46,7 +47,7 @@ export class TankMotion {
     this.frame = 0;
     let moving = false;
     for (const t of this.tracks.values()) {
-      if (this.motion.matches) {t.previous=endLevel(t.value); t.start=-Infinity;}
+      if (animationFactor() === 0) {t.previous=endLevel(t.value); t.start=-Infinity;}
       const sample = levelAt(t.value,t.previous,(now-t.start)/1000);
       if (String(sample.percent) !== t.node.dataset.levelPercent) {
         t.node.dataset.levelPercent = String(sample.percent);

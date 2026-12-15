@@ -1,0 +1,83 @@
+import type { End, Section, Vec } from "../core/model";
+import { permanentId } from "../core/model";
+import { add, snapToGrid } from "../core/geometry";
+import { sectionLayout, withSections } from "../core/section";
+import { MAX_NAME, partNames } from "../core/names";
+import type { Drawing } from "../core/states";
+import { levelEntry } from "../core/states";
+import type { App } from "./app";
+import { selectedSection } from "./section-actions";
+
+interface Clip { drawing: Drawing; section: Section; load: number; count: number }
+const clipboard = new WeakMap<App,Clip>();
+
+export function copySection(app: App) {
+  const parts = app.selected().parts;
+  const section = selectedSection(app) ?? app.doc.sections?.find(s => s.members.length === parts.length && s.members.every(id => app.selection.has(id)));
+  if (!section) return false;
+  clipboard.set(app,{drawing:app.drawing,section,load:app.loads,count:0});
+  app.message("Copied " + section.name + ".");
+  return true;
+}
+
+export const canPasteSection = (app: App) => clipboard.get(app)?.load === app.loads;
+
+export function pasteSection(app: App) {
+  const clip = clipboard.get(app);
+  if (!clip || clip.load !== app.loads) return false;
+  const {drawing,section} = clip, original = drawing.doc;
+  const {owner,sections} = sectionLayout(original), info = sections.get(section.id)!;
+  const belongs = (id: string) => owner.get(id) === section.id;
+  const shift: Vec = [++clip.count * snapToGrid(info.footprint.x1-info.footprint.x0+60),0];
+  const ids = new Map<string,string>();
+  const taken = new Set([...partNames(app.doc,app.names).values()].map(n => n.toLowerCase()));
+  const parts = original.parts.filter(p => belongs(p.id)).map(p => {
+    const {number:_number,name,parentPort,...rest} = p, id = app.ids("part");
+    ids.set(p.id,id);
+    let copyName: string | undefined;
+    if (name) {
+      let n = 1;
+      do { const suffix = n === 1 ? " copy" : " copy " + n; copyName = name.slice(0,MAX_NAME-suffix.length)+suffix; n++; }
+      while (taken.has(copyName.toLowerCase()));
+      taken.add(copyName.toLowerCase());
+    }
+    return {...rest,id,at:add(p.at,shift),...(copyName && {name:copyName}),...(parentPort && {parentPort:{...parentPort,id:permanentId()}})};
+  });
+  const junctions = original.junctions.filter(j => belongs(j.id)).map(j => {
+    const id = app.ids("junction"); ids.set(j.id,id); return {...j,id,at:add(j.at,shift)};
+  });
+  const notes = original.notes?.filter(n => belongs(n.id)).map(n => {
+    const id = "n-"+permanentId(); ids.set(n.id,id); return {...n,id,at:add(n.at,shift)};
+  });
+  const boundary = new Map(info.boundary.map(b => [b.line.id,b]));
+  const lines = original.lines.filter(l => belongs(l.id) || boundary.has(l.id)).map(l => {
+    const id = app.ids("line"); ids.set(l.id,id);
+    const end = (e: End): End => {
+      if ("part" in e && ids.has(e.part)) return {...e,part:ids.get(e.part)!};
+      if ("junction" in e && ids.has(e.junction)) return {...e,junction:ids.get(e.junction)!};
+      if ("point" in e) return {...e,point:add(e.point,shift),...(e.parentPort && {parentPort:{...e.parentPort,id:permanentId()}})};
+      const {side,order} = boundary.get(l.id)!, r = info.footprint;
+      const at: Vec = side === "left" ? [r.x0-20,order] : side === "right" ? [r.x1+20,order] :
+        side === "top" ? [order,r.y0-20] : [order,r.y1+20];
+      return {point:add(at,shift)};
+    };
+    return {...l,id,from:end(l.from),to:end(l.to),bends:boundary.has(l.id) ? [] : l.bends.map(p => add(p,shift))};
+  });
+  const {outline,portNames,bends,box,...base} = section;
+  const copy = {...base,id:"group-"+permanentId(),name:section.name+" copy",members:section.members.map(id => ids.get(id)!),
+    ...(outline && {outline:ids.get(outline)!}),...(box && {box:{...box,at:add(box.at,shift)}}),
+    ...(portNames && {portNames:Object.fromEntries(Object.entries(portNames).filter(([id]) => ids.has(id)).map(([id,v]) => [ids.get(id),v]))}),
+    ...(bends && {bends:Object.fromEntries(Object.entries(bends).filter(([id]) => ids.has(id)).map(([id,v]) => [ids.get(id),v.map(p => add(p,shift))]))})};
+  const doc = withSections({...app.doc,parts:[...app.doc.parts,...parts],junctions:[...app.doc.junctions,...junctions],
+    lines:[...app.doc.lines,...lines],...(notes?.length && {notes:[...app.doc.notes ?? [],...notes]})},[...app.doc.sections ?? [],copy]);
+  const states = app.states.map(s => {
+    const from = drawing.states.find(old => old.id === s.id);
+    const set = {...s.set};
+    for (const id of section.members) if (from?.set[id]) set[ids.get(id)!] = from.set[id]!;
+    const levels = {...s.levels};
+    for (const id of section.members) { const level = from && levelEntry(from.levels,id); if (level !== undefined) levels[ids.get(id)!] = level; }
+    return {...s,set,...(Object.keys(levels).length && {levels})};
+  });
+  app.commitDrawing({doc,states},[copy.id]);
+  return true;
+}

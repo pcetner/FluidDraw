@@ -5,8 +5,15 @@
 // another part could not stop on the next grid line, because the alignment
 // would hold the part for more than one grid step.
 
+import { options } from "./options";
 import type { Document, Selection, Vec } from "../core/model";
 import { partPorts, snapToGrid } from "../core/geometry";
+
+export const freeDrag = (alt: boolean) => options.get().snap === alt;
+export function dragPoint(point: Vec, alt: boolean): Vec {
+  const round = freeDrag(alt) ? Math.round : snapToGrid;
+  return [round(point[0]),round(point[1])];
+}
 
 export const ACQUIRE = 12;
 export const RELEASE = 20;

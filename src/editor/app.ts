@@ -1,6 +1,7 @@
 // The state of the page: the document, the selection, the view, and the
 // preview of the gesture in progress.
 
+import { cleanSections, fold, joinDroppedParts, sectionLayout, sectionSource, unfold } from "../core/section";
 import { childLink } from "../core/model";
 import { childState, followChildStates } from "../core/child";
 import type { DrawingNote } from "../core/model";
@@ -105,6 +106,7 @@ export class App {
   selection: ReadonlySet<string> = new Set();
   /** The part, line or junction under the pointer. It is drawn in the colour of the selection. */
   hover: string | null = null;
+  hoverSection: string | null = null;
   /** The matches of the open Find window. The rest of the drawing is faint. */
   found: Found | null = null;
   /** Keep a restored selection at its previous screen position. */
@@ -202,7 +204,14 @@ export class App {
   }
 
   /** The document on the screen. */
-  get shown(): Document { return this.preview ?? this.doc; }
+  get canvasDoc(): Document { return fold(this.doc); }
+  get shown(): Document { return this.preview ? fold(this.preview) : this.canvasDoc; }
+
+  commitDrop(view: Document, ids: readonly string[], select?: Iterable<string>): void {
+    const source = sectionSource(view);
+    const doc = source ? unfold(view,source) : view;
+    this.commit(joinDroppedParts(doc,this.doc,ids),select);
+  }
   get canUndo(): boolean { return this.history.canUndo; }
   get canRedo(): boolean { return this.history.canRedo; }
 
@@ -227,6 +236,8 @@ export class App {
    * State, and a part that is gone loses its entries.
    */
   commit(doc: Document, select?: Iterable<string>, joins: readonly LineJoin[] = [], messages: readonly string[] = []): void {
+    const source = sectionSource(doc);
+    if (source) doc = unfold(doc,source);
     const note = [...messages, joinMessage(joins), splitMessage(this.doc, doc)].filter(Boolean).join(" ");
     this.commitDrawing({ doc, states: this.states }, select);
     if (note) this.message(note);
@@ -261,7 +272,7 @@ export class App {
     if (this.revisionCompare || this.childPath.length || this.childFocus) { this.readOnlyMessage(); return; }
     this.cancelPending();
     const style = next.style ?? this.style, fluids = next.fluids ?? this.fluids, naming = next.naming ?? this.naming;
-    const doc = settle(next.doc, { fluids, naming }, { doc: this.doc, names: this.names }, {...next.states[0]?.set,...next.states.find(s => s.id === this.stateId)?.set},this.stateId);
+    const doc = settle(cleanSections(next.doc,this.doc), { fluids, naming }, { doc: this.doc, names: this.names }, {...next.states[0]?.set,...next.states.find(s => s.id === this.stateId)?.set},this.stateId);
     const before = this.history.present;
     const apply = (approved: Document) => {
       if (this.history.present !== before || this.revisionCompare) return;
@@ -346,17 +357,18 @@ export class App {
     this.keepSelectionView = keepView;
     this.childFocus=undefined;
     const known = new Set<string>();
-    for (const list of [this.doc.parts, this.doc.junctions, this.doc.lines, this.doc.notes ?? []]) for (const item of list) known.add(item.id);
-    this.selection = new Set([...ids].filter((id) => known.has(id)));
+    const doc = this.canvasDoc;
+    for (const list of [doc.parts, doc.junctions, doc.lines, doc.notes ?? [],doc.sections ?? []]) for (const item of list) known.add(item.id);
+    this.selection = new Set([...ids].map(id => known.has(id) ? id : this.doc.sections?.length ? sectionLayout(this.doc).owner.get(id) ?? id : id).filter(id => known.has(id)));
     if (this.copy && (this.selection.size !== 1 || !this.selection.has(this.copy.source.id))) this.copy = null;
     this.invalidate();
   }
 
   /** The selection by kind. */
-  selected(ids: ReadonlySet<string> = this.selection): Selection {
+  selected(ids: ReadonlySet<string> = this.selection, doc = this.doc): Selection {
     const pick = (list: readonly { readonly id: string }[]): string[] =>
       list.filter((item) => ids.has(item.id)).map((item) => item.id);
-    return { ...(this.doc.notes?.length && {notes:pick(this.doc.notes)}), parts: pick(this.doc.parts), junctions: pick(this.doc.junctions), lines: pick(this.doc.lines) };
+    return { ...(doc.notes?.length && {notes:pick(doc.notes)}), parts: pick(doc.parts), junctions: pick(doc.junctions), lines: pick(doc.lines) };
   }
 
   /** Show the document and the marks of a gesture in progress, or clear them. */

@@ -447,6 +447,27 @@ const isStraight = (a: RouteEnd, b: RouteEnd): boolean =>
   !same(a.at, b.at) && (a.at[0] === b.at[0] || a.at[1] === b.at[1]) &&
   routeCost([a.at, b.at], a, b) === routeLength([a.at, b.at]);
 
+/** Each strip holds the bodies or pipe segments whose bounds intersect it. */
+function obstacles<T extends {rect:Rect}>(rows:T[], extent:Rect) {
+  const wide = extent.x1-extent.x0 >= extent.y1-extent.y0;
+  const low = wide ? "x0" : "y0", high = wide ? "x1" : "y1";
+  const step = Math.max(2*REACH,(extent[high]-extent[low])/32);
+  const bin = (v:number) => Math.max(0,Math.min(31,Math.floor((v-extent[low])/step)));
+  const bins = Array.from({length:32},():T[] => []);
+  function add(row:T) {
+    const end = bin(row.rect[high]);
+    for (let i=bin(row.rect[low]); i<=end; i++) bins[i]!.push(row);
+  }
+  for (const row of rows) add(row);
+  return {add, meets(r:Rect, except?:(row:T) => boolean) {
+    const end = bin(r[high]);
+    for (let i=bin(r[low]); i<=end; i++) for (const row of bins[i]!) {
+      if (rectsOverlap(row.rect,r) && !except?.(row)) return true;
+    }
+    return false;
+  }};
+}
+
 interface Result {
   readonly bodies: Body[];
   readonly placed: Placed[];
@@ -470,18 +491,22 @@ function resolver(doc: Document): (end: End) => RouteEnd | undefined {
   };
 }
 
-/**
- * Route every line. With `only`, that line is routed as an automatic line,
- * whatever bends it has.
- */
-function routeAll(doc: Document, only?: Line): Result {
+type RequestedLines = Pick<ReadonlySet<Line>,"has" | "size">;
+
+/** Route pipes in drawing order within each priority group until every requested pipe has a route. */
+function routeAll(doc: Document, requested?: RequestedLines): Result {
+  let remaining = requested?.size ?? Infinity;
   const routes = new Map<Line, Vec[]>(), scenes = new Map<Line, Scene>();
   const afloat = floating.get(doc);
   const bodies: Body[] = [];
   for (const part of doc.parts) if (!afloat?.has(part.id)) bodies.push({ id: part.id, rect: partBounds(part, doc) });
   const placed: Placed[] = [];
+  const extent = bodies.length >= 64 && doc.lines.length >= 64 && rectOf(bodies.flatMap(({rect:r}) =>
+    [[r.x0,r.y0],[r.x1,r.y1]] as Vec[]));
+  const bodiesAt = extent ? obstacles(bodies,extent) : undefined, wallsAt = extent ? obstacles(placed,extent) : undefined;
   const place = (line: Line, route: Vec[]): void => {
     routes.set(line, route);
+    if (requested?.has(line)) remaining--;
     const j1 = isJunctionEnd(line.from) ? line.from.junction : undefined;
     const j2 = isJunctionEnd(line.to) ? line.to.junction : undefined;
     for (let i = 0; i + 1 < route.length; i++) {
@@ -489,21 +514,25 @@ function routeAll(doc: Document, only?: Line): Result {
       if (same(p, q)) continue;
       const rect: Rect = { x0: Math.min(p[0], q[0]), y0: Math.min(p[1], q[1]), x1: Math.max(p[0], q[0]), y1: Math.max(p[1], q[1]) };
       const horizontal = p[1] === q[1];
-      placed.push({ rect, horizontal, related: true, line: line.id, j1, j2, plain: { rect, horizontal, related: false } });
+      const wall = {rect,horizontal,related:true,line:line.id,j1,j2,plain:{rect,horizontal,related:false}};
+      placed.push(wall); wallsAt?.add(wall);
     }
   };
   const resolve = resolver(doc);
   // A straight way through the body of another part is no straight way: such a line waits, so that it does
   // not take the place of a line that is straight and clear.
-  const blocked = (line: Line, a: RouteEnd, b: RouteEnd): boolean => bodies.some(({ id, rect }) =>
-    !(isPortEnd(line.from) && line.from.part === id) && !(isPortEnd(line.to) && line.to.part === id)
-    && rectsOverlap(rectOf([a.at, b.at]), rect));
+  const blocked = (line: Line, a: RouteEnd, b: RouteEnd): boolean => {
+    const span = rectOf([a.at,b.at]);
+    const from = isPortEnd(line.from) && line.from.part, to = isPortEnd(line.to) && line.to.part;
+    return bodiesAt ? bodiesAt.meets(span,body => body.id === from || body.id === to) :
+      bodies.some(({id,rect}) => rectsOverlap(span,rect) && id !== from && id !== to);
+  };
   interface Pending { readonly line: Line; readonly a: RouteEnd; readonly b: RouteEnd; readonly straight: boolean }
   const pending: Pending[] = [];
   for (const line of doc.lines) {
     const a = resolve(line.from), b = resolve(line.to);
-    if (!a || !b) { routes.set(line, []); continue; }
-    if (line.bends.length > 0 && line !== only) {
+    if (!a || !b) { place(line,[]); continue; }
+    if (line.bends.length > 0) {
       const route = fixedRoute(a, line.bends, b);
       if (!routeIsBroken(route, a, b)) { place(line, route); continue; }
     }
@@ -511,21 +540,51 @@ function routeAll(doc: Document, only?: Line): Result {
   }
   for (const pass of [true, false]) {
     for (const item of pending) {
+      if (!remaining) return {routes,scenes,bodies,placed};
       if (item.straight !== pass) continue;
-      const scene = sceneFor(item.line, item.a, item.b, bodies, placed);
-      scenes.set(item.line, scene);
-      place(item.line, routeIn(scene));
+      if (item.straight && !item.line.bends.length) {
+        const direct = [item.a.at,item.b.at], span = rectOf(direct);
+        // A single contact at this pipe's endpoint has zero routing cost.
+        const atEnd = (w:Placed) => {
+          const x = Math.max(span.x0,w.rect.x0), y = Math.max(span.y0,w.rect.y0);
+          return x === Math.min(span.x1,w.rect.x1) && y === Math.min(span.y1,w.rect.y1) &&
+            (x === item.a.at[0] && y === item.a.at[1] || x === item.b.at[0] && y === item.b.at[1]);
+        };
+        if (!(wallsAt?.meets(span,atEnd) ?? placed.some(w => rectsOverlap(span,w.rect) && !atEnd(w)))) {
+          place(item.line,direct);
+          continue;
+        }
+      }
+      const scene = sceneFor(item.line,item.a,item.b,bodies,placed);
+      scenes.set(item.line,scene);
+      place(item.line,routeIn(scene));
     }
   }
   return { routes, scenes, bodies, placed };
 }
 
 const results = new WeakMap<Document, Result>();
+const geometry = new WeakMap<Document["lines"],Document>();
 
-function resultOf(doc: Document): Result {
+function resultOf(doc: Document, requested?: RequestedLines): Result {
   let result = results.get(doc);
-  if (!result) { result = routeAll(doc); results.set(doc, result); }
+  if (!result) {
+    const prior = geometry.get(doc.lines);
+    if (prior && prior.parts === doc.parts && prior.junctions === doc.junctions && prior.library === doc.library &&
+        floating.get(prior) === floating.get(doc)) result = results.get(prior);
+    if (!result) {
+      result = routeAll(doc,requested);
+      if (result.routes.size < doc.lines.length) return result;
+    }
+    results.set(doc,result);
+    geometry.set(doc.lines,doc);
+  }
   return result;
+}
+
+/** Resolve the requested paths and the earlier pipes that affect them in drawing order. */
+export function routesFor(doc: Document, lines: RequestedLines): ReadonlyMap<Line, Vec[]> {
+  return lines.size ? resultOf(doc,lines).routes : new Map();
 }
 
 /** The drawn route of a line, from end to end. Documents never change, so routes are cached. */

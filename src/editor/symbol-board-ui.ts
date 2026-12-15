@@ -1,3 +1,4 @@
+import { keyHint } from "./options";
 import type { Rect, Vec } from "../core/model";
 import { isDrawn } from "../core/shapes";
 import { button, element } from "./dom";
@@ -13,7 +14,7 @@ export function symbolBoard(edit: SymbolTools, changed: (textPlaced?: boolean) =
   const node = element("section","symbol-board");
   node.setAttribute("aria-label","Symbol canvas");
   const bar = element("div","symbol-board-bar"), choices = element("div","symbol-position-tabs");
-  const fit = button("text","Fit","Fit the body and its shapes to the canvas (F).");
+  const fit = button("text","Fit",keyHint("symbol-fit","Fit the body and its shapes to the canvas"));
   bar.append(choices,fit);
   const canvas = svg("svg",{ tabindex: 0, role: "application", "aria-label": "Symbol editing grid" });
   const hint = element("span"), pointer = element("output");

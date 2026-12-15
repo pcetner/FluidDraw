@@ -580,7 +580,6 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     const marks=await page.locator("#marks polygon").evaluateAll(nodes=>nodes.map(n=>
       [n.getAttribute("points"),getComputedStyle(n).fill]));
     assert.deepEqual(marks.map(m=>m[0]),["-32,0 -40,4 -40,-4","80,0 72,-4 72,4"]);
-    const line=page.locator("#lines polyline.line");
     await click([20,40]);
     await page.waitForFunction(c=>getComputedStyle(document.querySelector("#lines polyline.line")).stroke===c,marks[0][1]);
     await drag([-40,0],[-60,20]);

@@ -2,12 +2,13 @@
 // a loose end or on another port, inserting into a line, and the gauge tee.
 // The same plan serves a part that moves and a new part from the library.
 
+import { fold, isSectionBox } from "../core/section";
 import type { Document, Part, PartTypeId, Selection, Vec } from "../core/model";
 import { findJunction, findPart, isPortEnd } from "../core/model";
 import { looseEnds, partIsFree, portIsFree } from "../core/connect";
 import type { LooseEnd } from "../core/connect";
 import { addPart, dockPorts, idSource, insertPart, moveItems, setEnd, teePart } from "../core/edit";
-import { add, distance, nearestOnRoute, partPorts, snapPoint, snapToGrid, sub } from "../core/geometry";
+import { GRID, add, distance, nearestOnRoute, partPorts, snapPoint, snapToGrid, sub } from "../core/geometry";
 import { floatParts, lineRoute } from "../core/route";
 import type { WorldPort } from "../core/geometry";
 import { partType } from "../core/parts";
@@ -18,7 +19,7 @@ import { noOverlay } from "./app";
 import type { Planner } from "./drag-lines";
 import type { Gesture, Pointer } from "./gesture";
 import type { AlignState } from "./snap";
-import { ACQUIRE, alignedSnap, alignmentPoints } from "./snap";
+import { ACQUIRE, freeDrag, alignedSnap, alignmentPoints } from "./snap";
 
 export interface Anchor { readonly kind: "part" | "junction"; readonly id: string }
 
@@ -73,7 +74,7 @@ export function makeDrag(base: Document, moved: Selection, anchor: Anchor | null
   const origin: Vec = part?.at ?? junction?.at ?? [0, 0];
   const offsets: Vec[] = part ? [[0, 0], ...partPorts(part, base).map((port) => sub(port.at, part.at))] : [[0, 0]];
   const alone = !moved.notes?.length && moved.parts.length === 1 && moved.junctions.length === 0 && moved.lines.length === 0;
-  const single = part && alone ? part : null;
+  const single = part && alone && !isSectionBox(part) ? part : null;
   const free = !!single && partIsFree(base, single.id);
   const onlyJunction = !moved.notes?.length && junction && moved.junctions.length === 1 && moved.parts.length === 0 && moved.lines.length === 0;
   return {
@@ -105,6 +106,9 @@ function lineNear(doc: Document, p: Vec, reach: number, excludePart?: string): s
 
 /** `rawAt` is where the pointer puts the anchor. Without an anchor it is the offset of the drag. */
 export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Plan {
+  const freePosition = freeDrag(alt);
+  const round = freePosition ? Math.round : snapToGrid;
+  if (freePosition) rawAt = [Math.round(rawAt[0]), Math.round(rawAt[1])];
   const { base, moved, single } = drag;
   const scale = app.view.scale;
   const reach = ACQUIRE / scale;
@@ -112,35 +116,37 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
   // A junction of three lines slides along its run while the pointer is near the run.
   if (drag.tee) {
     const off = distanceToRun(base, drag.tee, rawAt);
-    const slid = off !== undefined && !leftRun(drag, off * scale) ? slideJunction(base, drag.tee, rawAt, alt) : undefined;
+    const slid = off !== undefined && !leftRun(drag, off * scale) ? slideJunction(base, drag.tee, rawAt, freePosition) : undefined;
     if (slid) return { preview: slid, overlay: noOverlay, commit: () => slid };
   }
   // A part in a straight run slides between its neighbors.
   if (drag.inline?.both && !leftRun(drag, Math.abs(rawAt[drag.inline.axis === 0 ? 1 : 0] - drag.inline.across) * scale)) {
     const run = drag.inline;
-    const along = Math.max(run.lo, Math.min(run.hi, alt ? rawAt[run.axis] : snapToGrid(rawAt[run.axis])));
+    const along = Math.max(run.lo, Math.min(run.hi, round(rawAt[run.axis])));
     const at: Vec = run.axis === 0 ? [along, run.across] : [run.across, along];
     const slid = moveItems(base, moved, sub(at, drag.origin));
     return { preview: slid, overlay: noOverlay, commit: () => slid };
   }
 
   let snapped: { at: Vec; guides: Overlay["guides"] } = drag.anchor
-    ? alignedSnap(rawAt, drag.offsets, drag.statics, scale, drag.align, alt)
-    : { at: alt ? rawAt : snapPoint(rawAt), guides: [] };
+    ? alignedSnap(rawAt, drag.offsets, drag.statics, scale, drag.align, freePosition)
+    : { at: freePosition ? rawAt : snapPoint(rawAt), guides: [] };
   // A part at the end of a straight line stops 20 units before the far end of the line.
   const end = drag.inline && !drag.inline.both ? drag.inline : null;
   if (end && snapped.at[end.axis === 0 ? 1 : 0] === end.across) {
     const along = Math.max(end.lo, Math.min(end.hi, snapped.at[end.axis]));
     snapped = { ...snapped, at: end.axis === 0 ? [along, end.across] : [end.across, along] };
   }
-  const preview = moveItems(base, moved, sub(snapped.at, drag.origin));
+  let delta = sub(snapped.at,drag.origin);
+  if (moved.parts.some(id => base.sections?.some(s => s.collapsed && s.id === id))) delta = snapPoint(delta);
+  const preview = moveItems(base, moved, delta);
   const float = (d: Document): Document => (single && drag.free ? floatParts(d, [single.id]) : d);
   const shown = float(preview);
   const plain: Plan = { preview: shown, overlay: { ...noOverlay, guides: snapped.guides }, commit: () => preview };
   if (!single) return plain;
   // A tap takes its junction with it along the run. It follows the grid only: its place depends on the run.
   if (drag.tap) {
-    const slid = slideTap(base, single.id, alt ? rawAt : snapPoint(rawAt));
+    const slid = slideTap(base, single.id, freePosition ? rawAt : snapPoint(rawAt), freePosition ? 1 : GRID);
     if (slid) return { preview: slid, overlay: noOverlay, commit: () => slid };
   }
 
@@ -197,12 +203,12 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
     const inserted = line && insertPart(preview, single.id, line, rawAt, () => {
       do { second = "preview-" + scratch("line"); } while (preview.lines.some(l => l.id === second));
       return second;
-    });
+    },round);
     if (line && inserted) {
       return {
         preview: inserted,
         overlay: { ...noOverlay, targetLines: [line, second] },
-        commit: () => insertPart(preview, single.id, line, rawAt, app.ids) ?? preview,
+        commit: () => insertPart(preview, single.id, line, rawAt, app.ids,round) ?? preview,
       };
     }
   }
@@ -211,11 +217,11 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
   const only = free[0];
   if (ports === 1 && only) {
     const line = lineNear(drag.still, only.at, reach);
-    if (line && teePart(preview, single.id, line, only.at, scratch)) {
+    if (line && teePart(preview, single.id, line, only.at, scratch,round)) {
       return {
         preview: shown,
         overlay: { ...noOverlay, targetLines: [line] },
-        commit: () => teePart(preview, single.id, line, only.at, app.ids) ?? preview,
+        commit: () => teePart(preview, single.id, line, only.at, app.ids,round) ?? preview,
       };
     }
   }
@@ -224,7 +230,7 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
 
 /** Drag the selection. `grab` is the page point where the drag started. */
 export function moveGesture(app: App, grab: Vec, moved: Selection, anchor: Anchor | null): Gesture {
-  const drag = makeDrag(app.doc, moved, anchor);
+  const drag = makeDrag(app.canvasDoc, moved, anchor);
   let plan: Plan | null = null;
   return {
     cursor: "grabbing",
@@ -232,7 +238,7 @@ export function moveGesture(app: App, grab: Vec, moved: Selection, anchor: Ancho
       plan = planDrag(app, drag, add(drag.origin, sub(p.page, grab)), p.alt);
       app.show(plan.preview, plan.overlay);
     },
-    finish() { if (plan) app.commit(plan.commit()); },
+    finish() { if (plan) app.commitDrop(plan.commit(),moved.parts); },
   };
 }
 
@@ -247,7 +253,7 @@ export interface NewPart {
 
 export function newPart(app: Planner & { readonly doc: Document }, type: PartTypeId, doc = app.doc): NewPart {
   const id = app.ids("part");
-  const base = addPart(doc, { id, type, at: [0, 0], angle: 0 });
+  const base = addPart(fold(doc), { id, type, at: [0, 0], angle: 0 });
   const drag = makeDrag(base, { parts: [id], junctions: [], lines: [] }, { kind: "part", id });
   return { id, type, doc, plan: (at, alt) => planDrag(app, drag, at, alt) };
 }

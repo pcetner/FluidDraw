@@ -28,7 +28,8 @@ export function keepPropertyControl(previous: HTMLElement, updated: HTMLElement)
   const active = document.activeElement;
   const unit = previous.querySelector<HTMLElement>(".unit-control"), replacement = updated.querySelector<HTMLElement>(".unit-control");
   const parent = replacement?.parentElement;
-  if (unit && replacement && parent && unit.dataset.saved === replacement.dataset.saved) {
+  if (unit && replacement && parent && unit.dataset.saved === replacement.dataset.saved &&
+      (unit.dataset.saved || unit.dataset.unitSystem === replacement.dataset.unitSystem)) {
     const label = parent.querySelector("label");
     if (label) label.htmlFor = unit.querySelector("input")!.id;
     if (parent.moveBefore) parent.moveBefore(unit, replacement);

@@ -345,9 +345,35 @@ body.no-library{--message-left:104px}
 .said.problem{color:var(--ink)}
 .said>span{flex:1}
 .window .said .link{margin:0;flex:none}
-dl.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 28px}
-dl.keys>div{display:flex;justify-content:space-between;gap:12px;min-height:29px;align-items:center}
-dl.keys dd{font-size:12px;color:var(--ink-3);white-space:nowrap}
+.options-window,.shortcut-window{height:min(630px,100%);min-height:0}
+.options-window{height:min(570px,100%)}
+.shortcut-list>.field,.shortcut-tools,.shortcut-feedback{flex:none}
+.shortcut-results:focus-visible{outline-offset:-2px}
+.options-window>.body,.shortcut-window>.body{display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.option-nav{display:flex;gap:4px;border-bottom:1px solid var(--line);padding-bottom:9px;margin-bottom:8px}
+.option-nav [aria-pressed=true]{background:var(--raise);color:var(--ink);font-weight:600}
+.options-content,.shortcut-list{min-height:0;display:flex;flex-direction:column}
+.options-general,.shortcut-results{overflow:auto;min-height:0;scrollbar-gutter:stable}
+.options-general section,.shortcut-results section{padding:12px 4px}
+.options-general section+section,.shortcut-results section+section{border-top:1px solid var(--line)}
+.option-row,.shortcut-row{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:35px}
+.option-row input[type=checkbox]{width:17px;height:17px;accent-color:var(--sand);margin-right:4px}
+.option-row .field{width:min(48%,205px)}
+.option-row+.option-row{margin-top:3px}
+.options-general .note{margin:8px 0 0;color:var(--ink-3)}
+.shortcut-tools{display:flex;align-items:center;gap:10px}
+.shortcut-tools>.field{flex:1;min-width:0}
+.shortcut-tools>.btn{flex:none}
+.shortcut-feedback:not(:empty){padding:9px 0 5px;color:var(--ink-2)}
+.shortcut-feedback .btn{margin:6px 6px 0 0}
+.shortcut-results h4,.options-general h4{color:var(--ink-2)}
+.shortcut-row{border-top:1px solid var(--line);padding:4px 0}
+.shortcut-row>span,.shortcut-row>label{flex:1}
+.shortcut-row>label{cursor:pointer;align-self:stretch;display:flex;align-items:center}
+.shortcut-row kbd,.binding{font:12px var(--mono,monospace);color:var(--ink-2);text-align:right}
+.shortcut-row .binding{min-width:70px;justify-content:center}
+.shortcut-row .text{font-size:12px}
+:root[data-grid=false] #grid circle{visibility:hidden}
 .file-problems{user-select:text;-webkit-user-select:text}
 ol.problems{margin:12px 0 0;display:grid;gap:9px}
 ol.problems li{display:flex;gap:12px;overflow-wrap:anywhere}
@@ -378,10 +404,10 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .line.selected{stroke-width:3}
 .line.target{stroke:var(--sand);stroke-width:3.4}
 /* flow: small beads move along each pipe that carries flow, and arrows show the direction */
-.flow-beads{fill:none;stroke:var(--ink);stroke-width:3.4;stroke-linecap:round;stroke-dasharray:0 24;animation:flow 1.2s linear infinite;animation-delay:var(--flow-time)}
+.flow-beads{fill:none;stroke:var(--ink);stroke-width:3.4;stroke-linecap:round;stroke-dasharray:0 24;animation:flow calc(1.2s * var(--animation-factor,1)) linear infinite;animation-delay:var(--flow-time)}
 .flow-arrow{fill:var(--wire);stroke:var(--paper);stroke-width:.8;stroke-linejoin:round}
 @keyframes flow{to{stroke-dashoffset:-24}}
-@media (prefers-reduced-motion:reduce){.flow-beads{display:none}}
+:root[data-motion=off] .flow-beads{display:none}
 .junction{fill:var(--wire)}
 .junction.hover,.junction.selected{fill:var(--sand)}
 .junction.open{fill:var(--paper);stroke:var(--wire);stroke-width:1.5px;vector-effect:non-scaling-stroke}
@@ -416,7 +442,7 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .found-mark.current{fill-opacity:.3;stroke-width:3.5px}
 .find-hint{margin:8px 4px 0}
 /* A state change briefly outlines each part that moved to a new position. */
-#state-outlines .symbol{opacity:0;animation:state-outline .75s linear}
+#state-outlines .symbol{opacity:0;animation:state-outline calc(.75s * var(--animation-factor,1)) linear}
 #state-outlines .symbol>*{fill:none;stroke:var(--sand);stroke-width:13px;vector-effect:non-scaling-stroke}
 @keyframes state-outline{0%,100%{opacity:0}8%,66.6667%{opacity:.55}}
 @media (prefers-reduced-motion:reduce){
@@ -424,6 +450,18 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
   @keyframes steady-outline{from,to{opacity:.55}}
 }
 #world{pointer-events:none}
+.section-outline{opacity:.28}
+.section-outline.hover,.section-outline.selected,.section-outline:hover{opacity:1}
+.section-outline rect{pointer-events:stroke;cursor:pointer}
+.section-outline text{pointer-events:visiblePainted;cursor:pointer}
+.section-toggle,.section-resize{pointer-events:all;cursor:pointer}
+.section-toggle rect{fill:var(--panel);stroke:var(--ink-2)}
+.section-toggle path{stroke:var(--ink);stroke-width:1.6;fill:none}
+.section-toggle:hover rect{stroke:var(--sand)}
+.section-resize{cursor:nwse-resize;fill:var(--sand);stroke:var(--panel)}
+.section-controls{display:grid;gap:8px}
+.section-controls label{display:grid;gap:4px}
+.section-controls input,.section-controls select{min-width:0;width:100%}
 
 /* the part that follows the pointer outside the drawing */
 .ghost-part{opacity:.6}

@@ -1,3 +1,4 @@
+import { keyHint, keyText } from "./options";
 // The title and the save status in the top bar, the Drawings menu under the
 // title, the Export menu, open file, and the window with the problems of a
 // file that did not open. The logic is in drawings.ts. This file joins it to
@@ -9,7 +10,7 @@ import { MAX_SIZE } from "../core/file";
 import { disarm, fit } from "./actions";
 import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
-import { button, byId, element, inTextField } from "./dom";
+import { button, byId, element } from "./dom";
 import type { Row } from "./drawings";
 import { Drawings, cleanTitle, rowNote } from "./drawings";
 import type { GestureRunner } from "./gesture";
@@ -39,6 +40,7 @@ const things = (count: number, one: string): string => `${count} ${one}${count =
 export interface FilesUi {
   readonly drawings: Drawings;
   /** Make a new, empty drawing and open it. */
+  download(): void;
   newDrawing(): void;
   /** Let the user choose a file, and open it as a new drawing. */
   openFile(): void;
@@ -66,7 +68,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
       let shown: string | null = null;
       try { if (drawings.openId) shown = sessionStorage.getItem(STATE_KEY + drawings.openId); } catch { /* show the Default State */ }
       if (shown !== null) app.showState(shown, false);
-      fit(app, chrome.page);
+      fit(app, chrome.page,false);
       showTitle();
     },
     retitle(text) {
@@ -199,7 +201,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     list.append(...drawings.rows().map((row) => rowNode(row, now)));
     const add = menuLine("New drawing", { icon: "plus" });
     add.addEventListener("click", () => { menu?.close(true); newDrawing(); });
-    const open = menuLine("Open file", { icon: "open", keys: "Ctrl+O" });
+    const open = menuLine("Open file", { icon: "open", keys: keyText("open") });
     open.addEventListener("click", () => { menu?.close(true); chooseFile(); });
     node.append(list, element("hr"), add, open, element("hr"),
       element("p", "note", "The drawings are in this browser only, and the browser can delete them. Download a drawing to keep it as a file."));
@@ -258,9 +260,11 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
         const box = element("div", "export");
         const kind = element("div", "kind");
         kind.append(element("span", "", "FluidDraw file"), element("small", "", "Everything in the drawing: the parts, the lines, the states and the symbol style. FluidDraw opens it again."));
-        const go = button("btn main wide", "Download", "Download the open drawing as a file (Ctrl+S)");
+        const go = button("btn main wide", "Download", keyHint("download","Download the open drawing as a file"));
         go.setAttribute("role", "menuitem");
         go.dataset.key = "download";
+        const keys = keyText("download");
+        if (keys) { const hint = element("kbd","",keys); hint.setAttribute("aria-hidden","true"); go.append(hint); }
         go.addEventListener("click", () => { popup.close(true); void download(); });
         box.append(element("p", "lab", "File type"), kind, go);
         node.append(box);
@@ -351,15 +355,6 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     void openFile(file);
   });
 
-  // Suppress the browser file dialog in a field and leave the edit in place.
-  window.addEventListener("keydown", (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-    const key = e.key.toLowerCase();
-    if (key !== "s" && key !== "o") return;
-    e.preventDefault();
-    if (e.repeat || inTextField(e.target) || inTextField(document.activeElement)) return;
-    if (key === "s") void download(); else chooseFile();
-  });
 
   // ------------------------------------------------------------- the tab
 
@@ -401,5 +396,5 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     showTitle();
     draw();
   });
-  return { drawings, newDrawing, openFile: chooseFile, openSample };
+  return { drawings, download, newDrawing, openFile: chooseFile, openSample };
 }
