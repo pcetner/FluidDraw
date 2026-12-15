@@ -31,7 +31,7 @@ import { partNames } from "../core/names";
 import { levelEntry, positionOf } from "../core/states";
 import type { Overlay } from "./app";
 import type { Label, LabelMemory, Wanted } from "../core/labels";
-import { LINE_HEIGHT, nameSize, portLabels, wantedNames } from "../core/labels";
+import { labelRows, LINE_HEIGHT, nameSize, portLabels, wantedNames } from "../core/labels";
 import { drawingLabels } from "../core/capacity-labels";
 import { textWidth } from "./dom";
 export { nameSize } from "../core/labels";
@@ -407,18 +407,18 @@ export function render(layers: Layers, scene: Scene): Label[] {
   }
   for (const label of labels) {
     const change = label.kind === "change";
-    marks.push(pen.draw("text", {
-      "data-label-id":label.kind+"-"+label.part,
-      x: (label.box.x0 + label.box.x1) / 2, y: (label.box.y0 + label.box.y1) / 2, dy: "0.36em", "text-anchor": "middle",
+    for (const [row,{text,y}] of labelRows(label).entries()) marks.push(pen.draw("text", {
+      "data-label-id":label.kind+"-"+label.part+(row ? "-"+row : ""),
+      x: (label.box.x0 + label.box.x1) / 2, y, dy: "0.36em", "text-anchor": "middle",
       ...(label.kind === "capacity" && {textLength:label.box.x1-label.box.x0,lengthAdjust:"spacingAndGlyphs"}),
       "font-size": change ? changeFont : nameFont, "stroke-width": (change ? 4 : 3) * px,
       class: change ? "differ-label" : classes("name-label", scene.revision?.colors.get(label.part), selection.has(label.part) && "selected", scene.hover === label.part && "hover", differing.has(label.part) && "differs", scene.found?.marks.has(label.part) && "found"),
-    }, label.text));
+    }, text));
   }
   if (scene.rates) {
     const units = rateUnits();
     if (memory.rates?.labels !== labels || memory.rates.rates !== scene.rates || memory.rates.units !== units)
-      memory.rates = {labels,rates:scene.rates,units,list:flowLabels(doc,scene.rates.entered,labels,nameFont,units,textWidth)};
+      memory.rates = {labels,rates:scene.rates,units,list:flowLabels(doc,scene.rates.entered,labels,nameFont,units,textWidth,scene.style)};
     for (const {line,text,box} of memory.rates.list) {
       marks.push(pen.draw("text",{
         x:(box.x0+box.x1)/2,y:(box.y0+box.y1)/2,dy:"0.36em","text-anchor":"middle",
@@ -469,7 +469,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   // A part with two plain ports shows its direction in its symbol, so it has no port names.
   if (hovered && partType(hovered,doc).ports.some((port,_i,all) => port.displayName || all.length > 2)) {
     const size = 10 * px;
-    for (const {text,box} of portLabels(doc,hovered,labels,size,textWidth)) {
+    for (const {text,box} of portLabels(doc,hovered,labels,size,textWidth,scene.style)) {
       const node = svg("text",{class:"name-label hover port-name",x:(box.x0+box.x1)/2,y:(box.y0+box.y1)/2,
         dy:"0.36em","text-anchor":"middle","font-size":size,"stroke-width":3*px});
       node.textContent = text;

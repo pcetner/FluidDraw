@@ -6,7 +6,11 @@ import { connectorPartners } from "./part-settings";
 import type { Schematic } from "./file";
 import { linesAt, looseEnds, portIsFree } from "./connect";
 import { GRID, partBounds } from "./geometry";
-import { connectedLines, duplicatePartNames, findFluid } from "./names";
+import { connectedLines, duplicatePartNames, findFluid, partNames } from "./names";
+import { coveredNames, nameSize, wantedNames, type CoveredName } from "./labels";
+import { drawingLabels } from "./capacity-labels";
+import { drawingTextWidth } from "./notes";
+import { fold } from "./section";
 import { partType } from "./parts";
 import { flowRateOf, positionOf } from "./states";
 import { flowOf } from "./flow";
@@ -23,7 +27,7 @@ import { builtInType, findLine, findPart } from "./model";
 export interface Problem {
   kind: "loose-end" | "isolated-part" | "open-port" | "duplicate-name" | "mixed-fluids" | "overlap"
     | "child-content" | "false-connection" | "blocked-outlet" | "reversed-check" | "overpressure" | "unpaired-connector"
-    | "flow-conflict" | "no-flow";
+    | "flow-conflict" | "no-flow" | "covered-name";
   severity: "warning" | "error";
   items: {id: string; name: string}[];
   state?: string;
@@ -57,6 +61,18 @@ export function problems(file: Schematic): Problem[] {
     }
   }
   return result;
+}
+
+// The export uses a fixed size. Reuse the check across state and view changes.
+const checked = new WeakMap<Schematic["doc"],{names: ReadonlyMap<string,string>; style: Schematic["style"]; hits: CoveredName[]}>();
+function nameProblems(file: Schematic) {
+  const doc = fold(file.doc), names = partNames(file.doc,file), saved = checked.get(doc);
+  if (saved?.names === names && saved.style === file.style) return saved.hits;
+  const size = nameSize(1);
+  const wanted = wantedNames(doc,names,size,drawingTextWidth).filter(w => !isUse(w.part));
+  const hits = wanted.length ? coveredNames(doc,drawingLabels(doc,wanted,file.style,size),file.style) : [];
+  checked.set(doc,{names,style:file.style,hits});
+  return hits;
 }
 
 function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
@@ -162,6 +178,12 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
   }
 
   if (!geometry) return result;
+  for (const {part,covers} of nameProblems(file)) {
+    const info = partInfo(file,findPart(doc,part)!);
+    const what = covers === "text" ? "other text" : "a "+covers;
+    const move = covers === "part" ? "one of the parts" : covers === "port" ? "the part" : "the part or the "+covers;
+    report("covered-name",[info],`The name of ${info.name} covers ${what}. Move ${move} to make room.`);
+  }
   const atm = atmospherePsia(doc.atmosphericPressure);
   if (!atm.ok) return result;
   const hasPartPressure = doc.parts.some(p => p.setPressure?.length || p.dischargePressure?.length);

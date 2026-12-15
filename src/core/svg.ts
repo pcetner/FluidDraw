@@ -25,7 +25,7 @@ import type { Level } from "./levels";
 import { stateRef } from "./references";
 import { linesAt, looseEnds } from "./connect";
 import { visibleFalseConnections } from "./check";
-import { nameSize, wantedNames } from "./labels";
+import { labelRows, nameSize, wantedNames } from "./labels";
 import { drawingLabels } from "./capacity-labels";
 import type { DisplayChoice } from "./units";
 import tokens from "../shared/tokens.css?raw";
@@ -158,10 +158,11 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
   const labels = drawingLabels(doc,wanted,file.style,size,units);
   const rates = !inside && (state.flows || file.states[0]?.flows)
     ? flowRates(file,state.id,flow ?? flowOf(file,state.id)) : undefined;
-  const pipes = rates ? flowLabels(doc,rates.entered,labels,size,units).map(l => ({...l,kind:"rate"})) : [];
-  for (const {text, box, kind} of [...labels,...pipes]) {
+  const pipes = rates ? flowLabels(doc,rates.entered,labels,size,units,undefined,file.style).map(l => ({...l,kind:"rate",y:(l.box.y0+l.box.y1)/2})) : [];
+  const rows = labels.flatMap(l => labelRows(l).map(row => ({...row,box:l.box,kind:l.kind})));
+  for (const {text, box, kind, y} of [...rows,...pipes]) {
     points.push([box.x0, box.y0], [box.x1, box.y1]);
-    marks.push(element("text", {x: (box.x0+box.x1)/2, y: (box.y0+box.y1)/2, dy: "0.36em", "text-anchor": "middle",
+    marks.push(element("text", {x: (box.x0+box.x1)/2, y, dy: "0.36em", "text-anchor": "middle",
       ...(kind === "capacity" && {textLength:box.x1-box.x0,lengthAdjust:"spacingAndGlyphs"}),
       "font-size": size, fill: color("ink-2"), stroke: color("paper"), "stroke-width": 3, "paint-order": "stroke"}, escape(text)));
   }

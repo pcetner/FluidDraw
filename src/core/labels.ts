@@ -1,16 +1,15 @@
-// Where the text beside a part goes: its name, and the change of its position
-// while the page compares two states. A text is horizontal and sits below,
-// above, right or left of the body of its part, on the first of these sides
-// that is clear of the lines, the ports, the bodies of other parts and the
-// texts that are placed already. A text keeps its side while that side is
-// clear, and goes back to an earlier side only when that side is clear with
-// some room. So it does not jump from side to side during a drag.
+// Place names and position changes on the first clear side of a part.
+// A crowded name can slide, move farther out or wrap. During a drag,
+// return to an earlier place only when it is clear with room to spare.
 // Nothing here knows the markup of the page, so tests can run it.
 
-import type { Document, Part, Rect, Vec } from "./model";
+import type { Document, Part, Rect, StyleId, Vec } from "./model";
 import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap } from "./geometry";
 import { lineRoute } from "./route";
-import { layoutGroups, noteCoversName } from "./layout-groups";
+import { layoutGroups, noteCoversName, shiftBox } from "./layout-groups";
+import { drawingTextWidth, textRows } from "./notes";
+import { labelShapes } from "./label-shapes";
+import { isUse } from "./child-geometry";
 import { partType } from "./parts";
 
 export type LabelSide = "below" | "above" | "right" | "left";
@@ -24,6 +23,7 @@ export interface Wanted {
   /** The width and the height of the text, in page units. */
   readonly width: number;
   readonly height: number;
+  readonly measure?: typeof estimateWidth;
 }
 
 /** A text at its place. */
@@ -33,12 +33,14 @@ export interface Label {
   readonly kind: LabelKind | "capacity";
   readonly text: string;
   readonly side: LabelSide;
+  /** A wrapped name keeps its original text for editing and searching. */
+  readonly lines?: readonly [string,string];
   /** The box of the text, in page units. */
   readonly box: Rect;
 }
 
-/** The side that each text had last, by `memoryKey`. */
-export type LabelMemory = Map<string, LabelSide>;
+/** Centered sides keep their old keys. Other places remember the exact candidate. */
+export type LabelMemory = Map<string, LabelSide | number>;
 export const memoryKey = (part: string, kind: LabelKind): string => `${kind} ${part}`;
 
 /** The sides in the order in which a text tries them. */
@@ -66,7 +68,7 @@ export function wantedNames(doc: Document, names: ReadonlyMap<string, string> | 
   size: number, measure = estimateWidth): Wanted[] {
   return doc.parts.flatMap((part) => {
     const text = names?.get(part.id);
-    return text ? [{part, kind: "name", text, width: measure(text, size), height: size * LINE_HEIGHT}] : [];
+    return text ? [{part, kind: "name", text, width: measure(text, size), height: size * LINE_HEIGHT, measure}] : [];
   });
 }
 
@@ -82,59 +84,90 @@ export function sideBox(body: Rect, side: LabelSide, width: number, height: numb
 }
 
 /** What a text must keep clear of, with what each thing costs when the text covers it. */
-interface Obstacle { readonly box: Rect; readonly cost: number; readonly part?: string }
+interface Obstacle { readonly box: Rect; readonly cost: number; readonly part?: string; readonly index?: number }
 // No side is clear: a text over a line or a port can still be read, and a text over a symbol or over another text cannot.
 const BODY_COST = 8, TEXT_COST = 8, LINE_COST = 3, PORT_COST = 2;
 
-const CELL = 120;
+const CELL = 56, STRIDE = 1048576;
+// Store all four coordinates directly on the entry. A crowded drawing
+// tests these far more often than it needs the obstacle itself.
+interface Entry extends Rect { readonly item: Obstacle }
+
 /** Finds the boxes near a box without a look at every box of a large drawing. */
 class BoxGrid {
-  private readonly cells = new Map<string, Obstacle[]>();
+  private readonly cells = new Map<number, Entry[]>();
   constructor(items: readonly Obstacle[] = []) { for (const item of items) this.add(item); }
-  private *keys(b: Rect): Generator<string> {
-    const x1 = Math.floor(b.x1 / CELL), y1 = Math.floor(b.y1 / CELL);
-    for (let x = Math.floor(b.x0 / CELL); x <= x1; x++) for (let y = Math.floor(b.y0 / CELL); y <= y1; y++) yield x + "," + y;
-  }
-  add(item: Obstacle): void {
-    for (const key of this.keys(item.box)) {
+  add(item: Obstacle): void { this.update(item,true); }
+  remove(item: Obstacle): void { this.update(item,false); }
+  private update(item: Obstacle, adding: boolean): void {
+    const {x0,y0,x1,y1} = item.box, entry = {x0,y0,x1,y1,item};
+    const right = Math.floor(x1/CELL), bottom = Math.floor(y1/CELL);
+    for (let x = Math.floor(x0/CELL); x <= right; x++) for (let y = Math.floor(y0/CELL); y <= bottom; y++) {
+      const key = x*STRIDE+y;
       const cell = this.cells.get(key);
-      if (cell) cell.push(item); else this.cells.set(key, [item]);
+      if (!adding) cell!.splice(cell!.findIndex(e => e.item === item),1);
+      else if (cell) cell.push(entry); else this.cells.set(key, [entry]);
     }
   }
-  /** What a text in this box covers, without the body of its own part. */
-  cost(box: Rect, part?: string): number {
-    const seen = new Set<Obstacle>();
-    let sum = 0;
-    for (const key of this.keys(box)) for (const item of this.cells.get(key) ?? []) {
-      if (seen.has(item) || !rectsOverlap(box, item.box)) continue;
-      seen.add(item);
-      if (part === undefined || item.part !== part) sum += item.cost;
+  /** Stop at the first hit unless the caller needs the complete list.
+   * For ownership, look out to the gap between the name and its own body. */
+  hit(box: Rect, options?: {skip?: string; hits?: Obstacle[]; moving?: Obstacle[]; distance?: number}): Rect | undefined {
+    const distance = options?.distance ?? 0, hits = options?.hits;
+    const left = box.x0-distance, right = box.x1+distance, top = box.y0-distance, bottom = box.y1+distance;
+    const x1 = Math.floor(right/CELL), y1 = Math.floor(bottom/CELL);
+    for (let x = Math.floor(left/CELL); x <= x1; x++) for (let y = Math.floor(top/CELL); y <= y1; y++) {
+      const cell = this.cells.get(x*STRIDE+y);
+      if (!cell) continue;
+      for (let i=0;i<cell.length;i++) {
+        const b = cell[i]!;
+        if (left>b.x1 || right<b.x0 || top>b.y1 || bottom<b.y0) continue;
+        if (!options) return b;
+        const item = b.item;
+        if (options.skip !== undefined && item.part === options.skip || options.moving?.includes(item)) continue;
+        if (distance && separation(box,b)>distance) continue;
+        if (!hits) return b;
+        if (!hits.includes(item)) hits.push(item);
+      }
     }
-    return sum;
+    return hits?.[0]?.box;
   }
 }
-const grids = new WeakMap<readonly Obstacle[], BoxGrid>(), found = new WeakMap<Document, readonly Obstacle[]>();
+const grids = new WeakMap<readonly Obstacle[], BoxGrid>();
+const found = new WeakMap<Document, Map<StyleId,Obstacle[]>>();
 const gridOf = (items: readonly Obstacle[]): BoxGrid => {
   let grid = grids.get(items);
   if (!grid) grids.set(items, grid = new BoxGrid(items));
   return grid;
 };
 
-export function obstacles(doc: Document): readonly Obstacle[] {
-  let items = found.get(doc);
-  if (!items) found.set(doc, items = findObstacles(doc));
+export function obstacles(doc: Document, style: StyleId = "custom"): readonly Obstacle[] {
+  let styles = found.get(doc);
+  if (!styles) found.set(doc,styles=new Map());
+  let items = styles.get(style);
+  if (!items) styles.set(style, items = findObstacles(doc,style));
   return items;
 }
 
-function findObstacles(doc: Document): Obstacle[] {
-  const out: Obstacle[] = [];
-  for (const part of doc.parts) {
-    out.push({ box: partBounds(part, doc), cost: BODY_COST, part: part.id });
-    for (const port of partPorts(part, doc)) {
-      const reach: Vec = [port.at[0] + port.direction[0] * PORT_REACH, port.at[1] + port.direction[1] * PORT_REACH];
-      out.push({ box: grow(rectOf([port.at, reach]), CLEAR), cost: PORT_COST });
-    }
+// During a drag only the moving parts need new world boxes and port stubs.
+const world = new WeakMap<Part,{library: Document["library"]; style: StyleId; items: Obstacle[]}>();
+function partObstacles(doc: Document, part: Part, style: StyleId) {
+  const saved = world.get(part);
+  if (saved && saved.library === doc.library && saved.style === style) return saved.items;
+  const items: Obstacle[] = [];
+  const boxes = isUse(part) ? [] : labelShapes(doc,part,style);
+  if (!boxes.length) items.push({ box: partBounds(part, doc), cost: BODY_COST, part: part.id });
+  for (const box of boxes) items.push({ box: shiftBox(box,part.at), cost: BODY_COST, part: part.id });
+  for (const port of partPorts(part, doc)) {
+    const reach: Vec = [port.at[0] + port.direction[0] * PORT_REACH, port.at[1] + port.direction[1] * PORT_REACH];
+    items.push({ box: grow(rectOf([port.at, reach]), CLEAR), cost: PORT_COST });
   }
+  world.set(part,{library:doc.library,style,items});
+  return items;
+}
+
+function findObstacles(doc: Document, style: StyleId): Obstacle[] {
+  const out: Obstacle[] = [];
+  for (const part of doc.parts) out.push(...partObstacles(doc,part,style));
   for (const line of doc.lines) {
     const route = lineRoute(doc, line);
     for (let i = 0; i + 1 < route.length; i++) out.push({ box: grow(rectOf([route[i]!, route[i + 1]!]), CLEAR), cost: LINE_COST });
@@ -143,9 +176,9 @@ function findObstacles(doc: Document): Obstacle[] {
 }
 
 /** Put each port name outside the body, to one side of its outgoing pipe. */
-export function portLabels(doc: Document, part: Part, labels: readonly Label[], size: number, measure = estimateWidth) {
+export function portLabels(doc: Document, part: Part, labels: readonly Label[], size: number, measure = estimateWidth, style: StyleId = "custom") {
   const body = partBounds(part,doc), gap = size * .5, height = size * LINE_HEIGHT;
-  const blocked = [...obstacles(doc), ...labels.map(l => ({box:l.box,cost:TEXT_COST}))];
+  const blocked = [...obstacles(doc,style), ...labels.map(l => ({box:l.box,cost:TEXT_COST}))];
   const cost = (box: Rect) => blocked.reduce((sum,b) => sum + (rectsOverlap(box,b.box) ? b.cost : 0),0);
   const ports = partType(part,doc).ports;
   return partPorts(part,doc).map((port,i) => {
@@ -164,43 +197,288 @@ export function portLabels(doc: Document, part: Part, labels: readonly Label[], 
   });
 }
 
-/**
- * Place the texts, in their order. `memory` has the side that each text had
- * at the last call, and gets the sides of this call.
- */
+/** Break only at spaces. The narrowest pair fits the most two-line places. */
+function wrap(want: Wanted) {
+  const size = want.height/LINE_HEIGHT;
+  const widthOf = (s: string) => want.measure ? want.measure(s,size) : want.width*s.length/want.text.length;
+  let best: {width: number; lines: [string,string]} | undefined;
+  for (const match of want.text.matchAll(/ +/g)) {
+    const a = want.text.slice(0,match.index), b = want.text.slice(match.index+match[0].length);
+    if (!a || !b) continue;
+    const width = Math.max(widthOf(a),widthOf(b));
+    if (!best || width < best.width) best = {width,lines:[a,b]};
+  }
+  return best;
+}
+
+/** One row per text element in the page, SVG and PDF. */
+export function labelRows(label: Label) {
+  const {box,lines} = label;
+  const middle = (box.y0+box.y1)/2;
+  if (!lines) return [{text:label.text,y:middle}];
+  const offset = (box.y1-box.y0)/4;
+  return [{text:lines[0],y:middle-offset},{text:lines[1],y:middle+offset}];
+}
+
+interface Candidate { side: LabelSide; box: Rect; rank: number; lines?: Label["lines"] }
+
+function separation(a: Rect,b: Rect) {
+  const dx = Math.max(a.x0-b.x1,b.x0-a.x1,0), dy = Math.max(a.y0-b.y1,b.y0-a.y1,0);
+  return Math.sqrt(dx*dx+dy*dy);
+}
+
+const bodyGrids = new WeakMap<Document["parts"],{library: Document["library"]; grid: BoxGrid}>();
+
+/** A distant name must be strictly closer to its own body. Measure the
+ * shortest gap between rectangles, including at a diagonal corner. */
+export function nearestToPart(doc: Document, part: Part, box: Rect, distance = separation(box,partBounds(part,doc))) {
+  if (distance <= LABEL_GAP || doc.parts.length === 1) return true;
+  let saved = bodyGrids.get(doc.parts);
+  if (!saved || saved.library !== doc.library) {
+    const grid = new BoxGrid(doc.parts.map(p => ({part:p.id,box:partBounds(p,doc),cost:BODY_COST})));
+    bodyGrids.set(doc.parts,saved={library:doc.library,grid});
+  }
+  return !saved.grid.hit(box,{skip:part.id,distance});
+}
+
+/** Offsets from the top left of a body. Build these only for crowded names.
+ * The order is independent of size, so the rank also identifies a place during zoom. */
+function extraPlaces(w: number,h: number,width: number,height: number) {
+  const body = {x0:0,y0:0,x1:w,y1:h};
+  const places: {side: LabelSide; box: Rect; distance: number}[] = [];
+  function add(side: LabelSide,x: number,y: number) {
+    const box = {x0:x,x1:x+width,y0:y,y1:y+height};
+    places.push({side,box,distance:separation(body,box)});
+  }
+  for (const gap of [LABEL_GAP,LABEL_GAP+12,LABEL_GAP+24]) {
+    const centered = ORDER.name.map(side => ({side,box:sideBox(body,side,width,height,gap)}));
+    if (gap > LABEL_GAP) for (const {side,box} of centered) add(side,box.x0,box.y0);
+    // Align the near end of the text with a corner, on either side of the pipe.
+    for (const {side,box} of centered) {
+      if (side === "below" || side === "above") {
+        add(side,-width,box.y0);
+        add(side,w,box.y0);
+      } else {
+        add(side,box.x0,-height);
+        add(side,box.x0,h);
+      }
+    }
+    for (const {side,box} of centered.slice(0,2)) {
+      add(side,-gap-width,box.y0);
+      add(side,w+gap,box.y0);
+    }
+    // First slide just clear of a central pipe, then try small fixed steps.
+    for (const step of [0,6,12]) for (const {side,box} of centered) {
+      const across = side === "below" || side === "above";
+      const offset = step || (across ? width : height)/2+LABEL_GAP;
+      for (const d of [-offset,offset]) add(side,box.x0+(across ? d : 0),box.y0+(across ? 0 : d));
+    }
+  }
+  return places;
+}
+
+/** At the ends of a side, the drawing can be narrower than the body.
+ * Slide the name inward only as far as the first shape in its strip.
+ * Reserve two ranks per strip even when no inward move is possible. */
+function insetPlaces(body: Rect, shapes: Rect[], width: number, height: number) {
+  const places: {side: LabelSide; box: Rect; index: number}[] = [];
+  let index = 0;
+  for (const x0 of [body.x0,body.x1-width]) {
+    const x1 = x0+width;
+    const across = shapes.filter(b => b.x0<=x1+LABEL_GAP && b.x1>=x0-LABEL_GAP);
+    index += 2;
+    if (!across.length) continue;
+    const bottom = Math.max(...across.map(b => b.y1)), top = Math.min(...across.map(b => b.y0));
+    if (bottom<body.y1) places.push({index:index-2,side:"below",box:{x0,x1,y0:bottom+LABEL_GAP,y1:bottom+LABEL_GAP+height}});
+    if (top>body.y0) places.push({index:index-1,side:"above",box:{x0,x1,y0:top-LABEL_GAP-height,y1:top-LABEL_GAP}});
+  }
+  for (const y0 of [body.y0,body.y1-height]) {
+    const y1 = y0+height;
+    const along = shapes.filter(b => b.y0<=y1+LABEL_GAP && b.y1>=y0-LABEL_GAP);
+    index += 2;
+    if (!along.length) continue;
+    const right = Math.max(...along.map(b => b.x1)), left = Math.min(...along.map(b => b.x0));
+    if (right<body.x1) places.push({index:index-2,side:"right",box:{x0:right+LABEL_GAP,x1:right+LABEL_GAP+width,y0,y1}});
+    if (left>body.x0) places.push({index:index-1,side:"left",box:{x0:left-LABEL_GAP-width,x1:left-LABEL_GAP,y0,y1}});
+  }
+  return places;
+}
+
+function noteText(doc: Document) {
+  const rows = new BoxGrid();
+  for (const n of doc.notes ?? []) if (n.kind === "text") for (const row of textRows(n)) {
+    if (row.text.trim()) rows.add({cost:TEXT_COST,box:{x0:row.x,x1:row.x+(row.width ?? drawingTextWidth(row.text,n.textSize)),
+      y0:row.y-n.textSize,y1:row.y+n.textSize*.2}});
+  }
+  return rows;
+}
+
+export interface CoveredName { part: string; covers: "part" | "pipe" | "port" | "text" }
+
+/** Check the final boxes, including capacities. A narrow clearance alone
+ * does not mean a name actually covers the pipe or its port. */
+export function coveredNames(doc: Document, labels: readonly Label[], style: StyleId = "custom"): CoveredName[] {
+  const barriers = gridOf(obstacles(doc,style)), texts = noteText(doc);
+  for (const [index,label] of labels.entries()) texts.add({box:label.box,cost:TEXT_COST,index});
+  const result: CoveredName[] = [];
+  for (const [index,{part,kind,box}] of labels.entries()) {
+    if (kind !== "name") continue;
+    const hits: Obstacle[] = [];
+    barriers.hit(box,{hits});
+    texts.hit(box,{hits});
+    for (const hit of hits) {
+      if (hit.index === index) continue;
+      if ((hit.cost === LINE_COST || hit.cost === PORT_COST) && !rectsOverlap(box,grow(hit.box,-CLEAR))) continue;
+      const covers = hit.part !== undefined ? "part" : hit.cost === LINE_COST ? "pipe" : hit.cost === PORT_COST ? "port" : "text";
+      result.push({part,covers});
+      break;
+    }
+  }
+  return result;
+}
+
+/** Place names first in document order. A second pass can free a place by
+ * moving its blocking names, without starting a chain of further moves. */
 export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: LabelMemory = new Map(), fixed?: readonly Obstacle[]): Label[] {
   if (wanted.length === 0) { memory.clear(); return []; }
   const barriers = gridOf(fixed ?? obstacles(doc)), texts = new BoxGrid();
-  const freeNotes = doc.notes?.length ? doc.notes.filter(n => !layoutGroups(doc).owned.has(n.id)) : [];
-  const placed: Label[] = [];
-  const next: LabelMemory = new Map();
-  for (const want of wanted) {
-    const body = partBounds(want.part, doc);
-    const key = memoryKey(want.part.id, want.kind);
-    const last = memory.get(key);
-    const order = ORDER[want.kind];
-    const cost = (box: Rect): number => {
-      let sum = barriers.cost(box, want.part.id) + texts.cost(box);
-      if (want.kind === "name") for (const note of freeNotes) if (noteCoversName(note,box)) sum += TEXT_COST;
-      return sum;
-    };
-    let best: { side: LabelSide; box: Rect; cost: number } | undefined;
-    for (const side of order) {
-      const box = sideBox(body, side, want.width, want.height);
-      const here = cost(box);
-      // A side before the last side wins only if it is clear with room. The last side wins a tie.
-      const earlier = last !== undefined && order.indexOf(side) < order.indexOf(last);
-      if (here === 0 && (!earlier || cost(grow(box, RETURN_ROOM)) === 0)) { best = { side, box, cost: 0 }; break; }
-      const price = here + (side === last ? 0 : 0.5);
-      if (!best || price < best.cost) best = { side, box, cost: price };
-    }
-    if (!best) continue;
-    next.set(key, best.side);
-    texts.add({ box: grow(best.box, CLEAR), cost: TEXT_COST });
-    placed.push({ part: want.part.id, kind: want.kind, text: want.text, side: best.side, box: best.box });
-  }
+  const freeNotes = doc.notes?.filter(n => !layoutGroups(doc).owned.has(n.id)) ?? [];
+  const rows = doc.notes?.length ? noteText(doc) : undefined;
+  const places = new Map<string,ReturnType<typeof extraPlaces>>();
+  const placed: Label[] = [], items: Obstacle[] = [];
+  const retry = new Map<number,Candidate[]>();
+  const alternatives = new Map<number,Candidate[]>();
+  const keys = wanted.map(w => memoryKey(w.part.id,w.kind));
+  const previous = memory.size ? keys.map(key => memory.get(key)) : [];
   memory.clear();
-  for (const [key, side] of next) memory.set(key, side);
+
+  const occupiedByText = (box: Rect) => !!texts.hit(box);
+  function choose(i: number, occupied = occupiedByText): Candidate | undefined {
+    const want = wanted[i]!, part = want.part.id, body = partBounds(want.part,doc);
+    const order = ORDER[want.kind], name = want.kind === "name";
+    const saved = previous[i];
+    const last = typeof saved === "number" ? saved : saved ? order.indexOf(saved) : -1;
+    const note = (box: Rect) => name && rows && (rows.hit(box) || freeNotes.some(n => noteCoversName(n,box)));
+    let tight: Candidate | undefined;
+    const blocked: Candidate[] = [], recent: Rect[] = [];
+    function test(side: LabelSide, box: Rect, rank: number, distance = LABEL_GAP, lines?: Label["lines"]) {
+      if (rank > last && tight) return tight;
+      const hit = barriers.hit(box);
+      if (hit) { recent.push(hit); return; }
+      if (note(box) || distance > LABEL_GAP && !nearestToPart(doc,want.part,box,distance)) return;
+      if (occupied(box)) {
+        if (name) blocked.push({side,box,rank,lines});
+        return;
+      }
+      const candidate = {side,box,rank,lines};
+      if (rank < last) {
+        const roomy = grow(box,RETURN_ROOM);
+        if (barriers.hit(roomy,{skip:part}) || occupied(roomy) || note(roomy)) {
+          tight ??= candidate;
+          return;
+        }
+      }
+      return candidate;
+    }
+    for (let rank=0;rank<order.length;rank++) {
+      const side = order[rank]!, box = sideBox(body,side,want.width,want.height);
+      const free = test(side,box,rank);
+      if (free) return free;
+    }
+    if (tight && last < order.length) return tight;
+    if (name) {
+      const w = body.x1-body.x0, h = body.y1-body.y0;
+      let rank = order.length;
+      function more(width: number,height: number,lines?: Label["lines"]) {
+        if (lines) for (const side of order) {
+          const free = test(side,sideBox(body,side,width,height),rank++,LABEL_GAP,lines);
+          if (free) return free;
+        }
+        const key = [w,h,width,height].join(",");
+        let list = places.get(key);
+        if (!list) places.set(key,list=extraPlaces(w,h,width,height));
+        // A slide often hits the same pipe or body as the preceding place.
+        // Try those few boxes before searching the grid again.
+        candidate: for (const p of list) {
+          const b = p.box;
+          const x0 = b.x0+body.x0, x1 = b.x1+body.x0, y0 = b.y0+body.y0, y1 = b.y1+body.y0;
+          const current = rank++;
+          for (let j=recent.length-1;j>=0;j--) {
+            const r = recent[j]!;
+            if (x0<=r.x1 && x1>=r.x0 && y0<=r.y1 && y1>=r.y0) continue candidate;
+          }
+          const free = test(p.side,{x0,x1,y0,y1},current,p.distance,lines);
+          if (free) return free;
+        }
+        const hits: Obstacle[] = [];
+        barriers.hit(body,{hits});
+        const shapes = hits.filter(b => b.part === part).map(b => b.box);
+        for (const p of insetPlaces(body,shapes,width,height)) {
+          const free = test(p.side,p.box,rank+p.index,LABEL_GAP,lines);
+          if (free) return free;
+        }
+        rank += 8;
+      }
+      const single = more(want.width,want.height);
+      if (single) return single;
+      const pair = want.text.includes(" ") && wrap(want);
+      const wrapped = pair && more(pair.width,want.height*2,pair.lines);
+      if (wrapped) return wrapped;
+    }
+    if (tight) return tight;
+    // The search exhausted every place. Only these can be freed by moving texts.
+    alternatives.set(i,blocked);
+    if (items[i]) return; // A trial move must be clear. Only the first pass can fall back.
+    if (blocked.length) retry.set(i,blocked);
+    let fallback: Candidate | undefined, least = Infinity;
+    for (const [rank,side] of order.entries()) {
+      const box = sideBox(body,side,want.width,want.height), hits: Obstacle[] = [];
+      barriers.hit(box,{hits});
+      texts.hit(box,{hits});
+      const price = hits.reduce((sum,b) => sum+b.cost,0) + (note(box) ? TEXT_COST : 0) + (rank===last ? 0 : .5);
+      if (price < least) { least = price; fallback = {side,box,rank}; }
+    }
+    return fallback;
+  }
+
+  function put(i: number, candidate: Candidate) {
+    const {part,kind,text} = wanted[i]!, {side,box,rank,lines} = candidate;
+    memory.set(keys[i]!,rank<ORDER[kind].length ? side : rank);
+    placed[i] = {part:part.id,kind,text,side,box,...(lines && {lines})};
+    items[i] = {box:grow(box,CLEAR),cost:TEXT_COST,index:i};
+    texts.add(items[i]!);
+  }
+  for (let i=0;i<wanted.length;i++) put(i,choose(i)!);
+  for (const [i,candidates] of retry) {
+    const original = items[i]!;
+    texts.remove(original);
+    for (const candidate of candidates) {
+      const hits: Obstacle[] = [];
+      texts.hit(candidate.box,{hits});
+      if (hits.some(b => wanted[b.index!]!.kind !== "name")) continue;
+      // Keep trial moves out of the grid until all blockers have a free place.
+      const reserved = [grow(candidate.box,CLEAR)];
+      const occupied = (box: Rect) => reserved.some(b => rectsOverlap(box,b)) || !!texts.hit(box,{moving:hits});
+      const moves: Candidate[] = [];
+      for (const b of hits) {
+        const known = alternatives.get(b.index!);
+        const move = known ? known.find(c => !occupied(c.box)) : choose(b.index!,occupied);
+        if (!move) break;
+        moves.push(move);
+        reserved.push(grow(move.box,CLEAR));
+      }
+      if (moves.length === hits.length) {
+        put(i,candidate);
+        hits.forEach((b,j) => {
+          texts.remove(b);
+          retry.delete(b.index!);
+          put(b.index!,moves[j]!);
+        });
+        break;
+      }
+    }
+    if (items[i] === original) texts.add(original);
+  }
   return placed;
 }
 

@@ -6,7 +6,14 @@ import type { Document, End, Line, Rect } from "../src/core/model";
 import { partBounds, rectsOverlap } from "../src/core/geometry";
 import { lineRoute } from "../src/core/route";
 import type { Label, LabelMemory, Wanted } from "../src/core/labels";
-import { nameAt, placeLabels, sideBox } from "../src/core/labels";
+import { coveredNames, labelRows, nameAt, nameSize, placeLabels, sideBox, wantedNames } from "../src/core/labels";
+import { newSchematic } from "../src/core/file";
+import { drawingTextWidth, newNote } from "../src/core/notes";
+import { problems } from "../src/core/problems";
+import { renderSvg } from "../src/core/svg";
+import { exportPdf } from "../src/core/export/pdf";
+import { drawingLabels } from "../src/core/capacity-labels";
+import { defaultTank } from "../src/core/part-geometry";
 import { hitTest } from "../src/editor/hit";
 import { doc, part } from "./helpers";
 
@@ -143,5 +150,170 @@ describe("step 5: the place of a name on the drawing", () => {
     expect(hitTest(d, [0, 16], 1)).toEqual({ kind: "empty" });
     // A name of a part that is gone selects nothing.
     expect(hitTest(d, [0, 16], 1, [{ ...labels[0]!, part: "gone" }])).toEqual({ kind: "empty" });
+  });
+});
+
+const horizontal = (y: number, half = 200) => line("h"+y,{point:[-half,y]},{point:[half,y]});
+const vertical = (x: number, half = 200) => line("v"+x,{point:[x,-half]},{point:[x,half]});
+const rails = [-40,40,-70,70].map(x => vertical(x));
+const valve = part("v","ball-valve",[0,0]);
+
+describe("names on crowded drawings", () => {
+  it("clears the return pipe beside a turned wye with its branch on the right", () => {
+    const strainer = part("s","last-chance-filter",[0,0],270);
+    const d = doc({parts:[strainer],lines:[
+      line("feed",{point:[0,-180]},{part:"s",port:"out"}),
+      {...line("return",{part:"s",port:"in"},{point:[-170,-180]}),bends:[[0,120],[-170,120]]},
+      vertical(60,20),
+    ]});
+    const name = {...want(d,"s","name","Narrow strainer"),width:164};
+    const body = partBounds(strainer);
+    for (const side of ["below","above","right","left"] as const)
+      expect(onLine(d,sideBox(body,side,name.width,name.height))).toBe(true);
+    const labels = placeLabels(d,[name]);
+    expect(labels[0]).toMatchObject({side:"below",box:{x0:body.x1,y0:body.y1+4}});
+    expect(onLine(d,labels[0]!.box)).toBe(false);
+    expect(coveredNames(d,labels)).toEqual([]);
+  });
+
+  it("tries both alignments, a diagonal corner and a short slide before moving farther", () => {
+    const place = (lines: Line[]) => {
+      const d = doc({parts:[valve],lines}), labels = placeLabels(d,[want(d,"v")]);
+      expect(coveredNames(d,labels)).toEqual([]);
+      return labels[0]!;
+    };
+    const across = [horizontal(-20,20),horizontal(20,20)];
+    expect(place([horizontal(-20,10),horizontal(20,10)])).toMatchObject({side:"below",box:{x1:-20,y0:14}});
+    expect(place(across)).toMatchObject({side:"right",box:{x0:24,y1:-10}});
+    expect(place([...across,vertical(-30,10),vertical(30,10)])).toMatchObject({side:"below",box:{x1:-24,y0:14}});
+    const slide = place([horizontal(-20),horizontal(20)]);
+    expect(slide.side).toBe("right");
+    expect(slide.box.y0).toBeGreaterThan(-18);
+    expect(slide.box.y1).toBeLessThan(-2);
+  });
+
+  it("rejects a farther place nearer to another body, including a tie", () => {
+    const lines = [horizontal(-20),horizontal(20),vertical(-60),vertical(60)];
+    const at = (y: number) => {
+      const d = doc({parts:[valve,part("other","ball-valve",[0,y])],lines});
+      return placeLabels(d,[want(d,"v")])[0]!;
+    };
+    const below = at(80);
+    expect(below.side).toBe("below");
+    const gap = below.box.y0-10;
+    expect(gap).toBeGreaterThan(4);
+    expect(gap).toBeLessThanOrEqual(28);
+    expect(at(below.box.y1+gap+10).side).toBe("above");
+    expect(at(60).side).toBe("above");
+  });
+
+  it("keeps the same offset through ten-unit moves and returns only with extra room", () => {
+    const memory: LabelMemory = new Map();
+    const at = (x: number, m?: LabelMemory) => {
+      const d = doc({parts:[part("v","ball-valve",[x,0])],lines:[horizontal(-20,30),horizontal(20,30)]});
+      return placeLabels(d,[want(d,"v")],m)[0]!;
+    };
+    const start = at(-20,memory);
+    expect(start.box.x1).toBe(-40);
+    for (const x of [-30,-40,-50,-60,-50,-60]) {
+      const label = at(x,memory);
+      expect(label.side).toBe(start.side);
+      expect(label.box.y0).toBe(start.box.y0);
+      expect(label.box.x0).toBe(start.box.x0+x+20);
+    }
+    expect(at(-60).box.x1).toBe(-60+49/2);
+    expect(at(-70,memory).box.x1).toBe(-70+49/2);
+  });
+
+  it("keeps the name near its tank if putting the capacity under it would point to another part", () => {
+    const tank = {...part("t","tank",[0,0]),tank:{...defaultTank,width:2,height:2,ports:[],capacity:"5,000 gal",showCapacity:true}};
+    const d = doc({parts:[tank,part("v","ball-valve",[0,-60])],lines:[horizontal(20)]});
+    const size = nameSize(1), wanted = wantedNames(d,new Map([["t","Tank"]]),size,drawingTextWidth);
+    const labels = drawingLabels(d,wanted,"custom",size);
+    expect(labels[0]).toEqual(placeLabels(d,wanted)[0]);
+    expect(labels[1]).toMatchObject({kind:"capacity",text:"5,000 gal"});
+    expect(coveredNames(d,labels)).toEqual([]);
+  });
+
+  it("uses empty corners of turned and mirrored strainer outlines, but protects the branch", () => {
+    for (const mirrored of [false,true]) {
+      const s = {...part("s","last-chance-filter",[0,0],270),mirrored};
+      const v = part("v","ball-valve",[36,40]);
+      const d = doc({parts:[s,v],lines:[horizontal(60)]});
+      const name = want(d,"v","name","A");
+      const box = sideBox(partBounds(v),"above",name.width,name.height);
+      expect(rectsOverlap(box,partBounds(s))).toBe(true);
+      const hits = coveredNames(d,[{part:"v",kind:"name",text:"A",side:"above",box}]);
+      expect(hits).toEqual(mirrored ? [{part:"v",covers:"part"}] : []);
+      const labels = placeLabels(d,[name]);
+      if (mirrored) expect(labels[0]!.box).not.toEqual(box);
+      else expect(labels[0]!.box).toEqual(box);
+      expect(coveredNames(d,labels)).toEqual([]);
+    }
+  });
+
+  it("can slide into the empty corner of its own strainer", () => {
+    for (const mirrored of [false,true]) {
+      const s = {...part("s","last-chance-filter",[0,0]),mirrored};
+      const lines = [vertical(-90),vertical(90),vertical(mirrored ? -32 : 32,120),
+        ...[-40,-20,50,70,90].map(y => horizontal(y))];
+      const d = doc({parts:[s],lines});
+      const labels = placeLabels(d,[{...want(d,"s"),width:59}]);
+      expect(labels[0]!.side).toBe(mirrored ? "right" : "left");
+      expect(rectsOverlap(labels[0]!.box,partBounds(s))).toBe(true);
+      expect(coveredNames(d,labels)).toEqual([]);
+    }
+  });
+
+  it("moves the first name to free the only place for a later name in one round", () => {
+    const d = doc({parts:[part("a","ball-valve",[0,-40]),valve],lines:[...rails,horizontal(20),horizontal(40),horizontal(60)]});
+    const names = [want(d,"a"),want(d,"v")], memory: LabelMemory = new Map();
+    expect(placeLabels(d,names.slice(0,1))[0]!.side).toBe("below");
+    const labels = placeLabels(d,names,memory);
+    expect(sides(labels)).toEqual(["a name above","v name above"]);
+    expect(coveredNames(d,labels)).toEqual([]);
+    expect(placeLabels(d,names,memory)).toEqual(labels);
+    expect(placeLabels(d,names)).toEqual(labels);
+  });
+
+  it("wraps only when necessary, and both rows render, select and retain the original name", () => {
+    const text = "Narrow strainer", p = {...valve,name:text};
+    const d = doc({parts:[p],lines:rails}), file = {...newSchematic(),doc:d};
+    const wanted = wantedNames(d,new Map([[p.id,text]]),nameSize(1),drawingTextWidth);
+    const labels = placeLabels(d,wanted), label = labels[0]!;
+    expect(label).toMatchObject({text,lines:["Narrow","strainer"]});
+    expect(label.box.y1-label.box.y0).toBeCloseTo(2*wanted[0]!.height);
+    expect(label.box.x1-label.box.x0).toBeCloseTo(drawingTextWidth("strainer",nameSize(1)));
+    expect(coveredNames(d,labels)).toEqual([]);
+    const svg = renderSvg(file), pdf = new TextDecoder().decode(exportPdf(file,{date:new Date(0)}));
+    for (const {text,y} of labelRows(label)) {
+      expect(nameAt(labels,[0,y],0)).toBe("v");
+      expect(hitTest(d,[0,y],1,labels)).toEqual({kind:"part",id:"v"});
+      expect(svg).toContain(">"+text+"</text>");
+      const bytes = [...text].map(c => c.charCodeAt(0).toString(16)).join("");
+      expect(pdf).toContain("<"+bytes+"> Tj");
+    }
+    expect(placeLabels(doc({parts:[p]}),wanted)[0]!.lines).toBeUndefined();
+    expect(problems(file).some(p => p.kind === "covered-name")).toBe(false);
+  });
+
+  it("detects both names, a port stub and note lettering even on a note touching its part", () => {
+    const n = {...newNote("text",[-25,10],"n"),text:"Keep clear",noOutline:true};
+    const d = {...doc({parts:[valve]}),notes:[n]};
+    const label: Label = {part:"v",kind:"name",text:"V",box:sideBox(partBounds(valve),"below",40,14),side:"below"};
+    expect(coveredNames(d,[label])).toEqual([{part:"v",covers:"text"}]);
+    expect(placeLabels(d,[want(d,"v")])[0]!.side).toBe("above");
+    expect(coveredNames(doc({parts:[valve]}),[{...label,box:sideBox(partBounds(valve),"right",40,14)}]))
+      .toEqual([{part:"v",covers:"port"}]);
+    expect(coveredNames(doc({}),[label,{...label,part:"b"}])).toEqual([{part:"v",covers:"text"},{part:"b",covers:"text"}]);
+  });
+
+  it("reports unavoidable coverage once per name at the fixed export size", () => {
+    const d = doc({parts:[{...valve,name:"Test"}],lines:[...rails,...[-60,-40,-20,20,40,60].map(y => horizontal(y))]});
+    const file = {...newSchematic(),doc:d};
+    expect(problems(file).filter(p => p.kind === "covered-name")).toEqual([{
+      kind:"covered-name",severity:"warning",items:[{id:"v",name:"Test"}],
+      message:"The name of Test covers a pipe. Move the part or the pipe to make room.",
+    }]);
   });
 });

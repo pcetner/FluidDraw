@@ -2,7 +2,7 @@ import type { Document, DrawingNote, Part, Rect, StyleId, Vec } from "./model";
 import { builtInType } from "./model";
 import { add, grow, partBounds, rectOf, rectsOverlap, rotate } from "./geometry";
 import type { Label, LabelMemory, LabelSide, Wanted } from "./labels";
-import { LINE_HEIGHT, obstacles, placeLabels, sideBox } from "./labels";
+import { LINE_HEIGHT, nearestToPart, obstacles, placeLabels, sideBox } from "./labels";
 import { drawingTextWidth, noteBounds, textRows } from "./notes";
 import { usesTankLook } from "./tank-looks";
 import { partType } from "./parts";
@@ -93,8 +93,10 @@ function outline(n: DrawingNote): Rect[] {
 export function drawingLabels(doc: Document, wanted: Wanted[], style: StyleId, size: number,
   choice: DisplayChoice = "as typed", memory?: LabelMemory, measure = drawingTextWidth): Label[] {
   const tanks = doc.parts.filter(p => p.tank?.capacity && p.tank.showCapacity && builtInType(p.type,doc) === "tank");
-  if (!tanks.length) return placeLabels(doc,wanted,memory);
-  const fixed = obstacles(doc), labels = placeLabels(doc,wanted,memory,fixed), text = labels.map(l => grow(l.box,3));
+  if (!tanks.length && !wanted.length) return placeLabels(doc,wanted,memory);
+  const fixed = obstacles(doc,style), labels = placeLabels(doc,wanted,memory,fixed);
+  if (!tanks.length) return labels;
+  const text = labels.map(l => grow(l.box,3));
   for (const n of doc.notes ?? []) {
     if (n.layer === "front" && n.fill !== "none") text.push(noteBounds(n));
     if (n.kind === "line") text.push(grow(noteBounds(n),2+n.weight/2));
@@ -113,7 +115,11 @@ export function drawingLabels(doc: Document, wanted: Wanted[], style: StyleId, s
     let side: LabelSide = "below";
     if (!box) {
       const nameIndex = labels.findIndex(l => l.part === part.id && l.kind === "name"), name = labels[nameIndex];
-      const pair = outside(partBounds(part,doc),name,width,height,blocked.filter((_,i) => i !== nameIndex));
+      const body = partBounds(part,doc);
+      let pair = outside(body,name,width,height,blocked.filter((_,i) => i !== nameIndex));
+      // If the pair would put the name nearer a different part, keep the
+      // name in its clear place and fit the capacity separately.
+      if (pair.name && !nearestToPart(doc,part,pair.name)) pair = outside(body,undefined,width,height,blocked);
       side = pair.side;
       box = pair.capacity;
       if (name && pair.name) {
