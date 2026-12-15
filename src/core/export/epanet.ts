@@ -78,19 +78,22 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
     active.add(end.part);
     incident.set(portKey(end.part, end.port), l);
   }
-  const nodes = new Map<string, string>();
-  function node(key: string, at: Vec, label: string, tank = false) {
+  const nodes = new Map<string, string>(), reservoirs: string[] = [];
+  function node(key: string, at: Vec, label: string, tank = false, supply = false) {
     let id = nodes.get(key);
     if (id) return id;
-    id = (tank ? "T" : "J") + (nodes.size + 1);
+    id = (supply ? "R" : tank ? "T" : "J") + (nodes.size + 1);
     nodes.set(key, id);
     sections.COORDINATES.push([id, number(at[0]), number(-at[1])].join(" "));
     if (tank) sections.TANKS.push(id + " 0 1 0 2 1 0 ; " + plain(label) + " | placeholder elevation, levels, diameter, and minimum volume");
-    else sections.JUNCTIONS.push(id + " 0 0 ; " + plain(label) + " | placeholder elevation and demand");
+    else if (supply) {
+      reservoirs.push(id + " 5 ; " + plain(label) + " | placeholder head");
+      notes.push("The supply at " + plain(label) + " became a reservoir with a placeholder head of 5 " + lengthUnit + ".");
+    } else sections.JUNCTIONS.push(id + " 0 0 ; " + plain(label) + " | placeholder elevation and demand");
     return id;
   }
   function endNode(end: End, line: string, side: string) {
-    if ("point" in end) return node(endpointKey(end, line, side), end.point, line + " loose " + side);
+    if ("point" in end) return node(endpointKey(end, line, side), end.point, line + " " + (end.use ?? "loose") + " " + side, false, end.use === "supply");
     if ("junction" in end) return node("junction:" + end.junction, junctions.get(end.junction)!, end.junction);
     const p = parts.get(end.part)!, type = builtInType(p.type, doc) ?? "", name = names.get(p.id)!;
     if (type === "tank" && p.tank?.use !== "washed") return node("tank:" + p.id, p.at, name, true);
@@ -133,7 +136,7 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
     if (!active.has(p.id)) { notes.push("The export leaves out " + names.get(p.id) + ". It has no line in the selected water system."); continue; }
     for (const port of partPorts(p, doc)) ports.set(portKey(p.id, port.name), port.at);
   }
-  let count = 0, looseEnds = 0;
+  let count = 0, looseEnds = 0, drains = 0;
   let hasThrottleValve = false;
   function throttle(id: string, a: string, b: string, diameter: string, name: string, comments: string[]) {
     hasThrottleValve = true;
@@ -141,7 +144,10 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
     sections.VALVES.push(linkRow(id, [a, b, diameter, "TCV", "0", "0"], name, comments));
   }
   for (const l of selected.lines) {
-    looseEnds += Number("point" in l.from) + Number("point" in l.to);
+    for (const end of [l.from,l.to]) if ("point" in end) {
+      if (end.use === "drain") drains++;
+      else if (!end.use) looseEnds++;
+    }
     const a = endNode(l.from, l.id, "from"), b = endNode(l.to, l.id, "to");
     if (a === b) { notes.push("Pipe " + l.id + " was left out because both ends reach the same simulation node."); continue; }
     const id = "L" + ++count;
@@ -206,12 +212,13 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
   }
   if (!count) throw new Error("The selected water system has no link between two different simulation nodes.");
   if (looseEnds) notes.push(looseEnds + (looseEnds === 1 ? " loose end became a terminal junction." : " loose ends became terminal junctions."));
+  if (drains) notes.push(drains + (drains === 1 ? " drain became a terminal junction." : " drains became terminal junctions."));
   if (sections.PIPES.length) notes.push("Pipes have no roughness or minor loss data. The file uses a Hazen-Williams coefficient of 100 and zero minor loss.");
   if (nodes.size) notes.push("Nodes have no elevation. The file uses 0 " + lengthUnit + ". Junction demand is set to zero.");
   if (sections.PUMPS.length) notes.push("Pumps have no pump curve. Each placeholder curve supplies 1 " + lengthUnit + " of head at 1 " + flowUnit + ".");
   if (hasThrottleValve) notes.push("Throttle valves represent ball valves, solenoid valves, relief valves and couplings. Their selected positions are fixed and their loss is zero.");
   if (sections.TANKS.length) notes.push("Tanks have no storage dimensions. In " + lengthUnit + ", initial level is 1, minimum level is 0, maximum level is 2, and diameter is 1. Minimum volume is zero.");
-  else notes.push("The selected system has no tank or reservoir. Add a water supply before running the simulation.");
+  else if (!reservoirs.length) notes.push("The selected system has no tank or reservoir. Add a water supply before running the simulation.");
   if (file.states.length > 1) notes.push("The file uses only the " + state.name + " state.");
   if (selected.lines.some(l => l.material || l.pressure || l.pressureRating)) notes.push("Line material, pressure and pressure rating are omitted from the hydraulic model.");
   // Preserve the historical input header for drawings without child uses.
@@ -220,7 +227,10 @@ export function epanet(source: Schematic, options: SimulationOptions = {}) {
   if (hasDrawingNotes(view)) notes.push("The simulation leaves out drawing notes.");
   const header = ["[TITLE]", "; " + plain(file.title), "; State: " + plain(state.name), "; System: " + plain(selected.label),
     ...(legacyHeader ?? notes).map(n => "; " + plain(n)), "", "[OPTIONS]", "UNITS " + flowUnit, "HEADLOSS H-W"];
-  for (const [name, rows] of Object.entries(sections)) header.push("", "[" + name + "]", ...rows);
+  for (const [name, rows] of Object.entries(sections)) {
+    header.push("", "[" + name + "]", ...rows);
+    if (name === "JUNCTIONS" && reservoirs.length) header.push("", "[RESERVOIRS]", ...reservoirs);
+  }
   return {text: [...header, "", "[END]", ""].map(wrapComment).join("\n"), notes};
 }
 

@@ -1,6 +1,6 @@
 // Positions, routes and distances. Pure functions of the document.
 
-import type { TypeContext, Angle, Document, End, Part, PartType, Port, Rect, Vec } from "./model";
+import type { TypeContext, Angle, Document, End, EndUse, Part, PartType, Port, Rect, Vec } from "./model";
 import { findJunction, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partType } from "./parts";
 
@@ -17,6 +17,15 @@ export const scale = (a: Vec, k: number): Vec => [a[0] * k, a[1] * k];
 export const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1];
 export const same = (a: Vec, b: Vec): boolean => a[0] === b[0] && a[1] === b[1];
 export const distance = (a: Vec, b: Vec): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** The triangle stays inside the last segment, including on a very short pipe. */
+export function endTriangle(route: readonly Vec[], which: "from" | "to", use: EndUse): Vec[] {
+  const start = which === "from", end = route[start ? 0 : route.length-1], next = route[start ? 1 : route.length-2];
+  if (!end || !next || same(end,next)) return [];
+  const length = distance(end,next), along = scale(sub(next,end), Math.min(8,length) / length);
+  const width: Vec = [-along[1]/2, along[0]/2];
+  const inside = add(end,along), base = use === "supply" ? end : inside;
+  return [use === "supply" ? inside : end, add(base,width), sub(base,width)];
+}
 /** The nearest grid value. The `+ 0` turns -0 into 0. */
 export const snapToGrid = (v: number): number => Math.round(v / GRID) * GRID + 0;
 export const snapPoint = (p: Vec): Vec => [snapToGrid(p[0]), snapToGrid(p[1])];

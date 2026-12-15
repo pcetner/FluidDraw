@@ -449,6 +449,30 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     await page.waitForFunction(() => window.fluiddraw.document().notes.length === 2);
   });
 
+  if (width===1440) test("Mark both ends, move a supply and attach it to a port",async t=>{
+    const {page,side,click,drag}=await sheet(t,[{id:"v",type:"ball-valve",at:[-120,0]}],
+      [{id:"l1",fluid:"water",from:{point:[-40,0]},to:{point:[80,0]}}]);
+    await click([20,0]);
+    await side.getByLabel("From end",{exact:true}).selectOption("supply");
+    await side.getByLabel("To end",{exact:true}).selectOption("drain");
+    await page.waitForFunction(()=>document.querySelectorAll("#marks polygon").length===2);
+    assert.equal(await page.locator("#marks circle.loose").count(),0);
+    const marks=await page.locator("#marks polygon").evaluateAll(nodes=>nodes.map(n=>
+      [n.getAttribute("points"),getComputedStyle(n).fill]));
+    assert.deepEqual(marks.map(m=>m[0]),["-32,0 -40,4 -40,-4","80,0 72,-4 72,4"]);
+    const line=page.locator("#lines polyline.line");
+    await click([20,40]);
+    assert.equal(marks[0][1],await line.evaluate(n=>getComputedStyle(n).stroke));
+    await drag([-40,0],[-60,20]);
+    await page.waitForFunction(()=>window.fluiddraw.document().lines[0].from.point[0]===-60);
+    assert.equal(await page.evaluate(()=>window.fluiddraw.document().lines[0].from.use),"supply");
+    await drag([-60,20],[-100,0]);
+    await page.waitForFunction(()=>window.fluiddraw.document().lines[0].from.part==="v");
+    assert.deepEqual(await page.evaluate(()=>window.fluiddraw.document().lines[0].from),{part:"v",port:"b"});
+    await page.locator("#undo").click();
+    await page.waitForFunction(()=>window.fluiddraw.document().lines[0].from.use==="supply");
+  });
+
   test("Jump between off-page connectors and disconnect a coupling at "+width+" by "+height,async t => {
     const connector = x => ({type:"off-page-connector",at:[x,0],connectorName:"To skid B"});
     const {page,side,click,shot} = await sheet(t,[{id:"a",...connector(-100)},{id:"b",...connector(100)},

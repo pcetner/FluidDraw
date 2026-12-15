@@ -5,6 +5,8 @@
 // state-actions.ts. This file only makes the markup.
 
 import { noteBounds } from "../core/notes";
+import { replaceLine } from "../core/edit";
+import { withEndUse } from "../core/values";
 import { keepPropertyControl, noteProperties, partProperties } from "./drawing-properties-ui";
 import { selectedUse } from "./child-actions";
 import { parentPortField } from "./child-ui";
@@ -318,7 +320,20 @@ export function installSide(app: App, host: SideHost): void {
         scroll.append(values.node, section(element("h4", "", "Ends"), rows(...model.ends.map(endRow))));
         for (const which of ["from","to"] as const) {
           const end=model.line[which];
-          if ("point" in end) scroll.append(parentPortField(app,lineId,which,end.parentPort));
+          if (!("point" in end)) continue;
+          const label = element("label", "", which === "from" ? "From end" : "To end");
+          const select = element("select","field");
+          label.htmlFor = select.id = "line-"+which+"-use";
+          select.dataset.key = which + "-end-use";
+          for (const [value, text] of [["","Not finished"],["supply","Supply"],["drain","Drain"]] as const)
+            select.add(new Option(text, value));
+          select.value = end.use ?? "";
+          select.addEventListener("change", () => {
+            const line = findLine(app.doc, lineId)!;
+            const use = select.value === "supply" || select.value === "drain" ? select.value : null;
+            app.commit(replaceLine(app.doc, withEndUse(line, which, use)));
+          });
+          scroll.append(section(label,select), parentPortField(app,lineId,which,end.parentPort));
         }
         const route = button("btn wide", "Use the automatic route", model.automatic ? "This line already has the automatic route." : "Remove the corners that you made. FluidDraw finds the route again.");
         route.dataset.key = "auto-route";

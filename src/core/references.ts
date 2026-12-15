@@ -39,5 +39,6 @@ export function endName(file: Schematic, end: End): string {
     return `${partLabel(file.doc, file, p)} port ${label ?? end.port}`;
   }
   if ("point" in end && end.parentPort) return "parent port "+end.parentPort.name;
+  if ("point" in end && end.use) return end.use + " at (" + end.point.join(", ") + ")";
   return "junction" in end ? `junction ${end.junction}` : `free point (${end.point.join(", ")})`;
 }

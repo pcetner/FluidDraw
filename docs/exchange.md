@@ -71,6 +71,8 @@ Page units represent schematic millimeters. The vertical axis points up in the e
 
 ## EPANET systems and units
 
+A supply end becomes a reservoir with a placeholder head of 5 in the selected length unit. A drain end becomes a terminal junction with zero demand. The export notes identify the placeholder supply head.
+
 The exporter recognizes the fluid name **Water**, ignoring capitalization and surrounding spaces. It omits unknown fluids and other named fluids and lists each omitted system. With several water systems, choose one. The tool identifies a system by its first line identifier, taking parent lines first. A system entirely inside a child uses a path such as `skid1/feed`. A selection error lists the available identifiers.
 
 Connected ports, junctions and matching off-page connectors determine the network. A crossing does not join pipes. Coincident loose ends remain separate junctions. Independent circuits through a custom part remain separate. The selected state includes inherited positions. A closed valve or disconnected coupling remains in the file as a closed link.

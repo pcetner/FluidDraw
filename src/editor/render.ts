@@ -2,15 +2,18 @@
 // the committed drawing use this one function.
 
 import { isUse } from "../core/child";
-import { childDetails } from "../core/svg";
+import { childDetails, joinedEndMarks } from "../core/svg";
 import { drawNote, noteHandles } from "../core/notes";
 import { builtInType } from "../core/model";
 import { partPorts } from "../core/geometry";
 import type { Angle, Document, Part, PartType, Rect, StyleId, Vec } from "../core/model";
 import { falseConnections } from "../core/check";
 import { linesAt, looseEnds } from "../core/connect";
-import { GRID, partBounds } from "../core/geometry";
+import { endTriangle, GRID, partBounds } from "../core/geometry";
 import type { Fluid } from "../core/names";
+import { drawnLine } from "../core/crossings";
+import type { FlowResult } from "../core/flow";
+import { alongFlow, arrowSize, flowArrows, flowLine } from "../core/flow-marks";
 import { findFluid, fluidColor } from "../core/names";
 import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
@@ -61,6 +64,8 @@ export interface Scene {
   readonly names?: ReadonlyMap<string, string> | null;
   /** The fluids of the drawing. A line has the colour of its fluid. */
   readonly fluids?: readonly Fluid[];
+  /** The flow of each pipe in the state on the screen. Without it, the drawing shows no flow. */
+  readonly flow?: FlowResult | null;
   /** Changes when another drawing opens. The names then forget the sides that they had. */
   readonly drawing?: number;
 }
@@ -99,6 +104,16 @@ interface PartNode {
   transform: string;
   position: string | undefined;
 }
+const FLOW_MS = 1200;
+const flowNumbers = new WeakMap<FlowResult, number>();
+let lastFlow = 0;
+/** A number for each flow result, so that a child is drawn again only when its flow changes. */
+function flowNumber(flow: FlowResult | null | undefined): number {
+  if (!flow) return 0;
+  let n = flowNumbers.get(flow);
+  if (n === undefined) flowNumbers.set(flow, n = ++lastFlow);
+  return n;
+}
 const partNodes = new WeakMap<SVGGElement, Map<string, PartNode>>();
 
 function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<string>): void {
@@ -125,10 +140,11 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     if (shown?.position !== node.position) { paint(node.symbol, type, style, shown?.position); node.position = shown?.position; }
     if (isUse(part)) {
       const state = scene.state ?? "", theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
-      const key = [state,theme,scene.childFocus,scene.names!==null,nameSize(scene.view.scale)].join("|");
+      const joined=joinedEndMarks(doc,part);
+      const key = [flowNumber(scene.flow),scene.flow && arrowSize(scene.view.scale),state,theme,scene.childFocus,scene.names!==null,nameSize(scene.view.scale),...joined].join("|");
       if (node.childKey!==key) {
         const g = svg("g",{"data-child-caption":part.id});
-        const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale});
+        const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale,joined,flow:scene.flow ?? undefined,moving:true});
         const fragment=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+text+'</svg>',"image/svg+xml");
         g.append(...fragment.documentElement.children);
         node.content?.remove();
@@ -189,16 +205,23 @@ export function render(layers: Layers, scene: Scene): Label[] {
 
   const targetLines = new Set(overlay.targetLines);
   layers.lines.replaceChildren(...doc.lines.flatMap((line) => {
-    const route = lineRoute(doc, line);
+    const {points: route, straights} = drawnLine(doc, line);
     if (route.length < 2) return [];
     const node = svg("polyline", {
       points: pointList(route), ...(line.fluid && {"data-fluid":line.fluid}),
       class: classes("line", scene.revision?.colors.get(line.id), selection.has(line.id) && "selected", scene.hover === line.id && "hover", scene.found?.marks.has(line.id) && "found", targetLines.has(line.id) && "target"),
     });
     const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid));
-    if (colour) node.style.setProperty("--wire", colour);
-    return [node];
+    const direction = scene.flow?.lines[line.id], arrows = flowArrows(straights, direction, arrowSize(view.scale));
+    const nodes: SVGElement[] = [node];
+    for (const [name, value] of Object.entries(flowLine(direction))) node.setAttribute(name, String(value));
+    if (arrows.length) nodes.push(svg("polyline", {points: pointList(alongFlow(route, direction)), class: "flow-beads"}));
+    for (const arrow of arrows) nodes.push(svg("polygon", {points: pointList(arrow), class: "flow-arrow"}));
+    if (colour) for (const item of nodes) item.style.setProperty("--wire", colour);
+    return nodes;
   }));
+  // The lines are drawn again on each frame, so the movement continues from the time of the page.
+  layers.world.style.setProperty("--flow-time", scene.flow ? `${-(performance.now() % FLOW_MS)}ms` : "0s");
 
   // While the page compares two states, everything but the parts that differ is faint.
   const differences = scene.differences ?? null;
@@ -273,9 +296,15 @@ export function render(layers: Layers, scene: Scene): Label[] {
     if (colour) node.style.setProperty("--wire", colour);
     marks.push(node);
   }
-  for (const end of scene.revision ? [] : looseEnds(doc)) {
-    const e=doc.lines.find(line=>line.id===end.line)![end.which];
+  for (const end of looseEnds(doc)) {
+    const line=doc.lines.find(line=>line.id===end.line)!, e=line[end.which];
+    if ("point" in e && e.use) {
+      const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid)) ?? "var(--ink)";
+      marks.push(svg("polygon",{points:pointList(endTriangle(lineRoute(doc,line),end.which,e.use)),fill:colour,...(scene.flow?.lines[line.id] === "none" && {opacity:0.3})}));
+      continue;
+    }
     const boundary="point" in e && e.parentPort;
+    if (scene.revision) continue;
     marks.push(svg("circle", { cx: end.at[0], cy: end.at[1], r: (boundary ? PORT_R : LOOSE_R) * px, class: boundary ? "port-dot" : "loose" }));
   }
   // A port or loose end that lies on a line or port without a connection. Not shown where the

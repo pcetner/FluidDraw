@@ -1,10 +1,14 @@
 import { drawNote, drawingTextWidth } from "./notes";
 import { childLink } from "./model";
+import type { FlowResult } from "./flow";
+import { drawnLine } from "./crossings";
+import { alongFlow, arrowSize, flowArrows, flowLine } from "./flow-marks";
 import { childOrigin, childState, childType, isUse, parentPorts } from "./child";
 import type { Use } from "./child";
 import type { Schematic } from "./file";
-import type { Vec } from "./model";
-import { partBounds, rectOf, grow, rotate, turn } from "./geometry";
+import type { Document, Vec } from "./model";
+import { parentEnds } from "./child-geometry";
+import { endTriangle, partBounds, rectOf, grow, rotate, turn } from "./geometry";
 import { lineRoute } from "./route";
 import { findFluid, fluidColor, partFluid, partNames } from "./names";
 import { partType, findPosition, symbolOf } from "./parts";
@@ -44,7 +48,12 @@ export function palette(theme: "dark" | "light") {
   };
 }
 
-interface ChildView { path: string; selected?: string; showNames?: boolean; scale?: number; units?: DisplayChoice }
+interface ChildView { path: string; selected?: string; showNames?: boolean; scale?: number; units?: DisplayChoice; joined?: string[]; flow?: FlowResult | undefined; moving?: boolean }
+
+export function joinedEndMarks(doc:Document, use:Use): string[] {
+  if (use[childLink].display==="block") return [];
+  return parentEnds(use[childLink].copy.doc).filter(p=>p.use && linesAt(doc,{part:use.id,port:p.id}).length).map(p=>p.id);
+}
 
 export function childDetails(use: Use, state: string, theme: "light" | "dark", view: ChildView): string {
   const link = use[childLink], copy = link.copy, type = childType(use);
@@ -62,23 +71,27 @@ export function childDetails(use: Use, state: string, theme: "light" | "dark", v
     const fluid = connector ? partFluid(copy.doc,connector) : copy.doc.lines.find(l => l.id === p.line)?.fluid;
     const stroke = fluidColor(findFluid(copy.fluids,fluid),color("water"),color("air")) ?? color("ink");
     return element("polyline",{points:pointList([type.ports[i]!.at,[p.at[0]-origin[0],p.at[1]-origin[1]]]),
-      fill:"none", stroke, "stroke-width":2});
+      fill:"none", stroke, "stroke-width":2, ...(view.flow && p.line && flowLine(view.flow.lines[view.path+p.line]))});
   });
   return pipes.join("") + element("g", {transform:"translate("+(-origin[0])+" "+(-origin[1])+")","data-child":use.id},
     renderSvg(copy,childState(use,state),theme,view.units,view)) + title(use.name!,type.bounds.y0+size,true);
 }
 
 export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme: "light" | "dark" = "light",
-  units: DisplayChoice = "as typed", inside?: ChildView): string {
+  units: DisplayChoice = "as typed", inside?: ChildView, flow = inside?.flow): string {
   const state = stateRef(file, stateName), {doc} = file, color = palette(theme);
   const wire = (id?: string) => fluidColor(findFluid(file.fluids, id), color("water"), color("air"),color) ?? color("ink");
   const nodes: string[] = [], marks: string[] = [], points: Vec[] = [];
   const dot = (at: Vec, r: number, fill: string, stroke: string, width: number) =>
     element("circle", {cx: at[0], cy: at[1], r, fill, stroke, "stroke-width": width});
   for (const line of doc.lines) {
-    const route = lineRoute(doc, line);
+    const {points: route, straights} = drawnLine(doc, line);
     for (const pt of route) points.push(pt);
-    nodes.push(element("polyline", {points: pointList(route), fill: "none", stroke: wire(line.fluid), "stroke-width": 2}));
+    const direction = flow?.lines[(inside?.path ?? "")+line.id], stroke = wire(line.fluid);
+    nodes.push(element("polyline", {points: pointList(route), fill: "none", stroke, "stroke-width": 2, ...flowLine(direction)}));
+    const arrows = flowArrows(straights, direction, arrowSize(inside?.scale ?? 1));
+    if (arrows.length && inside?.moving) nodes.push(element("polyline", {points: pointList(alongFlow(route, direction)), class: "flow-beads"}));
+    for (const arrow of arrows) nodes.push(element("polygon", {points: pointList(arrow), fill: stroke, stroke: color("paper"), "stroke-width": 0.8}));
   }
   const names = new Map(partNames(doc,file)), size = nameSize(inside?.scale ?? 1);
   for (const p of doc.parts) if (isUse(p)) names.delete(p.id);
@@ -95,7 +108,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
         ...(s.dash && {"stroke-dasharray": "3.6 3.6", "stroke-linecap": "butt"})},
       s.kind === "text" ? escape(s.text) : ""));
     const path = (inside?.path ?? "")+part.id;
-    if (isUse(part)) shapes.push(childDetails(part,state.id,theme,{...inside,units,path:path+"/"}));
+    if (isUse(part)) shapes.push(childDetails(part,state.id,theme,{...inside,flow,units,path:path+"/",joined:joinedEndMarks(doc,part)}));
     if (inside?.selected===path) {
       const b=type.bounds;
       shapes.push(element("rect",{x:b.x0-4,y:b.y0-4,width:b.x1-b.x0+8,height:b.y1-b.y0+8,fill:"none",stroke:color("sand"),"stroke-width":3}));
@@ -114,7 +127,11 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     marks.push(lines.length >= 3 ? dot(j.at, 3.2, ink, "none", 0) : dot(j.at, 4, color("paper"), ink, 1.5));
   }
   for (const end of looseEnds(doc)) {
-    const point=doc.lines.find(l=>l.id===end.line)![end.which];
+    const line=doc.lines.find(l=>l.id===end.line)!, point=line[end.which];
+    if ("point" in point && point.use && !(point.parentPort && inside?.joined?.includes(point.parentPort.id))) {
+      marks.push(element("polygon",{points:pointList(endTriangle(lineRoute(doc,line),end.which,point.use)),fill:wire(line.fluid),stroke:"none",...(flow?.lines[(inside?.path ?? "")+line.id] === "none" && {opacity:0.3})}));
+      continue;
+    }
     marks.push("point" in point && point.parentPort ? dot(end.at,3,color("ink"),"none",0) : dot(end.at,5,color("change"),color("paper"),1.5));
   }
   for (const flaw of falseConnections(doc)) marks.push(dot(flaw.at, 9, "none", color("stop"), 2));

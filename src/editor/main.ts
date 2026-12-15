@@ -7,6 +7,7 @@ import { connectorPartners } from "../core/part-settings";
 import { showItem } from "./actions";
 import { write } from "../core/file";
 import type { Document, Vec } from "../core/model";
+import { flowOf } from "../core/flow";
 import { partNames } from "../core/names";
 import { App } from "./app";
 import { installCanvas } from "./canvas";
@@ -57,6 +58,9 @@ app.draw(() => {
     differences: comparison(app, app.shown.parts, app.shown)?.differences ?? null,
     // The names are those of the committed drawing, so no name changes in the middle of a drag.
     names: app.showNames ? partNames(shown?.doc ?? app.doc, shown ?? app.names) : null,
+    // The flow is that of the committed drawing, so a drag does not calculate it again.
+    // Compare and Find make most of the drawing faint, so they show no flow.
+    flow: app.showFlow && !review && !app.compare && !app.found ? flowOf(app.file(), app.stateId) : null,
     fluids: review ? [] : app.fluids, drawing: app.loads,
   });
 });

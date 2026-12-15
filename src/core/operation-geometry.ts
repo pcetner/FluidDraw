@@ -53,6 +53,7 @@ function tee(doc: Document, line: string, at: Vec, ids: IdSource) {
 function branchEnd(file: Schematic, input: Connection): BranchEnd {
   if ("line" in input) return {line: lineRef(file, input.line), at: input.at};
   if ("part" in input) return {end: {...input, part: portEnd(file, input).part.id}};
+  if ("point" in input && input.use === undefined) return {end:{point:input.point}};
   if ("junction" in input && !findJunction(file.doc, input.junction))
     throw new Error(`Junction "${input.junction}" is missing. Use a junction listed by describe.`);
   return {end: input};

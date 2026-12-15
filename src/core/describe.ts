@@ -1,11 +1,12 @@
 import { childLink } from "./model";
 import { childState, isUse, parentPorts } from "./child";
 import type { Schematic } from "./file";
-import type { TypeContext } from "./model";
+import { flowOf } from "./flow";
+import type { End, TypeContext } from "./model";
 import { tankLooks } from "./tank-looks";
 import { builtInType, findPart } from "./model";
 import { linesAt, sameEnd } from "./connect";
-import { findFluid, partLabel } from "./names";
+import { findFluid, partLabel, partNames } from "./names";
 import { endName } from "./references";
 import { allTypes, partType } from "./parts";
 import { compareStates, defaultState, positionOf } from "./states";
@@ -16,6 +17,14 @@ import { DEFAULT_ATMOSPHERE_PSIA } from "./units";
 function values(item: Values, fields: readonly Field[]): string {
   return fields.flatMap((key) => item[key]?.map(({value, marks}) =>
     ` ${LABELS[key]} is ${value}${marks.length ? " (" + marks.join(", ") + ")" : ""}.`) ?? []).join("");
+}
+
+function flowLabels(file: Schematic, prefix="", title=""): {id:string; from:string; to:string}[] {
+  const names=partNames(file.doc,file);
+  const label=(end:End)=>"part" in end ? title+names.get(end.part) : "junction" in end
+    ? "junction "+prefix+end.junction : title+endName(file,end);
+  return [...file.doc.lines.map(l=>({id:prefix+l.id,from:label(l.from),to:label(l.to)})),
+    ...file.doc.parts.filter(isUse).flatMap(p=>flowLabels(p[childLink].copy,prefix+p.id+"/",title+p.name+" / "))];
 }
 
 export function describe(file: Schematic, scope=""): string {
@@ -78,6 +87,7 @@ export function describe(file: Schematic, scope=""): string {
     return selected?.paths ? selected.name : position;
   };
   const base = defaultState(states);
+  const labels = scope ? undefined : flowLabels(file);
   for (const state of states) {
     out.push(`State "${state.name}" (${state.id})${state === base ? " is the default" : ""}.`);
     if (state === base) {
@@ -93,6 +103,18 @@ export function describe(file: Schematic, scope=""): string {
     for (const pos of ["open", "closed"]) {
       const valves = doc.parts.filter((p) => partType(p.type, doc).group === "valves" && positionOf(states, state.id, p, doc)?.position === pos);
       out.push(`  ${pos === "open" ? "Open" : "Closed"} valves: ${valves.map((p) => name(p.id)).join(", ") || "none"}.`);
+    }
+    if (labels) {
+      const {lines}=flowOf(file,state.id), idle:string[]=[], uncertain:string[]=[];
+      out.push("  Flow comes from the pumps, valves, tanks and supplies in this state. No amounts are calculated.");
+      for (const {id,from,to} of labels) {
+        const direction=lines[id];
+        if (direction==="none") idle.push(id);
+        else if (direction==="uncertain") uncertain.push(id);
+        else out.push(`  ${id} carries flow from ${direction==="forward" ? from : to} to ${direction==="forward" ? to : from}.`);
+      }
+      out.push(idle.length ? `  ${idle.join(", ")} ${idle.length===1 ? "carries" : "carry"} no flow.` : "  No lines have confirmed zero flow.",
+        uncertain.length ? "  Flow is uncertain on "+uncertain.join(", ")+"." : "  No lines have uncertain flow.");
     }
   }
   return out.join("\n");

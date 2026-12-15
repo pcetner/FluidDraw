@@ -109,7 +109,7 @@ const NAMING = ["style", "letters", "area"];
 const STATE = ["id", "name", "set"];
 const JUNCTION = ["id", "at"];
 const LINE = ["id", "from", "to", "bends", "fluid", ...LINE_FIELDS];
-const END = ["part", "port", "junction", "point", "parentPort"];
+const END = ["part", "port", "junction", "point", "parentPort", "use"];
 
 /** Field lists used by the writer and the pasteable format reference. */
 export const fileFields = {
@@ -216,6 +216,7 @@ const endText = (end: End): string => object([
     : isJunctionEnd(end) ? [["junction", quote(end.junction)] as const]
     : [["point", position(end.point)] as const]),
   ...("point" in end && end.parentPort ? [["parentPort",compact(end.parentPort as unknown as Json)] as const] : []),
+  ...("point" in end && end.use ? [["use",quote(end.use)] as const] : []),
   ...unknown(end, END),
 ]);
 const lineText = (line: Line): string => object([
@@ -680,6 +681,10 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
     const kinds = isObject(raw) ? ["part", "junction", "point"].filter((name) => has(raw, name)) : [];
     if (!isObject(raw) || kinds.length !== 1) {
       problems.push(`${place}: "${which}" must be ${endShape}, but it is ${show(raw)}.`);
+      return undefined;
+    }
+    if (raw.use !== undefined && (kinds[0] !== "point" || raw.use !== "supply" && raw.use !== "drain")) {
+      problems.push(`${place}: the "${which}" end has an invalid use. Only a point end can have "use". Choose "supply" or "drain", or remove "use".`);
       return undefined;
     }
     if (kinds[0] === "point") {

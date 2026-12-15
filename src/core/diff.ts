@@ -1,7 +1,7 @@
 import { childLink } from "./model";
 import { isUse } from "./child";
 import type { Schematic } from "./file";
-import type { DrawingNote, End } from "./model";
+import type { DrawingNote, PointEnd } from "./model";
 import { builtInType } from "./model";
 import { legacyTank } from "./part-geometry";
 import { partNames } from "./names";
@@ -62,7 +62,14 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
         fields(item,old ?? legacyTank,next ?? legacyTank,"tank.");
         continue;
       }
-      const free = (end: unknown) => end && typeof end === "object" && "point" in (end as End);
+      const free = (end: unknown): end is PointEnd => !!end && typeof end === "object" && "point" in end;
+      if (item.entity === "line" && (key === "from" || key === "to")) {
+        const before=free(old) ? old.use : undefined, after=free(next) ? next.use : undefined;
+        if (before!==after) {
+          list.push({...item, field:key+".use", kind:"changed", before, after});
+          if (free(old) && free(next) && equalData({...old,use:after},{...next,use:after})) continue;
+        }
+      }
       const moved = key === "at" || key === "bends" || ((key === "from" || key === "to") && free(old) && free(next));
       list.push({...item, field, kind: moved ? "moved" : "changed", before: old, after: next});
     }

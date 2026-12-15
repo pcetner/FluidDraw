@@ -11,7 +11,7 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Note | id, kind, at, width, height, fill, stroke, weight, dashed, noOutline, textPosition, textSize, text, layer |
 | Junction | id, at |
 | Line | id, from, to, bends, fluid, size, material, pressure, pressureRating, length |
-| End alternatives | part, port, junction, point, parentPort |
+| End alternatives | part, port, junction, point, parentPort, use |
 | State | id, name, set |
 | Library | types, symbols, naming |
 | Naming | style, letters, area |
@@ -29,6 +29,10 @@ Each fluid has an identifier, display name and a naming prefix of one to three c
 The optional part position `at` is [x,y] in page units. Omit it to place the part automatically. Reading the file keeps supplied positions and reports how many parts it placed. Right and down are positive. Use up to six decimal places and coordinates from −10000000 to 10000000. The editor grid is 10 units. Angles are clockwise 0, 90, 180 or 270 degrees. Each line end is exactly one of {"part":"p1","port":"out"}, {"junction":"j1"} or {"point":[80,20]}. A point is a loose end. A crossing or coincident point makes no connection. Every junction needs a line. Bends are interior [x,y] points in order. An empty or omitted list selects automatic routing.
 
 Use `{"op":"layout"}` to tidy the current drawing or add `"mode":"arrange"` to place it again. Either command accepts a selection such as `"parts":["Supply","p3"]`. Touching parts, frame contents, and notes on a part keep their relative positions. Touching notes follow the same owner. Loose ends and independent notes stay fixed. Tidy can slide a branch junction along a header to straighten a run. An `add_part` operation with neither `at` nor `from` places the new part in free space.
+
+A point end can have `"use":"supply"` or `"use":"drain"`. A loose end without a mark or parent port is unfinished. Moving the end keeps its mark. Connecting it to a port or junction removes the mark. A parent pipe takes precedence over a child end mark while the pipe is connected there.
+
+Set a mark with `{"op":"set_line","line":"l3","toUse":"supply"}`. Use `fromUse` for the other end and `null` to clear a mark. A `connect` operation accepts a marked point such as `{"point":[0,0],"use":"drain"}`. Copying line data does not change the marks of the ends.
 
 | Part type | Port names | State positions (initial first) |
 | --- | --- | --- |
@@ -127,6 +131,10 @@ This edit adds a pump and connects its outlet to a tank.
 ```
 
 ### States and values
+
+`fluiddraw describe` lists flow for each state. `fluiddraw flow drawing.fluid.json --state Run` returns JSON for one state. Omit the state to use the default. In the Model Context Protocol (MCP) server, call `describe_schematic` with `flow` set to a state name or identifier, or to `true` for the default.
+
+The `lines` object reports `forward` (from the stored start to the end), `backward`, `none`, or `uncertain`. The `parts` object reports `in`, `out`, `none`, or `uncertain` by port. Child identifiers include their use path, such as `p5/l3`. Directions come from the pumps, valves, tanks and supplies in the selected state. A line is uncertain when the direction or presence of flow depends on the assumed resistances and heads, or the one-way valves do not settle. The result gives no flow amounts.
 
 The first state is the default. Its set object maps **part identifiers** to positions. A missing default entry uses the first position of the type. Later states inherit missing entries from the default. A ball or solenoid valve can have a hardware normal position of open or closed. A check valve passes flow from in to out.
 

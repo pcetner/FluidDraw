@@ -267,6 +267,8 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 .menu [aria-checked=true]{background:var(--raise)}
 .keyboard-target:not(:focus){position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 .keyboard-target:focus{width:auto;max-width:130px}
+#view .bar{width:1px;height:20px;background:var(--line);margin:0 4px;flex:none}
+#flow-button[aria-pressed=true]{background:var(--sand-soft);color:var(--sand);font-weight:600}
 #zoom-fit{padding:0 4px;min-width:46px;justify-content:center;font-variant-numeric:tabular-nums}
 
 /* messages: under the top bar, in the middle. The newest is on top. */
@@ -363,6 +365,11 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 .line.hover,.line.selected{stroke:var(--sand)}
 .line.selected{stroke-width:3}
 .line.target{stroke:var(--sand);stroke-width:3.4}
+/* flow: small beads move along each pipe that carries flow, and arrows show the direction */
+.flow-beads{fill:none;stroke:var(--ink);stroke-width:3.4;stroke-linecap:round;stroke-dasharray:0 24;animation:flow 1.2s linear infinite;animation-delay:var(--flow-time)}
+.flow-arrow{fill:var(--wire);stroke:var(--paper);stroke-width:.8;stroke-linejoin:round}
+@keyframes flow{to{stroke-dashoffset:-24}}
+@media (prefers-reduced-motion:reduce){.flow-beads{display:none}}
 .junction{fill:var(--wire)}
 .junction.hover,.junction.selected{fill:var(--sand)}
 .junction.open{fill:var(--paper);stroke:var(--wire);stroke-width:1.5px;vector-effect:non-scaling-stroke}

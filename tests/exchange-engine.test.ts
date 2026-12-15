@@ -9,7 +9,10 @@ import skids from "../examples/water-system-with-skid.fluid.json?raw";
 import { exportDrawing } from "../src/core/export";
 import { load } from "./access-fixtures";
 
-it.each([["filter skid", skid], ["water system with two skids", skids]])("solves the exported %s with EPANET 2.2 in both unit systems", async (_name, source) => {
+const supply = JSON.stringify({format:"fluiddraw",version:1,parts:[],lines:[
+  {id:"pipe",fluid:"water",from:{point:[0,0],use:"supply"},to:{point:[80,0],use:"drain"}}]});
+
+it.each([["filter skid", skid], ["water system with two skids", skids], ["marked supply and drain", supply]])("solves the exported %s with EPANET 2.2 in both unit systems", async (_name, source) => {
   const file = load(source), workspace = new Workspace();
   const engine = createRequire(import.meta.url).resolve("epanet-js/engines/v2.2");
   const wasmBinary = readFileSync(join(dirname(engine), "EpanetEngine.wasm"));

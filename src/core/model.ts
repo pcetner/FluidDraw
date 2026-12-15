@@ -84,7 +84,8 @@ export interface Junction {
 
 export interface PortEnd { readonly part: string; readonly port: string }
 export interface JunctionEnd { readonly junction: string }
-export interface PointEnd { readonly point: Vec; readonly parentPort?: ParentPort }
+export type EndUse = "supply" | "drain";
+export interface PointEnd { readonly point: Vec; readonly parentPort?: ParentPort; readonly use?: EndUse }
 /** A line end is at a port, at a junction, or at a free point (a loose end). */
 export type End = PortEnd | JunctionEnd | PointEnd;
 

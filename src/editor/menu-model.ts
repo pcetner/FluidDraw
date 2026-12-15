@@ -267,6 +267,7 @@ export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["Download", "Ctrl + S"],
   ["Open a file", "Ctrl + O"],
   ["Parts library", "P"],
+  ["Show or hide the flow", "W"],
   ["Hide all bars", "Ctrl + \\"],
   ["Shortcuts", "?"],
   ["Close or cancel", "Esc"],

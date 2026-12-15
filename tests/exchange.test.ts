@@ -39,7 +39,7 @@ it("preserves the export bytes of every childless example in every state", () =>
         "drain-mode.fluid.json": "8ffa6beec2e7d0575e83a77d50127939a29ba753eacc80bbba60e271f918b426",
         "filter-skid.fluid.json": "8b424606553b3bb44ff8618acd6c38103b369eed00ca7ae54f0bbf28023fa4bd",
         "heat-exchanger.fluid.json": "4f47d96cc3bd352f6290e5d0b29b545a1bf57dd995019ed5868871f7883cde62",
-        "library-parts.fluid.json": "cb717f75568bfbc7d040004dff8d6a1fbc725836a3c82823d4aa696de32fb3ea",
+        "library-parts.fluid.json": "47e3536b5ccbd9cb76ad6c7e2b2f2082b7b32710fc18aea277448465e80a2432",
       }
     `);
   } finally {

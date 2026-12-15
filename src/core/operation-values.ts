@@ -3,7 +3,7 @@ import type { Operation, PropertyInput } from "./operation-schema";
 import type { Field } from "./values";
 import { lineRef, partRef } from "./references";
 import { setFluid, findFluid } from "./names";
-import { atmospherePsia, HOSE_FIELDS, LINE_FIELDS, marksOf, partFields, setEntries, valueEntry } from "./values";
+import { atmospherePsia, HOSE_FIELDS, LINE_FIELDS, marksOf, partFields, setEntries, valueEntry, withEndUse } from "./values";
 
 export function editValues(file: Schematic, op: Extract<Operation, {op: "set_line" | "set_part"}>) {
   let doc = file.doc;
@@ -16,6 +16,15 @@ export function editValues(file: Schematic, op: Extract<Operation, {op: "set_lin
     selected.lines = [...new Set(refs.map((id) => lineRef(file, id).id))];
   }
   let supplied = false;
+  if (op.op === "set_line" && (op.fromUse !== undefined || op.toUse !== undefined)) {
+    const targets = new Set(selected.lines);
+    doc = {...doc, lines: doc.lines.map(line => {
+      if (!targets.has(line.id)) return line;
+      if (op.fromUse !== undefined) line = withEndUse(line, "from", op.fromUse);
+      return op.toUse === undefined ? line : withEndUse(line, "to", op.toUse);
+    })};
+    supplied = true;
+  }
   if (op.op === "set_line" && op.fluid !== undefined) {
     if (op.fluid !== null && !findFluid(file.fluids, op.fluid)) throw new Error(`Choose a fluid identifier from ${file.fluids.map((f) => f.id).join(", ")}.`);
     doc = setFluid(doc, selected.lines, op.fluid ?? undefined, file.states[0]!.set,file.states[0]!.id).doc;

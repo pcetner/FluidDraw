@@ -93,6 +93,8 @@ export function installKeys(app: App, runner: GestureRunner, host: KeyHost): voi
       states.switchSelection();
     } else if (key === "p") {
       library.toggle();
+    } else if (key === "w") {
+      if (!app.revisionCompare) chrome.toggleFlow();
     } else if (key === "?") {
       menus.shortcuts();
     } else if (key === "F2") {

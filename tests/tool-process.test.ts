@@ -287,6 +287,13 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect(rows.at(-1)).toBe("No problems found.");
     expect((await call("check_schematic", {})).content[0].text).toBe("No problems found.");
     expect((await call("describe_schematic", {})).content[0].text).toContain("out -> WBV-001 port a");
+    const replyFlow=await call("describe_schematic", {flow:"Drain mode"});
+    const flow=JSON.parse(replyFlow.content[0].text);
+    expect(replyFlow.structuredContent).toEqual(flow);
+    expect(flow).toMatchObject({state:"s2",lines:{l1:"none",l2:"none",l3:"none"}});
+    expect(JSON.parse(cli(["flow",path,"--state","Drain mode"]).out)).toEqual(flow);
+    expect(JSON.parse(cli(["flow",path]).out).lines).toEqual({l1:"forward",l2:"forward",l3:"forward"});
+    expect(cli(["describe",path]).out).toContain("l1 carries flow from WPU-001 to WBV-001.");
     expect((await call("list_part_types", {})).content[0].text).toContain("pressure-gauge");
     expect((await call("compare_schematics", {other: path})).content[0].text).toBe("No changes.");
     const working = JSON.parse(await readFile(join(root,path), "utf8"));

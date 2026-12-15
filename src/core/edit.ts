@@ -166,6 +166,7 @@ export function setEnd(doc: Document, lineId: string, which: Which, end: End): E
   const line = findLine(doc, lineId);
   if (!line || !resolveEnd(doc, end)) return refuse("missing");
   const prior = line[which];
+  if (isPointEnd(prior) && prior.use && isPointEnd(end) && !end.use) end = {...end, use: prior.use};
   if (isPointEnd(prior) && prior.parentPort && isPointEnd(end) && !end.parentPort) end={...end,parentPort:prior.parentPort};
   const far = line[other(which)];
   if (sameEnd(end, far)) return refuse("same-end");

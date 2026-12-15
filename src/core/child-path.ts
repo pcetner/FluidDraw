@@ -8,6 +8,7 @@ import { linesAt, sameEnd } from "./connect";
 import { partNames } from "./names";
 import type { Fluid, Names } from "./names";
 import type { Schematic } from "./file";
+import { parentEnds } from "./child-geometry";
 
 export interface PartResult { id: string; path: string[]; name: string; fullName: string; at: Vec; part: Part; file:Schematic; state:string }
 export function partAtPath(file: Schematic, id: string, state = file.states[0]!.id): PartResult | undefined {
@@ -57,17 +58,18 @@ export interface Expanded {
 interface ExpandOptions {
   blocksVisible?: boolean;
   keepConnectors?: boolean;
+  topologyOnly?: boolean;
   onChild?: (prefix: string, file: Schematic, state: string) => void;
 }
 export function expanded(doc: Document, state: string, rootPositions: Readonly<Record<string,string>> = {}, names?: Names,
   options: ExpandOptions | boolean = {}): Expanded {
-  const {blocksVisible, keepConnectors, onChild} = typeof options === "boolean" ? {blocksVisible: options} : options;
+  const {blocksVisible, keepConnectors, topologyOnly, onChild} = typeof options === "boolean" ? {blocksVisible: options} : options;
   const parts: Part[] = [], junctions = new Map<string,Junction>(), lines: Line[] = [], types: OwnType[] = [];
   const positions: Record<string,string> = Object.create(null);
   const fluids=[...names?.fluids ?? []];
   const aliases:Expanded["aliases"]=[];
   function visit(local: Document, prefix: string, title: string, stateId: string, settings: Readonly<Record<string,string>>,
-    world: (at:Vec)=>Vec, angle: Angle, labels?: Names): Map<string,End> {
+    world: (at:Vec)=>Vec, angle: Angle, labels?: Names, connected?: (port:string)=>boolean): Map<string,End> {
     const names = labels && partNames(local,labels);
     const qualify = (id:string)=>prefix+id;
     const ownTypes = new Set(local.library?.types.map(t=>t.id));
@@ -78,7 +80,7 @@ export function expanded(doc: Document, state: string, rootPositions: Readonly<R
       if (!known) {known={...fluid,id:qualify(fluid.id)};fluids.push(known);}
       fluidIds.set(fluid.id,known.id);
     }
-    const ends = parentPorts(local);
+    const ends = topologyOnly ? parentEnds(local) : parentPorts(local);
     const connectorNodes = new Map<string,string>();
     for (const p of local.parts) if (!keepConnectors && p.type==="off-page-connector" && !ownTypes.has(p.type) && (p.connectorName || p.parentPort)) {
       const id = qualify(p.connectorName ? "@group/"+p.connectorName : "@connector/"+p.id);
@@ -93,7 +95,8 @@ export function expanded(doc: Document, state: string, rootPositions: Readonly<R
         const childPrefix = qualify(p.id)+"/";
         onChild?.(childPrefix,copy,chosen);
         const nested = visit(copy.doc,childPrefix,title+p.name+" / ",chosen,
-          {...copy.states[0]!.set,...copy.states.find(s=>s.id===chosen)?.set},v=>world(insidePoint(p,v)),turn(angle,p.angle),copy);
+          {...copy.states[0]!.set,...copy.states.find(s=>s.id===chosen)?.set},topologyOnly ? world : v=>world(insidePoint(p,v)),
+          turn(angle,p.angle),topologyOnly ? undefined : copy,port=>linesAt(local,{part:p.id,port}).length>0);
         for (const [port,node] of nested) {
           blockNodes.set(p.id+"."+port,node);
           if ("junction" in node) aliases.push({port:{part:qualify(p.id),port},junction:node.junction});
@@ -121,9 +124,13 @@ export function expanded(doc: Document, state: string, rootPositions: Readonly<R
         return node ? {junction:node} : blockNodes.get(e.part+"."+e.port) ?? {...e,part:qualify(e.part)};
       }
       if ("junction" in e) return {junction:qualify(e.junction)};
-      return e.parentPort ? exposed.get(e.parentPort.id)! : {point:world(e.point)};
+      if (e.parentPort) {
+        const openEnd = (topologyOnly || e.use) && !connected?.(e.parentPort.id);
+        if (!openEnd) return exposed.get(e.parentPort.id)!;
+      }
+      return {...e,point:world(e.point)};
     }
-    for (const l of local.lines) lines.push({...l,id:qualify(l.id),from:end(l.from),to:end(l.to),bends:l.bends.map(world),...(l.fluid && {fluid:fluidIds.get(l.fluid) ?? l.fluid})});
+    for (const l of local.lines) lines.push({...l,id:qualify(l.id),from:end(l.from),to:end(l.to),bends:topologyOnly ? l.bends : l.bends.map(world),...(l.fluid && {fluid:fluidIds.get(l.fluid) ?? l.fluid})});
     return exposed;
   }
   visit(doc,"","",state,rootPositions,p=>p,0,names);

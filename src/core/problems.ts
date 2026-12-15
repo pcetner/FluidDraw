@@ -46,7 +46,7 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
     severity: Problem["severity"] = "warning", state?: string) => result.push({kind, items, message, severity, ...(state && {state})});
   if (geometry) for (const end of looseEnds(doc)) {
     const point = findLine(doc,end.line)![end.which];
-    if ("point" in point && point.parentPort) continue;
+    if ("point" in point && (point.parentPort || point.use)) continue;
     const item = lineInfo(file, doc.lines.find((l) => l.id === end.line)!);
     report("loose-end", [item], `The ${end.which} end of ${label(item)} at (${end.at.join(", ")}) is loose, so connect it to a port or junction.`);
   }

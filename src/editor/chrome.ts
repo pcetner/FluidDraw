@@ -9,12 +9,14 @@ import { button, byId, element } from "./dom";
 import type { IconName } from "./icons";
 import { icon, iconButton } from "./icons";
 import { fitRoom, zoomText } from "./layout";
+import { flowMessage } from "./flow-actions";
 import { closeMenu, openWindow } from "./overlay-ui";
 
 const MESSAGE_MS = 2600;
 const NOTICE_MS = 9000;
 const THEME_KEY = "fluiddraw-theme";
 const NAMES_KEY = "fluiddraw-names";
+const FLOW_KEY = "fluiddraw-flow";
 
 /** A message that stays until its time is over or until it is closed. */
 export interface Notice { close(): void }
@@ -39,6 +41,8 @@ export interface Chrome {
   toggleTheme(): void;
   /** Hide the names of the parts on the drawing, or show them again. The browser keeps the choice. */
   toggleNames(): void;
+  /** Show the flow in the pipes, or hide it. The browser keeps the choice. */
+  toggleFlow(): void;
   /** Hide every bar and panel, or show them again: Ctrl+\. */
   toggleBars(): void;
 }
@@ -136,6 +140,17 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     app.invalidate();
   };
 
+  // The flow in the pipes: hidden until the button shows it.
+  const flowButton = byId<HTMLButtonElement>("flow-button");
+  try { app.showFlow = localStorage.getItem(FLOW_KEY) === "shown"; } catch { /* storage is off: hide the flow */ }
+  const toggleFlow = (): void => {
+    app.showFlow = !app.showFlow;
+    try { localStorage.setItem(FLOW_KEY, app.showFlow ? "shown" : "hidden"); } catch { /* the choice lasts until a reload */ }
+    if (app.showFlow) notice(flowMessage(app.file(), app.stateId));
+    app.invalidate();
+  };
+  flowButton.addEventListener("click", toggleFlow);
+
   // Ctrl+\: only the drawing stays. The drawing does not move.
   const toggleBars = (): void => {
     closeMenu();
@@ -151,6 +166,8 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
   app.draw(() => {
     undo.disabled = !app.canUndo;
     redo.disabled = !app.canRedo;
+    flowButton.setAttribute("aria-pressed", String(app.showFlow));
+    flowButton.disabled = !!app.revisionCompare;
     const text = zoomText(app.view);
     if (text !== zoomShown) { zoomFit.textContent = text; zoomShown = text; }
     const blank = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length + (app.doc.notes?.length ?? 0) === 0;
@@ -164,5 +181,5 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     stage.classList.toggle("armed", app.armed !== null);
   });
   window.addEventListener("resize", () => app.invalidate());
-  return { notice, page, dark, toggleTheme, toggleNames, toggleBars };
+  return { notice, page, dark, toggleTheme, toggleNames, toggleFlow, toggleBars };
 }

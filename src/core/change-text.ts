@@ -40,7 +40,7 @@ function value(v: unknown): string {
 function endLabel(file: Schematic, end: End, detail = false): string {
   if (isPortEnd(end)) return partLabel(file.doc, file, findPart(file.doc, end.part)!) + (detail ? " port " + end.port : "");
   const junction = "junction" in end;
-  const label = junction ? "a junction" : "a loose end";
+  const label = junction ? "a junction" : end.use ? "a "+end.use : "a loose end";
   return detail ? label + " at (" + value(junction ? findJunction(file.doc,end.junction)!.at : end.point) + ")" : label;
 }
 
@@ -103,6 +103,12 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
     return row(verb + " " + subject + (part ? neighbors(file, d.id) : "") + ".");
   }
   const field = d.field;
+  if (d.entity === "line" && (field === "from.use" || field === "to.use")) {
+    const end = `the ${field==="from.use" ? "start" : "end"} of ${subject}`;
+    if (!d.after) return row(`Removed the ${d.before} mark from ${end}.`);
+    if (!d.before) return row(`Marked ${end} as a ${d.after}.`);
+    return row(`Changed ${end} from ${d.before} to ${d.after}.`);
+  }
   if (part && field.startsWith("tank.") && !Object.hasOwn(part,field) && !Object.hasOwn(findPart(before.doc,d.id) ?? {},field)) {
     const key = field.slice(5);
     if (key === "capacity") {

@@ -1,6 +1,6 @@
 // Local port geometry is shared by the router, hit testing, and both renderers.
 import { childLink } from "./model";
-import type { Document, Part, ParentPort, PartType, Port, Rect, Shape, Vec } from "./model";
+import type { Document, EndUse, Part, ParentPort, PartType, Port, Rect, Shape, Vec } from "./model";
 import type { Schematic } from "./file";
 import type { Use } from "./child";
 import { add, grow, inRect, partBounds, partPorts, rectOf, rotate, sub, turn } from "./geometry";
@@ -16,31 +16,50 @@ export function hasChildren(doc: Document): boolean {
   return found;
 }
 
-export interface Boundary extends ParentPort {
+interface BoundaryEnd extends ParentPort {
   at: Vec;
-  direction: Vec;
   line?: string;
   which?: "from" | "to";
   connector?: string;
+  use?: EndUse;
 }
-const boundaries = new WeakMap<Document,Boundary[]>();
-export function parentPorts(doc: Document): Boundary[] {
-  const cached = boundaries.get(doc);
-  if (cached) return cached;
-  const ports: Boundary[] = [];
+export interface Boundary extends BoundaryEnd {direction: Vec}
+
+function scanEnds<T>(doc:Document, visit:(end:BoundaryEnd, direction:()=>Vec)=>T): T[] {
+  const ports: T[] = [];
   for (const part of doc.parts) if (part.parentPort) {
-    const port = partPorts(part,doc)[0]!;
-    ports.push({...part.parentPort,at:part.at,direction:[-port.direction[0],-port.direction[1]],connector:part.id});
+    ports.push(visit({...part.parentPort,at:part.at,connector:part.id},()=>{
+      const port=partPorts(part,doc)[0]!;
+      return [-port.direction[0],-port.direction[1]];
+    }));
   }
   for (const line of doc.lines) for (const which of ["from","to"] as const) {
     const end = line[which];
     if (!("point" in end) || !end.parentPort) continue;
-    const route = lineRoute(doc,line);
-    const next = route[which === "from" ? 1 : route.length-2] ?? end.point;
-    const delta = sub(end.point,next);
-    const direction: Vec = delta[0] ? [Math.sign(delta[0]),0] : [0,Math.sign(delta[1]) || 1];
-    ports.push({...end.parentPort, at:end.point, direction, line:line.id, which});
+    ports.push(visit({...end.parentPort,at:end.point,line:line.id,which,...(end.use && {use:end.use})},()=>{
+      const route=lineRoute(doc,line);
+      const next=route[which==="from" ? 1 : route.length-2] ?? end.point;
+      const delta=sub(end.point,next);
+      return delta[0] ? [Math.sign(delta[0]),0] : [0,Math.sign(delta[1]) || 1];
+    }));
   }
+  return ports;
+}
+
+const boundaries = new WeakMap<Document,Boundary[]>(), ends = new WeakMap<Document,BoundaryEnd[]>();
+/** Connectivity needs the exposed ends without routing the drawing. */
+export function parentEnds(doc:Document): readonly BoundaryEnd[] {
+  const known=boundaries.get(doc) ?? ends.get(doc);
+  if (known) return known;
+  const ports=scanEnds(doc,end=>end);
+  ends.set(doc,ports);
+  return ports;
+}
+
+export function parentPorts(doc: Document): Boundary[] {
+  const cached = boundaries.get(doc);
+  if (cached) return cached;
+  const ports = scanEnds(doc,(end,direction)=>({...end,direction:direction()}));
   boundaries.set(doc,ports);
   return ports;
 }

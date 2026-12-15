@@ -52,7 +52,8 @@ export async function serve(files: Files): Promise<void> {
       const name = params.name;
       if (typeof name !== "string" || !Object.hasOwn(tools, name)) throw new Error("Choose a tool name returned by tools/list.");
       const output = await tools[name as keyof typeof tools].call(files, params.arguments ?? {});
-      return result({content: [{type: "text", text: output.text}]});
+      return result({content: [{type: "text", text: output.text}],
+        ...(name==="describe_schematic" && output.data && {structuredContent:output.data})});
     } catch (e) {
       return result({isError: true, content: [{type: "text", text: (e as Error).message}]});
     }

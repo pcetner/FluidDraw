@@ -8,6 +8,7 @@ import { newSchematic } from "../src/core/file";
 import { editDefinitions, operationsInput, titleField } from "../src/core/operation-schema";
 import { operations } from "../src/core/operations";
 import { describe, listPartTypes } from "../src/core/describe";
+import { flowOf } from "../src/core/flow";
 import { diff, diffText } from "../src/core/diff";
 import { problems, problemText } from "../src/core/problems";
 import { renderSvg } from "../src/core/svg";
@@ -15,7 +16,7 @@ import { endName, stateRef } from "../src/core/references";
 import { findJunction, findLine, findPart } from "../src/core/model";
 import { changeRows } from "../src/core/change-text";
 import { damageMessage, revisions, revisionCopy, revisionDamaged, saveRevision } from "../src/core/revision";
-import { array, choice, object, optional, requiredText, string } from "../src/core/schema";
+import { array, boolean, choice, object, oneOf, optional, requiredText, string } from "../src/core/schema";
 import type { Schema } from "../src/core/schema";
 import { checkedText, editing, Files, save, Usage } from "./files";
 import { exchange, exchangeOptions } from "./exchange";
@@ -54,8 +55,14 @@ export const tools = {
     await save(dest, text, {newFile: true});
     return {text: `Created "${file.title}" at ${dest}.`};
   }),
-  describe_schematic: tool("Read parts, lines, and states.", source, async (files, args) => {
+  describe_schematic: tool("Read parts, lines and states. Set flow to a state name or true for default-state flow as JSON.",
+  object({path,flow:optional(oneOf(boolean,string))}), async (files, args) => {
     const {file, message} = await files.load(args.path);
+    if (args.flow === true || typeof args.flow === "string") {
+      const state=stateRef(file,args.flow===true ? file.states[0]!.id : args.flow);
+      const data={state:state.id,...flowOf(file,state.id)};
+      return {text:JSON.stringify(data), data};
+    }
     return {text: [message,describe(file)].filter(Boolean).join("\n"), errors: problems(file).some((p) => p.severity === "error")};
   }),
   check_schematic: tool("Find drawing problems and corrections.", source, async (files, args) => {
@@ -95,13 +102,13 @@ export const tools = {
     });
   }),
   render_schematic: tool("Export SVG or a format with notes.",
-    object({path, state: optional(string), theme: optional(choice(["light", "dark"])), out: optional(path), ...exchangeOptions}), async (files, args) => {
+    object({path, state: optional(string), theme: optional(choice(["light", "dark"])), flow: optional(choice(["hide", "show"])), out: optional(path), ...exchangeOptions}), async (files, args) => {
       const {file} = await files.load(args.path);
       if (args.format) return exchange(files, file, args.format, args);
       let state;
       try { state = args.state === undefined ? file.states[0]! : stateRef(file, args.state); }
       catch (e) { throw new Usage((e as Error).message); }
-      const svg = renderSvg(file, state.id, args.theme,args.units), errors = problems(file).some((p) => p.severity === "error");
+      const svg = renderSvg(file, state.id, args.theme,args.units,undefined,args.flow === "show" ? flowOf(file,state.id) : undefined), errors = problems(file).some((p) => p.severity === "error");
       if (args.out === undefined) return {text: svg, errors};
       const dest = await files.path(args.out, ".svg");
       await save(dest, svg);

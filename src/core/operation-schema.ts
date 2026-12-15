@@ -42,9 +42,9 @@ const relative = {type:"object", properties:{...Object.fromEntries(directions.ma
 const at = defined("placement", {...oneOf(point, ...relations), json:{oneOf:[point.json, relative]}});
 const portEnd = defined("port", requiredText("part","port"));
 const tee = defined("tee", object({line: ref, at: optional(point)}));
-const endVariants = oneOf(portEnd, object({junction: ref}), object({point}), tee);
-const end = defined("end", {...endVariants,json:{oneOf:[portEnd.json,tee.json,
-  {type:"object",properties:{junction:ref.json,point:point.json},minProperties:1,maxProperties:1,additionalProperties:false}]}});
+const endUse = defined("endUse", choice(["supply","drain"] as const));
+const changeUse = optional(oneOf(endUse, nil));
+const end = defined("end", oneOf(portEnd, object({junction: ref}), object({point, use: optional(endUse)}), tee));
 const entry = defined("entry", oneOf(string, object({value: string, marks: optional(array(string))})));
 const values = defined("value", oneOf(entry, array(entry), nil));
 export type PropertyInput = Input<typeof values>;
@@ -168,7 +168,8 @@ const specs = {
   move_part: placed("move_part", {part: ref}, at),
   turn_part: turnPart,
   rename_part: op("rename_part", {part: ref, name: nullableText(partName)}),
-  set_line: sharedOperation("set_line", {line: oneOf(ref, {...lineList, json: {...lineList.json, minItems: 1}})}, lineFields, pipeProperties),
+  set_line: sharedOperation("set_line", {line: oneOf(ref, {...lineList, json: {...lineList.json, minItems: 1}}),
+    fromUse:changeUse, toUse:changeUse}, lineFields, pipeProperties),
   configure_part: sharedOperation("configure_part", {part:ref, renamedPorts:optional(renamedPorts)}, settings, partSettings),
   set_part: {...partValues,json:{...op("set_part",{part:ref}).json,patternProperties:valueProperties(HOSE_FIELDS)}},
   set_fluid_color: op("set_fluid_color",{fluid:ref,color:fluidColorField}),

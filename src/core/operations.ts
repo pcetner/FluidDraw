@@ -22,10 +22,10 @@ import { problems } from "./problems";
 import { joinMessage, splitMessage } from "./value-notes";
 import { LINE_FIELDS } from "./values";
 
-type LineProperties = Omit<Extract<Operation, {op: "set_line"}>, "op" | "line">;
+type LineProperties = Omit<Extract<Operation, {op: "set_line"}>, "op" | "line" | "fromUse" | "toUse">;
 function newLineValues(file: Schematic, values?: LineProperties) {
   if (!values || (values.fluid === undefined && LINE_FIELDS.every((key) => values[key] === undefined))) return file;
-  return editValues(file, {...values, op: "set_line", line: file.doc.lines.at(-1)!.id});
+  return editValues(file, {...values, op: "set_line", line: file.doc.lines.at(-1)!.id, fromUse:undefined, toUse:undefined});
 }
 
 function rename(file: Schematic, id: string, name: string | null): Schematic {

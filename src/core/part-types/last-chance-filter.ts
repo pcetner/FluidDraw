@@ -2,12 +2,13 @@ import type { PartType, Shape } from "../model";
 import { dashed, line, polygon } from "../shapes";
 import { fluidPower, hydraulicsOnline, waterSources } from "./sources";
 
+// The branch leans toward the outlet, because the flow goes into the screen.
 // One outline leaves the mouth of the screen housing open to the body.
 const housing: Shape[] = [
-  polygon("panel", [-30, -10], [30, -10], [30, 10], [24, 10], [-7, 36],
-    [-16, 25], [2, 10], [-30, 10]),
-  dashed([15, 8], [-10, 29]),
-  line([-18, 22.5], [-5, 38.5]),
+  polygon("panel", [-30, -10], [30, -10], [30, 10], [-2, 10], [16, 25],
+    [7, 36], [-24, 10], [-30, 10]),
+  dashed([-15, 8], [10, 29]),
+  line([18, 22.5], [5, 38.5]),
 ];
 
 export function optionalGaugePort(type: string | undefined, port: string): boolean {
@@ -28,9 +29,9 @@ export const lastChanceFilter: PartType = {
     isa: {
       status: "not checked against the standard", sources: [waterSources.piping, waterSources.fittings],
       note: "The process piping stencil shows the Y-type strainer as a line with end bars and a capped diagonal branch. "
-        + "FluidDraw turns the branch to the left and adds the two gauge taps. The stencil is a drawing guide.",
+        + "FluidDraw turns the branch toward the outlet and adds the two gauge taps. The stencil is a drawing guide.",
       shapes: [line([-30, 0], [30, 0]), line([-30, -8], [-30, 8]), line([30, -8], [30, 8]),
-        line([0, 0], [-18, 18]), line([-22, 14], [-14, 22]),
+        line([0, 0], [18, 18]), line([22, 14], [14, 22]),
         line([-20, 0], [-20, -10]), line([20, 0], [20, -10])],
     },
     iso1219: {

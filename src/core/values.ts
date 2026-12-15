@@ -1,5 +1,5 @@
 import type { JsonObject } from "./json";
-import type { Document, Line, Selection, TypeContext } from "./model";
+import type { Document, EndUse, Line, Selection, TypeContext } from "./model";
 import { builtInType } from "./model";
 import type { PressureUnit, UnitId, UnitResult, ValueKind } from "./units";
 import { convertPressure, DEFAULT_ATMOSPHERE_PSIA, numericValue, readValue, unitsFor, writeValue } from "./units";
@@ -135,6 +135,14 @@ export function joinValues(first: Line, second: Line): Line {
   let next: Line = rest;
   for (const key of LINE_FIELDS) if (key !== "length" && !next[key]?.length) next = withEntries(next, key, second[key]);
   return next;
+}
+
+export function withEndUse(line: Line, which: "from" | "to", use: EndUse | null): Line {
+  const end = line[which];
+  if (!("point" in end)) throw new Error(`The ${which} end of line ${line.id} is connected. Choose a loose end.`);
+  if (end.use === (use ?? undefined)) return line;
+  const {use: _old, ...rest} = end;
+  return {...line,[which]:use ? {...rest,use} : rest};
 }
 
 export function copyLineData(doc: Document, source: Line, target: string): Document {

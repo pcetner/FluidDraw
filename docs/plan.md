@@ -79,7 +79,7 @@ I read the `main` branch of ThermoDraw at version 1.1.0 and opened the published
 - Dropping a part with two ends on a line inserts the part into the line.
 - When a part in a pipe is deleted, the pipe closes again if both sides carry the same fluid. The first line keeps its values, and a message names the values that were removed.
 - Loose line ends are amber, and the user drags or clicks an amber dot to connect the end.
-- Crossing lines do not connect.
+- Crossing lines do not connect. One of the two pipes has a small bridge over the other at each crossing.
 - The `[` and `]` keys turn the selected part. Escape cancels a drag. One drag is one undo step.
 - Text stays horizontal when a part turns.
 
@@ -257,3 +257,22 @@ The plan leaves out pressure and flow calculation, live sensor data, shared clou
 - I operate the page in a real browser, with real mouse actions, before I ask Peter to try a step.
 - Peter's test of the step decides whether the step is finished.
 - Published standards decide symbols and names. DEXPI Studio decides whether an export is valid DEXPI.
+
+## Work agreed on 2026-12-15
+
+Peter chose this work. Each item is finished when its check passes. The items are in the order of the work.
+
+| Item | Check |
+| --- | --- |
+| Design picks for states, the state bar, the RO unit, and units | The page agrees with `docs/ui/README.md`, section "Design changes of 2026-12-15". |
+| Sections that collapse into a box with ports | A section collapses and opens without a change to the parts, names, states, flow, or exports. |
+| Tank levels for each state | A tank can change from 90% to 10% in 10 seconds when a state opens, and then holds. |
+| Every component and its options | A table lists each part type and its options. The symbol, the flow, or the exports use each option. Peter approves the table. |
+| Portable Document Format (PDF) export | There is a cover sheet and one page for each state. Each page has a title block with the name, revision, date, state, and "sheet n of N". Text is vector text that a reader can search. Nothing is cut off. Letter and Tabloid pages work. |
+| Speed of a large drawing | Five copies of the water system, about 1,500 parts, in Chrome: open in less than 2 s, pan and zoom at 55 frames per second or more, start a state change in less than 100 ms, and answer a search in less than 50 ms. |
+| Change between states | The outline is gone at 0.75 s, and the tank levels move smoothly. No frame takes more than 33 ms in the large drawing. |
+| Shortcut help | The ? key opens a list with groups and a search field. A test confirms that the list has every shortcut. |
+| Options window | Ctrl+, and a gear open it. It has the theme (light, dark, system, or set hours), the shortcuts with a warning for conflicts and a reset, grid, snap, default units, animation speed, and label size. Each option stays after a reload. |
+| Contrast | Both themes meet the Web Content Accessibility Guidelines 2.2, level AA: 4.5 to 1 for text, and 3 to 1 for lines, symbols, and large text. An automatic report has no failures. The states also differ in shape, not only in color. |
+
+Deferred: a table of every valve and state. Not wanted: a tag checker, a parts list export, and tests in Firefox and Safari.
