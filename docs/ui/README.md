@@ -33,8 +33,8 @@ Leave out a control until its function works. For example, do not show the revis
 
    | Color | Use | Dark theme | Light theme |
    |---|---|---|---|
-   | `--stop-fill` | Fill of a closed valve or a stopped pump | #c62828 | #ee6262 |
-   | `--stop` | Dot and text for closed or stopped | #f25757 | #c41e1e |
+   | `--stop-fill` | Fill of a closed valve or a stopped pump | #b02323 | #e05555 |
+   | `--stop` | Dot and text for closed or stopped | #e04b4b | #b01b1b |
    | `--change` | Loose line end | #d9a64a | #9a6a10 |
 
    All three reds have a hue of 0 degrees. The old reds had a hue of 7 to 8 degrees, which made them look orange.
