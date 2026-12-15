@@ -55,7 +55,7 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
       properties,
       width: stage.clientWidth,
       hidden: document.body.classList.contains("bare"),
-      library: !document.body.classList.contains("no-library"),
+      library: !app.childPath.length && !document.body.classList.contains("no-library"),
     }),
   };
 

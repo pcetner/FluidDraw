@@ -29,6 +29,39 @@ function cli(args: string[], input?: string) {
   return {code: run.status, out: run.stdout, err: run.stderr};
 }
 
+it("reports the drawing errors that a child brings with it",async()=>{
+  await writeFile(join(root,"mixed.fluid.json"),JSON.stringify({format:"fluiddraw",version:1,title:"Mixed",parts:[
+    {id:"v",type:"ball-valve",at:[0,0]}],lines:[{id:"a",from:{point:[-80,0]},to:{part:"v",port:"a"},fluid:"water"},
+    {id:"b",from:{part:"v",port:"b"},to:{point:[80,0]},fluid:"air"}]}));
+  cli(["save_revision","mixed.fluid.json","--label","1"]);
+  expect(cli(["new","holder.fluid.json"]).code).toBe(0);
+  const added = cli(["add_child","holder.fluid.json","mixed.fluid.json","1","--name","Skid"]);
+  expect(added.out).toMatch(/^Saved [^]*Error/);
+  expect(added.code).toBe(cli(["check","holder.fluid.json"]).code);
+  expect(added.code).not.toBe(0);
+});
+
+it("adds a pinned child through the command line and changes the use independently",async()=>{
+  const child="source.fluid.json", parent="parent.fluid.json";
+  expect(cli(["new",child,"--title","Filter skid"]).code).toBe(0);
+  expect(cli(["edit",child,"-"],JSON.stringify([{op:"add_state",name:"Isolated"}])).code).toBe(0);
+  expect(cli(["save_revision",child,"--label","3"]).code).toBe(0);
+  expect(cli(["new",parent]).code).toBe(0);
+  expect(cli(["add_child",parent,child,"3","--name","Skid A","--x","240"]).code).toBe(0);
+  expect(cli(["set_child_state",parent,"Skid A","Default State","Isolated"]).code).toBe(0);
+  expect(cli(["set_child_display",parent,"Skid A","in-place"]).code).toBe(0);
+  expect(cli(["list_children",parent]).out).toContain("revision 3, in-place). Default State uses Isolated");
+  const content=await readFile(join(root,parent),"utf8");
+  expect(cli(["add_child",parent,child,"unknown"]).code).not.toBe(0);
+  expect(await readFile(join(root,parent),"utf8")).toBe(content);
+  expect(cli(["save_revision",parent,"--label","1"]).code).toBe(0);
+  const original = await readFile(join(root,child),"utf8");
+  for (const [source,label] of [[child,"3"],[parent,"1"]]) {
+    expect(cli(["add_child",child,source!,label!])).toMatchObject({code:1,err:expect.stringContaining("A drawing cannot be inserted into itself")});
+    expect(await readFile(join(root,child),"utf8")).toBe(original);
+  }
+});
+
 it("runs the command-line examples and returns the documented exit codes", async () => {
   expect(cli(["--help"]).out).toContain("fluiddraw mcp");
   expect(cli(["format"]).out).toBe(await readFile("docs/format.md", "utf8"));
@@ -190,12 +223,15 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect(init.result).toMatchObject({protocolVersion: "2025-11-25", capabilities: {tools: {}}});
     expect(init.result.instructions).toMatch(/list_part_types.*new_schematic.*one edit_schematic.*render_schematic.*check_schematic.*Open file/);
     // Some clients ask for the tools before they send the notification.
-    expect((await server.request("tools/list")).result.tools).toHaveLength(10);
+    expect((await server.request("tools/list")).result.tools).toHaveLength(14);
     server.send({jsonrpc: "2.0", method: "notifications/initialized"});
     const reply = await server.request("tools/list");
     expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(14000);
+    expect(reply.result.nextCursor).toBeUndefined();
     const listing = reply.result.tools;
-    expect(listing).toHaveLength(10);
+    expect(listing).toHaveLength(14);
+    expect(listing.map((t:{name:string}) => t.name)).toEqual(expect.arrayContaining([
+      "list_children","add_child","set_child_state","set_child_display"]));
     const edit = listing.find((t: {name: string}) => t.name === "edit_schematic");
     expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(23);
     const schemaText = JSON.stringify(edit.inputSchema);
@@ -246,6 +282,28 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect((await call("describe_schematic", {path: "../escape.fluid.json"})).isError).toBe(true);
   } finally { await server.end(); }
 }, 15000);
+
+it("serves the child commands over the Model Context Protocol",async()=>{
+  const server=mcp(), parent="mcp-parent.fluid.json", child="mcp-child.fluid.json";
+  const call=async(name:string,args:object)=>{
+    const reply=await server.request("tools/call",{name,arguments:args,_meta:{
+      "io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}});
+    expect(reply.result.isError).not.toBe(true);
+    return reply.result.content[0].text;
+  };
+  try {
+    await call("new_schematic",{path:parent});
+    await call("new_schematic",{path:child,title:"Filter skid"});
+    await call("edit_schematic",{path:child,operations:[{op:"add_state",name:"Service"}]});
+    await call("save_revision",{path:child,label:"3"});
+    await call("add_child",{path:parent,source:child,revision:"3",name:"Skid",x:200,y:80});
+    await call("set_child_state",{path:parent,child:"Skid",parentState:"Default State",childState:"Service"});
+    await call("set_child_display",{path:parent,child:"Skid",display:"in-place"});
+    expect(await call("list_children",{path:parent})).toContain("Default State uses Service");
+    expect(await call("describe_schematic",{path:parent})).toContain("Skid / ");
+    expect(await call("check_schematic",{path:parent})).toBe("No problems found.");
+  } finally {await server.end();}
+});
 
 it("builds the shipped filter skid with one edit call and reports a refusal without changing the file", async () => {
   const server = mcp(), path = "skid.fluid.json";
@@ -328,7 +386,7 @@ it("handles broken JSON, split messages, several requests per chunk and modern d
     expect((await server.request("server/discover", meta("2099-01-01"))).error).toMatchObject({code: -32022, data: {requested: "2099-01-01"}});
     const current = meta("2026-07-28");
     expect((await server.request("server/discover", current)).result).toMatchObject({supportedVersions: expect.arrayContaining(["2026-07-28"]), resultType: "complete"});
-    expect((await server.request("tools/list", current)).result.tools).toHaveLength(10);
+    expect((await server.request("tools/list", current)).result.tools).toHaveLength(14);
     expect((await server.request("tools/call", {...current, name: "check_schematic", arguments: {path: "../bad.fluid.json"}})).result.isError).toBe(true);
     expect((await server.request("initialize", {protocolVersion: "2025-03-26", capabilities: {}, clientInfo: {name: "test", version: "1"}})).result.protocolVersion).toBe("2025-03-26");
   } finally { await server.end(); }

@@ -1,5 +1,8 @@
 // Starts the page.
 
+import { installChildren } from "./child-ui";
+import { enterChild } from "./child-actions";
+import { isUse } from "../core/child";
 import { connectorPartners } from "../core/part-settings";
 import { showItem } from "./actions";
 import { write } from "../core/file";
@@ -46,6 +49,7 @@ const runner = new GestureRunner(app, stage);
 app.draw(() => {
   const review = app.revisionCompare, shown = review?.after;
   app.labels = render(layers, {
+    state:review?.state || app.stateId,childFocus:app.childFocus,
     revision: review, displayUnits:app.displayUnits,
     doc: shown?.doc ?? app.shown, style: shown?.style ?? app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
     hover: review ? null : app.hover, overlay: app.overlay, view: app.view,
@@ -62,10 +66,13 @@ app.view = fitView(undefined, chrome.page.size(), chrome.page.room());
 const states = installStates(app, chrome);
 installSide(app, { page: chrome.page, tell: states.tell, notice: chrome.notice });
 const files = installFiles(app, runner, chrome, browserStore());
+installChildren(app,chrome,files.drawings);
 installRevisions(app, chrome, files, runner);
 const menus = installMenus(app, stage, chrome, files, states);
 installCanvas(app, runner, stage, canvas, { partDoubleClick: (id) => {
   const part = app.doc.parts.find(p => p.id === id);
+  if (part && isUse(part)) { enterChild(app,chrome.page,part); return; }
+  if (app.childPath.length) return;
   const partner = part && connectorPartners(app.doc,part)[0];
   if (partner) showItem(app,chrome.page,partner.id);
   else states.switchPart(id);
@@ -86,7 +93,7 @@ if (import.meta.env.DEV) {
     labels: () => app.labels,
     fluids: () => app.fluids,
     naming: () => app.naming,
-    selection: (): string[] => [...app.selection],
+    selection: (): string[] => app.childFocus ? [app.childFocus] : [...app.selection],
     view: () => app.view,
     /** The text of the open drawing as a file. */
     text: (): string => write(app.file()),

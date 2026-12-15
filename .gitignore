@@ -3,3 +3,4 @@ dist/
 build/
 examples/water-system*
 .sbtmp/
+!examples/water-system-with-skid.fluid.json

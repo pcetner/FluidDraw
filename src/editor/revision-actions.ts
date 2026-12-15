@@ -36,8 +36,8 @@ export function prepareDraft(app: App, previous?: RevisionDraft): RevisionDraft 
   return {loads:app.loads, drawing:app.drawing, title:app.title, last, label, auto, text};
 }
 
-export function saveDraftRevision(app: App, draft: RevisionDraft, author: string): void {
-  const next = saveRevision(app.file(), {label:draft.label, changes:draft.text.split("\n"), author});
+export function saveDraftRevision(app: App, draft: RevisionDraft, author: string, overwrite=false): void {
+  const next = saveRevision(app.file(), {label:draft.label, changes:overwrite && !draft.text.trim() ? undefined : draft.text.split("\n"), author, overwrite});
   app.commitRevision(next.revisions);
 }
 

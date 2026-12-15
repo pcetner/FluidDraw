@@ -1,12 +1,15 @@
 import { drawNote, drawingTextWidth } from "./notes";
+import { childLink } from "./model";
+import { childOrigin, childState, childType, isUse, parentPorts } from "./child";
+import type { Use } from "./child";
 import type { Schematic } from "./file";
 import type { Vec } from "./model";
-import { partBounds, rectOf, grow } from "./geometry";
+import { partBounds, rectOf, grow, rotate, turn } from "./geometry";
 import { lineRoute } from "./route";
-import { findFluid, fluidColor, partNames } from "./names";
+import { findFluid, fluidColor, partFluid, partNames } from "./names";
 import { partType, findPosition, symbolOf } from "./parts";
 import { fillOf, isDrawn } from "./shapes";
-import { shapeAttributes, pointList } from "./symbol-svg";
+import { shapeAttributes, pointList, upright } from "./symbol-svg";
 import { positionOf } from "./states";
 import { stateRef } from "./references";
 import { linesAt, looseEnds } from "./connect";
@@ -41,7 +44,32 @@ export function palette(theme: "dark" | "light") {
   };
 }
 
-export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme: "light" | "dark" = "light", units: DisplayChoice = "as typed"): string {
+interface ChildView { path: string; selected?: string; showNames?: boolean; scale?: number; units?: DisplayChoice }
+
+export function childDetails(use: Use, state: string, theme: "light" | "dark", view: ChildView): string {
+  const link = use[childLink], copy = link.copy, type = childType(use);
+  const color = palette(theme), size = nameSize(view.scale ?? 1);
+  function title(text: string, y: number, bold: boolean) {
+    const at: Vec = link.display === "block" ? rotate([0,y],turn(0,-use.angle)) : [(type.bounds.x0+type.bounds.x1)/2,y];
+    return element("text", {x:at[0], y:at[1], dy:"0.36em", "text-anchor":"middle", "font-size":size,
+      "font-weight":bold ? 600 : 400, fill:color(bold ? "ink" : "ink-2"), stroke:"none", transform:upright(at,use.angle)},escape(text));
+  }
+  if (link.display === "block") return [title(use.name!, -18,true), title(copy.title,0,false),
+    title("Revision "+link.revision,18,false)].join("");
+  const origin = childOrigin(copy), ports = parentPorts(copy.doc);
+  const pipes = ports.map((p,i) => {
+    const connector = p.connector && copy.doc.parts.find(part => part.id === p.connector);
+    const fluid = connector ? partFluid(copy.doc,connector) : copy.doc.lines.find(l => l.id === p.line)?.fluid;
+    const stroke = fluidColor(findFluid(copy.fluids,fluid),color("water"),color("air")) ?? color("ink");
+    return element("polyline",{points:pointList([type.ports[i]!.at,[p.at[0]-origin[0],p.at[1]-origin[1]]]),
+      fill:"none", stroke, "stroke-width":2});
+  });
+  return pipes.join("") + element("g", {transform:"translate("+(-origin[0])+" "+(-origin[1])+")","data-child":use.id},
+    renderSvg(copy,childState(use,state),theme,view.units,view)) + title(use.name!,type.bounds.y0+size,true);
+}
+
+export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme: "light" | "dark" = "light",
+  units: DisplayChoice = "as typed", inside?: ChildView): string {
   const state = stateRef(file, stateName), {doc} = file, color = palette(theme);
   const wire = (id?: string) => fluidColor(findFluid(file.fluids, id), color("water"), color("air"),color) ?? color("ink");
   const nodes: string[] = [], marks: string[] = [], points: Vec[] = [];
@@ -52,8 +80,9 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     for (const pt of route) points.push(pt);
     nodes.push(element("polyline", {points: pointList(route), fill: "none", stroke: wire(line.fluid), "stroke-width": 2}));
   }
-  const names = partNames(doc, file), size = nameSize(1);
-  const wanted = wantedNames(doc, names, size, drawingTextWidth);
+  const names = new Map(partNames(doc,file)), size = nameSize(inside?.scale ?? 1);
+  for (const p of doc.parts) if (isUse(p)) names.delete(p.id);
+  const wanted = wantedNames(doc, inside?.showNames===false ? null : names, size, drawingTextWidth);
   for (const part of doc.parts) {
     const b = partBounds(part, doc), type = partType(part, doc);
     points.push([b.x0, b.y0], [b.x1, b.y1]);
@@ -65,7 +94,13 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
         ...(s.kind === "text" && {stroke: "none", "font-weight": 600}),
         ...(s.dash && {"stroke-dasharray": "3.6 3.6", "stroke-linecap": "butt"})},
       s.kind === "text" ? escape(s.text) : ""));
-    nodes.push(element("g", {transform: `translate(${part.at.join(" ")}) rotate(${part.angle})`, stroke: color("ink"), "stroke-width": 1.8}, shapes.join("")));
+    const path = (inside?.path ?? "")+part.id;
+    if (isUse(part)) shapes.push(childDetails(part,state.id,theme,{...inside,units,path:path+"/"}));
+    if (inside?.selected===path) {
+      const b=type.bounds;
+      shapes.push(element("rect",{x:b.x0-4,y:b.y0-4,width:b.x1-b.x0+8,height:b.y1-b.y0+8,fill:"none",stroke:color("sand"),"stroke-width":3}));
+    }
+    nodes.push(element("g", {"data-part-path":path,transform: `translate(${part.at.join(" ")}) rotate(${part.angle})`, stroke: color("ink"), "stroke-width": 1.8}, shapes.join("")));
     if (placed?.set && state !== file.states[0]) marks.push(dot([b.x1+3, b.y0-3], 3, color("ink-2"), color("paper"), 1.5));
   }
   for (const {text, box, kind} of drawingLabels(doc,wanted,file.style,size,units)) {
@@ -78,13 +113,17 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     const lines = linesAt(doc, {junction: j.id}), ink = wire(lines.find((l) => l.fluid)?.fluid);
     marks.push(lines.length >= 3 ? dot(j.at, 3.2, ink, "none", 0) : dot(j.at, 4, color("paper"), ink, 1.5));
   }
-  for (const end of looseEnds(doc)) marks.push(dot(end.at, 5, color("change"), color("paper"), 1.5));
+  for (const end of looseEnds(doc)) {
+    const point=doc.lines.find(l=>l.id===end.line)![end.which];
+    marks.push("point" in point && point.parentPort ? dot(end.at,3,color("ink"),"none",0) : dot(end.at,5,color("change"),color("paper"),1.5));
+  }
   for (const flaw of falseConnections(doc)) marks.push(dot(flaw.at, 9, "none", color("stop"), 2));
   const back: string[] = [], front: string[] = [];
   for (const note of doc.notes ?? []) {
     points.push(note.at,[note.at[0]+note.width,note.at[1]+note.height]);
     (note.layer === "back" ? back : front).push(...drawNote(note,color("ink"),color).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))));
   }
+  if (inside) return [...back,...nodes,...marks,...front].join("\n");
   const b = grow(rectOf(points.length ? points : [[0, 0], [120, 80]]), 24);
   const width = b.x1-b.x0, height = b.y1-b.y0;
   return element("svg", {xmlns: "http://www.w3.org/2000/svg", width, height, viewBox: [b.x0, b.y0, width, height].join(" "),

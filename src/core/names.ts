@@ -14,7 +14,10 @@
 import { instruments, fittings, reverseOsmosisUnit } from "./part-types/water-system";
 import { fluidPaint, resolveColor } from "./drawing-colors";
 import { connectorPartners } from "./part-settings";
-import type { TypeContext, Document, End, Line, Part, PartType, PartTypeId } from "./model";
+import { expanded } from "./child-path";
+import { hasChildren } from "./child-geometry";
+import { endKey, portKey, linesByEnd } from "./connect";
+import type { TypeContext, Document, Line, Part, PartType, PartTypeId } from "./model";
 import { builtInType, findLine, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partBounds } from "./geometry";
 import { allTypes, partType } from "./parts";
@@ -263,29 +266,6 @@ export function setArea(naming: Naming, area: number): Naming {
 
 // ------------------------------------------------------------ connections
 
-const endKey = (end: End): string | undefined =>
-  (isPortEnd(end) ? `p ${end.part} ${end.port}` : isJunctionEnd(end) ? `j ${end.junction}` : undefined);
-const portKey = (part: string, port: string): string => `p ${part} ${port}`;
-
-const indexes = new WeakMap<Document, Map<string, Line[]>>();
-
-/** The lines at each port and at each junction. */
-function linesByEnd(doc: Document): Map<string, Line[]> {
-  let index = indexes.get(doc);
-  if (index) return index;
-  index = new Map();
-  for (const line of doc.lines) {
-    for (const end of [line.from, line.to]) {
-      const key = endKey(end);
-      if (key === undefined) continue;
-      const list = index.get(key);
-      if (list) list.push(line); else index.set(key, [line]);
-    }
-  }
-  indexes.set(doc, index);
-  return index;
-}
-
 /** The ports of a part type that share a fluid path with a port, with the port itself. */
 export function sharedPorts(type: Pick<PartType,"paths" | "ports">, port: string): readonly string[] {
   if (!type.paths) return type.ports.map((p) => p.name);
@@ -298,11 +278,14 @@ export function sharedPorts(type: Pick<PartType,"paths" | "ports">, port: string
  * its ports share no fluid path. The line itself is first, and the nearest
  * lines come before the others.
  */
-export function connectedLines(doc: Document, lineId: string, positions?: Readonly<Record<string,string>>): Line[] {
+export function connectedLines(doc: Document, lineId: string, positions?: Readonly<Record<string,string>>, state = "", names?: Names): Line[] {
+  if (hasChildren(doc)) {
+    const graph = expanded(doc,state,positions,names);
+    return connectedLines(graph.doc,lineId,graph.positions);
+  }
   const start = findLine(doc, lineId);
   if (!start) return [];
   const index = linesByEnd(doc);
-  const parts = new Map(doc.parts.map(part => [part.id, part]));
   const found: Line[] = [start];
   const seenLines = new Set<string>([start.id]), seenEnds = new Set<string>();
   const visit = (key: string): void => {
@@ -316,7 +299,7 @@ export function connectedLines(doc: Document, lineId: string, positions?: Readon
     for (const end of [found[at]!.from, found[at]!.to]) {
       if (isJunctionEnd(end)) visit(endKey(end)!);
       if (!isPortEnd(end)) continue;
-      const part = parts.get(end.part), type = part && partType(part, doc);
+      const part = findPart(doc,end.part), type = part && partType(part, doc);
       if (part && builtInType(part.type,doc) === "qd-coupling" && positions?.[part.id] === "disconnected") {
         visit(portKey(end.part,end.port));
         continue;
@@ -338,13 +321,13 @@ const withFluid = (line: Line, fluid: string | undefined): Line => {
  * Give a line a fluid, or none with undefined. Every line that shares its
  * fluid with the line gets it too. `changed` is the number of lines that changed.
  */
-export function setFluid(doc: Document, lineId: string | readonly string[], fluid: string | undefined, positions?: Readonly<Record<string,string>>): { readonly doc: Document; readonly changed: number } {
+export function setFluid(doc: Document, lineId: string | readonly string[], fluid: string | undefined, positions?: Readonly<Record<string,string>>, state = ""): { readonly doc: Document; readonly changed: number } {
   const selected = typeof lineId === "string" ? [lineId] : lineId;
   const paths = new Set(selected);
   if (!doc.lines.every((line) => paths.has(line.id))) {
     paths.clear();
     for (const id of selected) {
-      if (!paths.has(id)) for (const line of connectedLines(doc, id, positions)) paths.add(line.id);
+      if (!paths.has(id)) for (const line of connectedLines(doc, id, positions,state)) paths.add(line.id);
     }
   }
   const change = new Set(doc.lines.filter((line) => paths.has(line.id) && line.fluid !== fluid).map((line) => line.id));
@@ -368,14 +351,14 @@ export function partFluid(doc: Document, part: Pick<Part, "id" | "type">): strin
  * A line with no fluid that is new, or that has an end at another place than
  * in `before`, takes the fluid of the nearest line that it is connected to.
  */
-function takeFluids(doc: Document, before: Document, positions?: Readonly<Record<string,string>>): Document {
+function takeFluids(doc: Document, before: Document, names: Names, positions?: Readonly<Record<string,string>>, state?:string): Document {
   const old = new Map(before.lines.map((line) => [line.id, line]));
   let next = doc;
   for (const line of doc.lines) {
     if (line.fluid !== undefined) continue;
     const was = old.get(line.id);
     if (was && endKey(was.from) === endKey(line.from) && endKey(was.to) === endKey(line.to)) continue;
-    const fluid = connectedLines(next, line.id, positions).find((other) => other.fluid !== undefined)?.fluid;
+    const fluid = connectedLines(next, line.id, positions,state,names).find((other) => other.fluid && findFluid(names.fluids,other.fluid))?.fluid;
     if (fluid !== undefined) next = { ...next, lines: next.lines.map((l) => (l.id === line.id ? { ...l, fluid } : l)) };
   }
   // Giving an existing connector a partner also joins its already drawn lines.
@@ -384,10 +367,10 @@ function takeFluids(doc: Document, before: Document, positions?: Readonly<Record
   for (const part of joined) {
     if (!connectorPartners(doc,part).length) continue;
     for (const start of linesByEnd(next).get(portKey(part.id,"port")) ?? []) {
-      const path = connectedLines(next,start.id,positions);
+      const path = connectedLines(next,start.id,positions,state,names);
       const fluids = new Set(path.flatMap(line => line.fluid ? [line.fluid] : []));
       const fluid = fluids.size === 1 ? [...fluids][0] : undefined;
-      if (fluid && path.some(l => !l.fluid)) {
+      if (fluid && findFluid(names.fluids,fluid) && path.some(l => !l.fluid)) {
         const empty = new Set(path.filter(l => !l.fluid).map(l => l.id));
         next = {...next,lines:next.lines.map(l => empty.has(l.id) ? {...l,fluid} : l)};
       }
@@ -493,9 +476,9 @@ function numberParts(doc: Document, names: Names, was?: ReadonlyMap<string, stri
  * `numberParts`. `before` is the drawing before the change. Without it,
  * no line takes a fluid, and of two parts with one name the first keeps it.
  */
-export function settle(doc: Document, names: Names, before?: { readonly doc: Document; readonly names: Names }, positions?: Readonly<Record<string,string>>): Document {
+export function settle(doc: Document, names: Names, before?: { readonly doc: Document; readonly names: Names }, positions?: Readonly<Record<string,string>>, state?:string): Document {
   if (before && before.doc === doc && before.names.fluids === names.fluids && before.names.naming === names.naming) return doc;
-  const flowing = before ? takeFluids(doc, before.doc, positions) : doc;
+  const flowing = before ? takeFluids(doc, before.doc, names, positions,state) : doc;
   return numberParts(flowing, names, before && partNames(before.doc, before.names));
 }
 

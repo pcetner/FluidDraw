@@ -1,3 +1,5 @@
+import { expanded } from "./child-path";
+import { hasChildren } from "./child-geometry";
 import { connectorPartners } from "./part-settings";
 import type { Schematic } from "./file";
 import type { End, Line, Part } from "./model";
@@ -46,6 +48,10 @@ export function opposingCheck(file: Schematic, pump: Part): Part | undefined {
 // Return the closed boundary only when every outlet branch can be accounted
 // for. A gauge tap consumes no flow. A cycle or an unfinished path is uncertain.
 export function closedBoundary(file: Schematic, pump: Part, state: string): Part[] {
+  if (hasChildren(file.doc)) {
+    const graph = expanded(file.doc,state,{...file.states[0]!.set,...file.states.find(s=>s.id===state)?.set},file);
+    return closedBoundary({...file,doc:graph.doc,states:[{id:state,name:state,set:graph.positions}]},pump,state);
+  }
   const queue = leaving(file, {part: pump.id, port: "out"});
   const seen = new Set<Line>(), closed = new Set<Part>();
   for (let i = 0; i < queue.length; i++) {

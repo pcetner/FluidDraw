@@ -8,6 +8,7 @@ import { builtInType, findJunction, findLine } from "./model";
 import { addPart, deleteItems, idSource, insertPart, placePart, turnParts } from "./edit";
 import type { IdSource, LineJoin } from "./edit";
 import { addFluid, COLOR, setFluidColor, MAX_NAME, partNameProblem, setPartName, settle } from "./names";
+import { followChildStates } from "./child";
 import { addState, deleteState, followDefault, followParts, isDefaultState, MAX_STATE_NAME, nameProblem, renameState, setPosition } from "./states";
 import { addType, changeType, deleteType, setSymbol, restoreSymbol } from "./library";
 import { partType, positionsOf } from "./parts";
@@ -162,7 +163,8 @@ export function operations(original: Schematic, input: unknown) {
       const ids = idSource(file.lastId);
       const joins: LineJoin[] = [];
       const next = apply(file, op, ids, joins, notes);
-      const doc = settle(next.doc, next, {doc: file.doc, names: file}, next.states[0]!.set);
+      const structured = next.states===file.states ? next.doc : followChildStates(next.doc,next.states);
+      const doc = settle(structured, next, {doc: file.doc, names: file}, next.states[0]!.set,next.states[0]!.id);
       const note = [joinMessage(joins), splitMessage(file.doc, doc)].filter(Boolean).join(" ");
       if (note) notes.push(`Operation ${index + 1}: ${note}`);
       const lastId = {...file.lastId, ...ids.last()};

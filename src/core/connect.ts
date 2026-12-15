@@ -1,6 +1,8 @@
 // What is connected to what. A connection exists only where two line ends name
 // the same port or the same junction. Coordinates and crossings never connect.
 
+import { expanded } from "./child-path";
+import { isUse } from "./child-geometry";
 import type { Document, End, Line } from "./model";
 import { builtInType, isJunctionEnd, isPortEnd } from "./model";
 
@@ -11,8 +13,33 @@ export function sameEnd(a: End, b: End): boolean {
   return false;
 }
 
+export const endKey = (end: End): string | undefined =>
+  (isPortEnd(end) ? `p ${end.part} ${end.port}` : isJunctionEnd(end) ? `j ${end.junction}` : undefined);
+export const portKey = (part: string, port: string): string => `p ${part} ${port}`;
+
+const indexes = new WeakMap<Document, Map<string, Line[]>>();
+
+/** The lines at each port and at each junction. */
+export function linesByEnd(doc: Document): Map<string, Line[]> {
+  let index = indexes.get(doc);
+  if (index) return index;
+  index = new Map();
+  for (const line of doc.lines) {
+    for (const end of [line.from, line.to]) {
+      const key = endKey(end);
+      if (key === undefined) continue;
+      const list = index.get(key);
+      if (!list) index.set(key,[line]);
+      else if (list.at(-1) !== line) list.push(line);
+    }
+  }
+  indexes.set(doc, index);
+  return index;
+}
+
 export function linesAt(doc: Document, end: End): Line[] {
-  return doc.lines.filter((line) => sameEnd(line.from, end) || sameEnd(line.to, end));
+  const key = endKey(end);
+  return key ? linesByEnd(doc).get(key)?.slice() ?? [] : [];
 }
 
 export function portIsFree(doc: Document, part: string, port: string): boolean {
@@ -38,6 +65,11 @@ const key = (end: End): string | undefined =>
  * Each group is a sorted list of "part.port" names. Groups with one port are left out.
  */
 export function nets(doc: Document): string[][] {
+  if (doc.parts.some(isUse)) {
+    const graph=expanded(doc,"");
+    const aliases:Line[]=graph.aliases.map(({port,junction},i)=>({id:"@alias/"+i,from:port,to:{junction},bends:[]}));
+    return nets({...graph.doc,lines:[...graph.doc.lines,...aliases]});
+  }
   const parent = new Map<string, string>();
   const find = (k: string): string => {
     let root = k;

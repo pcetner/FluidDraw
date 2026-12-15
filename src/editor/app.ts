@@ -1,6 +1,8 @@
 // The state of the page: the document, the selection, the view, and the
 // preview of the gesture in progress.
 
+import { childLink } from "../core/model";
+import { childState, followChildStates } from "../core/child";
 import type { DrawingNote } from "../core/model";
 import type { Document, PartTypeId, Rect, Selection, StyleId, Vec } from "../core/model";
 import { emptyDocument } from "../core/model";
@@ -53,11 +55,25 @@ const BLANK = newSchematic();
 type SavedDrawing = Drawing & Pick<Schematic, "revisions">;
 
 export class App {
+  childFocus?: string;
+  readonly childPath: {file:Schematic; use:import("../core/child").Use; state:string; restore:()=>void}[] = [];
+  openChild(use: import("../core/child").Use): void {
+    const file=this.file(), state=this.stateId, history=this.history, ids=this.ids, view=this.view;
+    const previous=[...this.childPath], selected=this.selection;
+    this.load(use[childLink].copy);
+    this.childPath.push(...previous,{file,use,state,restore:()=>{
+      this.load(file);
+      this.history=history; this.ids=ids; this.adopt();
+      this.view=view; this.stateId=state; this.select(selected);
+      this.childPath.push(...previous);
+    }});
+    this.showState(childState(use,state),false);
+  }
   revisionPanel = false;
   pendingNames?: Promise<void>;
   revisionCompare: RevisionComparison | null = null;
   askRename: AskRename = (_question, answer) => answer([]);
-  readOnlyMessage(): void { this.message("The drawing is read-only while you compare revisions. Choose Done to edit it."); }
+  readOnlyMessage(): void { if (this.childPath.length || this.childFocus) { this.message("This saved child revision is read-only."); return; } this.message("The drawing is read-only while you compare revisions. Choose Done to edit it."); }
   displayUnits: DisplayChoice = savedDisplay();
   copy: CopyRun | null = null;
   /** The committed document. */
@@ -86,6 +102,8 @@ export class App {
   selection: ReadonlySet<string> = new Set();
   /** The part, line or junction under the pointer. It is drawn in the colour of the selection. */
   hover: string | null = null;
+  /** Keep a restored selection at its previous screen position. */
+  keepSelectionView = false;
   view: View = { scale: 1, x: 0, y: 0 };
   /** The part type that the next click on the page places. */
   armed: PartTypeId | { readonly note: DrawingNote } | { readonly saved: string; readonly type: PartTypeId; readonly doc: Document } | null = null;
@@ -120,6 +138,8 @@ export class App {
    * highest ID that the drawing ever had.
    */
   load(file: Schematic): void {
+    this.childPath.length=0;
+    this.childFocus=undefined;
     this.copy = null;
     this.pending = null;
     this.armed = null;
@@ -208,8 +228,8 @@ export class App {
   }
 
   /** Make `states` the states, as one undo step. */
-  commitStates(states: readonly State[]): void {
-    this.commitDrawing({ doc: this.doc, states });
+  commitStates(states: readonly State[], source?:string): void {
+    this.commitDrawing({ doc:followChildStates(this.doc,states,source),states });
   }
 
   /** Make `style` the symbol style, as one undo step. Nothing else changes: every part keeps its ports, its position and its lines. */
@@ -233,10 +253,10 @@ export class App {
     next: Pick<Drawing, "doc" | "states"> & { readonly [K in "style" | "fluids" | "naming"]?: Drawing[K] | undefined },
     select?: Iterable<string>, amend?: Drawing,
   ): void | Promise<void> {
-    if (this.revisionCompare) { this.readOnlyMessage(); return; }
+    if (this.revisionCompare || this.childPath.length || this.childFocus) { this.readOnlyMessage(); return; }
     this.cancelPending();
     const style = next.style ?? this.style, fluids = next.fluids ?? this.fluids, naming = next.naming ?? this.naming;
-    const doc = settle(next.doc, { fluids, naming }, { doc: this.doc, names: this.names }, {...next.states[0]?.set,...next.states.find(s => s.id === this.stateId)?.set});
+    const doc = settle(next.doc, { fluids, naming }, { doc: this.doc, names: this.names }, {...next.states[0]?.set,...next.states.find(s => s.id === this.stateId)?.set},this.stateId);
     const before = this.history.present;
     const apply = (approved: Document) => {
       if (this.history.present !== before || this.revisionCompare) return;
@@ -269,14 +289,14 @@ export class App {
   }
 
   commitRevision(revisions: Schematic["revisions"]): void {
-    if (this.revisionCompare) { this.readOnlyMessage(); return; }
+    if (this.revisionCompare || this.childPath.length) { this.readOnlyMessage(); return; }
     this.history.push({...this.history.present, revisions});
     this.notify();
     this.invalidate();
   }
 
-  undo(): void { if (this.revisionCompare) { this.readOnlyMessage(); return; } this.cancelPending(); if (this.history.undo()) { this.restore(); this.notify(); } }
-  redo(): void { if (this.revisionCompare) { this.readOnlyMessage(); return; } this.cancelPending(); if (this.history.redo()) { this.restore(); this.notify(); } }
+  undo(): void { if (this.revisionCompare || this.childPath.length) { this.readOnlyMessage(); return; } this.cancelPending(); if (this.history.undo()) { this.restore(); this.notify(); } }
+  redo(): void { if (this.revisionCompare || this.childPath.length) { this.readOnlyMessage(); return; } this.cancelPending(); if (this.history.redo()) { this.restore(); this.notify(); } }
 
   private notify(): void {
     this.changed();
@@ -317,7 +337,9 @@ export class App {
   }
 
   /** Select these IDs. IDs that are not in the document are dropped. */
-  select(ids: Iterable<string>): void {
+  select(ids: Iterable<string>, keepView = false): void {
+    this.keepSelectionView = keepView;
+    this.childFocus=undefined;
     const known = new Set<string>();
     for (const list of [this.doc.parts, this.doc.junctions, this.doc.lines, this.doc.notes ?? []]) for (const item of list) known.add(item.id);
     this.selection = new Set([...ids].filter((id) => known.has(id)));

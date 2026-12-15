@@ -68,7 +68,7 @@ export function duplicate(app: App, id: string = app.stateId): Added | undefined
   if (!source) return undefined;
   const name = copyName(app.states, source.name);
   const copy = app.ids("state");
-  app.commitStates(duplicateState(app.states, id, copy, name));
+  app.commitStates(duplicateState(app.states, id, copy, name),id);
   app.showState(copy);
   return { id: copy, name, drawing: app.drawing };
 }

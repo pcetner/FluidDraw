@@ -133,7 +133,7 @@ export function moveItems(doc: Document, sel: Selection, delta: Vec): Document {
   const parts = new Set(sel.parts), junctions = new Set(sel.junctions), lines = new Set(sel.lines);
   const moves = (end: End, line: Line): boolean =>
     isPortEnd(end) ? parts.has(end.part) : isJunctionEnd(end) ? junctions.has(end.junction) : lines.has(line.id);
-  const shifted = (end: End): End => (isPointEnd(end) ? { point: add(end.point, delta) } : end);
+  const shifted = (end: End): End => (isPointEnd(end) ? { ...end, point: add(end.point, delta) } : end);
   return normalise({
     ...doc,
     ...(sel.notes?.length && {notes:doc.notes?.map(n => sel.notes!.includes(n.id) ? {...n,at:add(n.at,delta)} : n) ?? []}),
@@ -165,6 +165,8 @@ export function addLine(doc: Document, id: string, from: End, to: End, bends: re
 export function setEnd(doc: Document, lineId: string, which: Which, end: End): EditResult {
   const line = findLine(doc, lineId);
   if (!line || !resolveEnd(doc, end)) return refuse("missing");
+  const prior = line[which];
+  if (isPointEnd(prior) && prior.parentPort && isPointEnd(end) && !end.parentPort) end={...end,parentPort:prior.parentPort};
   const far = line[other(which)];
   if (sameEnd(end, far)) return refuse("same-end");
   if (hasLineBetween(doc, end, far, line.id)) return refuse("duplicate");
@@ -201,13 +203,13 @@ export function moveSegment(doc: Document, lineId: string, index: number, offset
 
   const head: Vec[] = [];
   if (index > 0) head.push(...route.slice(0, index), add(p, shift));
-  else if (isPointEnd(from)) { from = { point: add(p, shift) }; head.push(add(p, shift)); }
+  else if (isPointEnd(from)) { from = { ...from, point: add(p, shift) }; head.push(add(p, shift)); }
   else if (stubA && a?.dir) { const c = add(p, scale(a.dir, stub)); head.push(p, c, add(c, shift)); }
   else head.push(p, add(p, shift));
 
   const tail: Vec[] = [];
   if (index < lastIndex) tail.push(add(q, shift), ...route.slice(index + 2));
-  else if (isPointEnd(to)) { to = { point: add(q, shift) }; tail.push(add(q, shift)); }
+  else if (isPointEnd(to)) { to = { ...to, point: add(q, shift) }; tail.push(add(q, shift)); }
   else if (stubB && b?.dir) { const c = add(q, scale(b.dir, stub)); tail.push(add(c, shift), c, q); }
   else tail.push(add(q, shift), q);
 

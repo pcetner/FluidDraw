@@ -1,3 +1,5 @@
+import { childLink } from "./model";
+import { childState, isUse, parentPorts } from "./child";
 import type { Schematic } from "./file";
 import type { TypeContext } from "./model";
 import { tankLooks } from "./tank-looks";
@@ -16,7 +18,7 @@ function values(item: Values, fields: readonly Field[]): string {
     ` ${LABELS[key]} is ${value}${marks.length ? " (" + marks.join(", ") + ")" : ""}.`) ?? []).join("");
 }
 
-export function describe(file: Schematic): string {
+export function describe(file: Schematic, scope=""): string {
   const {doc, states} = file;
   const name = (id: string) => partLabel(doc, file, findPart(doc, id)!);
   const out = [file.title, `Fluids: ${file.fluids.map((f) => `${f.name} (${f.id})`).join(", ")}.`];
@@ -29,7 +31,15 @@ export function describe(file: Schematic): string {
   }
   for (const s of doc.library?.symbols ?? []) out.push(`The drawing replaces the ${s.style} symbol for "${s.type}".`);
   for (const part of doc.parts) {
-    out.push(`${name(part.id)} is a ${partType(part, doc).name.toLowerCase()} (${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, partFields(part.type,doc))}`);
+    if (isUse(part)) {
+      const link=part[childLink];
+      out.push(part.name+" ("+scope+part.id+") contains "+link.copy.title+", revision "+link.revision+", shown "+link.display+".");
+      for (const s of states) out.push("  "+s.name+" uses "+link.copy.states.find(c=>c.id===childState(part,s.id))!.name+".");
+      for (const p of parentPorts(link.copy.doc)) out.push("  Port "+p.name+" ("+p.id+").");
+      out.push(...describe(link.copy,scope+part.id+"/").split("\n").map(line=>part.name+" / "+line));
+      continue;
+    }
+    out.push(`${name(part.id)} is a ${partType(part, doc).name.toLowerCase()} (${scope}${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, partFields(part.type,doc))}`);
     if (part.tank && builtInType(part.type,doc) === "tank") {
       const t = part.tank;
       out.push(`  It uses the ${tankLooks[t.shape].toLowerCase()} look and measures ${t.width} by ${t.height} grid steps.`,
@@ -42,12 +52,12 @@ export function describe(file: Schematic): string {
     if (part.connectorName) out.push('  Its connector name is "' + part.connectorName + '".');
     for (const {name: port} of partType(part, doc).ports) {
       const end = {part: part.id, port};
-      const peers = linesAt(doc, end).map((l) => `${endName(file, sameEnd(l.from, end) ? l.to : l.from)} (${l.id})`);
+      const peers = linesAt(doc, end).map((l) => `${endName(file, sameEnd(l.from, end) ? l.to : l.from)} (${scope}${l.id})`);
       out.push(`  ${port} -> ${peers.join(", ") || "open"}.`);
     }
   }
   for (const line of doc.lines) {
-    out.push(`Line ${line.id} joins ${endName(file, line.from)} to ${endName(file, line.to)}. ${line.fluid ? "It carries " + findFluid(file.fluids, line.fluid)!.name : "Its fluid is unspecified"}.${values(line, LINE_FIELDS)}`);
+    out.push(`Line ${scope}${line.id} joins ${endName(file, line.from)} to ${endName(file, line.to)}. ${line.fluid ? "It carries " + findFluid(file.fluids, line.fluid)!.name : "Its fluid is unspecified"}.${values(line, LINE_FIELDS)}`);
   }
   for (const note of doc.notes ?? []) out.push("The " + note.kind + " note " + note.id + " is at (" + note.at.join(", ")
     + ")" + (note.kind === "text" ? ' and reads "' + note.text + '"' : "") + "."

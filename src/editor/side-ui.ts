@@ -6,10 +6,12 @@
 
 import { noteBounds } from "../core/notes";
 import { keepPropertyControl, noteProperties, partProperties } from "./drawing-properties-ui";
+import { selectedUse } from "./child-actions";
+import { parentPortField } from "./child-ui";
 import { configurePart, connectorPartners } from "../core/part-settings";
 import { openSymbol } from "./open-symbol-ui";
 import type { Part } from "../core/model";
-import { findLine, findPart } from "../core/model";
+import { builtInType, findLine, findPart } from "../core/model";
 import { partBounds } from "../core/geometry";
 import { deleteSelection, showItem, turnSelection } from "./actions";
 import type { Page } from "./actions";
@@ -260,6 +262,7 @@ export function installSide(app: App, host: SideHost): void {
           node.addEventListener("click", () => showItem(app, host.page, id));
           return node;
         })));
+        if (builtInType(model.part.type,app.doc)==="off-page-connector") scroll.append(parentPortField(app,model.part.id,"connector",model.part.parentPort));
         scroll.append(...partProperties(app,host.page,model.part), values.node, links);
         const footer = foot(true), edit = button("text","Edit symbol");
         edit.dataset.key = "edit-symbol";
@@ -313,6 +316,10 @@ export function installSide(app: App, host: SideHost): void {
         }));
         scroll.append(section(label, choice, element("p", "note", "The parts on the line take the first letter of their names from the fluid.")));
         scroll.append(values.node, section(element("h4", "", "Ends"), rows(...model.ends.map(endRow))));
+        for (const which of ["from","to"] as const) {
+          const end=model.line[which];
+          if ("point" in end) scroll.append(parentPortField(app,lineId,which,end.parentPort));
+        }
         const route = button("btn wide", "Use the automatic route", model.automatic ? "This line already has the automatic route." : "Remove the corners that you made. FluidDraw finds the route again.");
         route.dataset.key = "auto-route";
         route.disabled = model.automatic;
@@ -372,7 +379,7 @@ export function installSide(app: App, host: SideHost): void {
     const id = model.kind === "part" ? model.part.id : model.kind === "note" ? JSON.stringify(model.note) : null;
     if (id === null || id === cleared || app.busy) return;
     cleared = id;
-    if (host.page.size().w >= TIGHT) return;
+    if (app.keepSelectionView || host.page.size().w >= TIGHT) return;
     const bounds = model.kind === "part" ? partBounds(model.part,app.doc) : model.kind === "note" ? noteBounds(model.note) : null;
     if (!bounds) return;
     const box = side.getBoundingClientRect();
@@ -381,7 +388,7 @@ export function installSide(app: App, host: SideHost): void {
   }
 
   app.draw(afterPanelClick([side], () => {
-    if (app.revisionPanel) { values.close(); key = ""; return; }
+    if (app.revisionPanel || app.childPath.length || selectedUse(app)) { values.close(); key = ""; return; }
     const compared = comparison(app);
     const model = compared ? null : panel(app);
     if (!compared && !model) {
@@ -399,7 +406,7 @@ export function installSide(app: App, host: SideHost): void {
       ? [app.style,app.displayUnits,app.doc.library?.symbols.some(s => s.type === "tank" && s.style === "custom")] : null;
     const next = JSON.stringify(compared
       ? ["compare", compared.from.name, compared.to.name, compared.differences.map((d) => [d.part.id, d.text])]
-      : [model, tankView, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
+      : [model, tankView, model?.kind==="line" ? [model.line.from,model.line.to] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
         field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
         : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
     if (next !== key) {

@@ -1,5 +1,7 @@
 import type { Json, JsonObject, Schematic } from "./file";
 import { decodeDrawing, parseFileText, read, write, MAX_SIZE } from "./file";
+import { permanentId } from "./model";
+import { sourceId } from "./child";
 import { changeRows } from "./change-text";
 
 export type Revision = JsonObject & {
@@ -65,6 +67,7 @@ export function checkRevisionBlocks(blocks: readonly Json[]): string | undefined
     labels.add(block.label);
     const issue = `Revision ${block.label} has`;
     if (!validDate(block.date)) return issue + " an invalid date.";
+    if (block.drawingId!==undefined && !singleLine(block.drawingId)) return issue+" an invalid drawing identifier.";
     if (block.author !== undefined && !singleLine(block.author)) return issue + " an invalid author name.";
     if (!block.changes.every(singleLine)) return issue + " an invalid list of changes.";
     for (const value of block.content) pool.push(value);
@@ -118,7 +121,8 @@ export function lastReadable(file: Schematic): Revision | undefined {
 
 export function nextLabel(file: Schematic): string {
   const labels = new Set(revisions(file).map(r => r.label));
-  let number = labels.size + 1;
+  const last = revisions(file).at(-1)?.label ?? "";
+  let number = /^\d{1,14}$/.test(last) ? Number(last) + 1 : labels.size + 1;
   while (labels.has(String(number))) number++;
   return String(number);
 }
@@ -195,15 +199,17 @@ export interface SaveOptions {
   author?: string;
   changes?: readonly string[];
   date?: Date;
+  overwrite?: boolean;
 }
 export function saveRevision(file: Schematic, options: SaveOptions = {}): Schematic {
   const history = revisions(file), label = options.label?.trim() ?? nextLabel(file);
   if (!validLabel(label)) throw new Error("Give the revision a label other than now.");
-  if (history.some(r => r.label === label)) throw new Error(`Revision ${label} already exists. Choose another label.`);
+  const existing = history.find(r => r.label === label);
+  if (existing && !options.overwrite) throw new Error(`Revision ${label} already exists. Choose another label.`);
   // Compare and archive the same representation, including the writer's coordinate precision.
   const text = write(withoutHistory(file));
-  const latest = openCopy(text), draft = draftFrom(file, latest);
-  if (!draft.length) throw new Error(`No changes since revision ${lastReadable(file)!.label}.`);
+  const latest = openCopy(text), draft = existing ? changeRows(revisionCopy(file,label),latest).map(row=>row.text) : draftFrom(file, latest);
+  if (!draft.length) throw new Error(`No changes since revision ${existing?.label ?? lastReadable(file)!.label}.`);
   const author = options.author?.trim();
   if (author && !singleLine(author)) throw new Error("Type the author name on one line.");
   const changes = (options.changes ?? draft).map(s => s.trim()).filter(Boolean);
@@ -245,9 +251,16 @@ export function saveRevision(file: Schematic, options: SaveOptions = {}): Schema
     } else fields[key] = intern(value);
   }
   const snapshot = intern({...lists, fields}, [...Object.values(lists), ...Object.values(fields)]);
-  const block: Revision = { label, date: (options.date ?? new Date()).toISOString(), ...(author && {author}), changes, content, snapshot };
+  const drawingId = history.length ? sourceId(file) : permanentId();
+  const block: Revision = { label, date: (options.date ?? new Date()).toISOString(), ...(drawingId && {drawingId}), ...(author && {author}), changes, content, snapshot };
   if (!validDate(block.date)) throw new Error(`Revision ${label} has an invalid date.`);
-  const result = { ...file, revisions: [...file.revisions, block] };
+  // References in later snapshots are absolute. Move the suffix of the pool
+  // into the overwritten block so that all references still point backward.
+  const start = existing ? file.revisions.indexOf(existing) : file.revisions.length;
+  const later = file.revisions.slice(start).filter(isRevision);
+  const result = { ...file, revisions: existing ? [...file.revisions.slice(0,start),
+    {...block,content:[...later.flatMap(r=>r.content),...content]},
+    ...file.revisions.slice(start+1).map(r=>isRevision(r) ? {...r,content:[]} : r)] : [...file.revisions, block] };
   // Check the size and nesting of the complete archive before an editor commits the undo step.
   const checked = parseFileText(write(result));
   if (!checked.ok) throw new Error(checked.problems.join(" "));

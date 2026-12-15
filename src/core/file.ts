@@ -19,6 +19,9 @@
 
 import type { DrawingNote } from "./model";
 import { layout, placedMessage } from "./layout";
+import { activeRecord, childRecords, readChildren, validateParentPorts } from "./child-file";
+import { childLink } from "./model";
+import { blockType, CHILD_TYPE, childType, isUse } from "./child";
 import { newNote, validateNote } from "./notes";
 import { readPartSettings } from "./part-settings";
 import { instanceType } from "./part-geometry";
@@ -100,13 +103,13 @@ export function newSchematic(title: string = DEFAULT_TITLE): Schematic {
 
 const TOP = ["format", "version", "title", "style", "lastId", "fluids", "atmosphericPressure", "extraMarks", "drawingNotes", "parts", "junctions", "lines", "states", "revisions", "children", "library"];
 const LAST_ID = ["part", "junction", "line", "state"] as const;
-const PART = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", ...HOSE_FIELDS];
+const PART = ["id", "type", "number", "name", "at", "angle", "normal", "mirrored", "tank", "connectorName", "symbolSize", "parentPort", ...HOSE_FIELDS];
 const FLUID = ["id", "name", "letter", "color"];
 const NAMING = ["style", "letters", "area"];
 const STATE = ["id", "name", "set"];
 const JUNCTION = ["id", "at"];
 const LINE = ["id", "from", "to", "bends", "fluid", ...LINE_FIELDS];
-const END = ["part", "port", "junction", "point"];
+const END = ["part", "port", "junction", "point", "parentPort"];
 
 /** Field lists used by the writer and the pasteable format reference. */
 export const fileFields = {
@@ -114,8 +117,11 @@ export const fileFields = {
   Note: ["id","kind","at","width","height","fill","stroke","weight","dashed","noOutline","textPosition","textSize","text","layer"], Junction: JUNCTION, Line: LINE,
   "End alternatives": END, State: STATE, Library: Object.keys(defaultLibrary()), Naming: NAMING,
   "Value entry": ["value", "marks"] satisfies (keyof ValueEntry)[],
-  Revision: ["label", "date", "author", "changes", "content", "snapshot"],
+  Revision: ["label", "date", "author", "changes", "content", "snapshot", "drawingId"],
   "Revision snapshot": ["parts", "junctions", "lines", "states", "fluids", "children", "fields", "header"],
+  "Parent port": ["id","name"],
+  "Child use": ["kind","id","drawingId","revision","date","check","copy","display","states","layout"],
+  "Child copy": ["kind","copy","drawing"],
 };
 
 type Pair = readonly [name: string, text: string];
@@ -127,6 +133,8 @@ export function fileCoordinate(value: number): number {
   const rounded = Math.round(value * 1e6) / 1e6;
   return rounded === 0 ? 0 : rounded;
 }
+export const layoutPoint = (v: unknown): v is Vec => Array.isArray(v) && v.length === 2 &&
+  v.every(n => typeof n === "number" && Math.abs(n) <= MAX_COORDINATE && fileCoordinate(n) === n);
 const position = (p: Vec): string => `[${fileCoordinate(p[0])}, ${fileCoordinate(p[1])}]`;
 
 /** Any value on one text line. */
@@ -197,7 +205,7 @@ const partText = (part: Part, doc: Document): string => object([
   ["at", position(part.at)],
   ...(part.angle ? [["angle", String(part.angle)] as const] : []),
   ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
-  ...(["mirrored","tank","connectorName","symbolSize"] as const).flatMap((key): Pair[] =>
+  ...(["mirrored","tank","connectorName","symbolSize","parentPort"] as const).flatMap((key): Pair[] =>
     part[key] === undefined ? [] : [[key, compact(part[key] as unknown as Json)]]),
   ...valueFields(part, partFields(part.type,doc)), ...unknown(part, builtInType(part.type,doc) === "flexible-hose" ? PART : PART.filter(key => key !== "length")),
 ]);
@@ -207,6 +215,7 @@ const endText = (end: End): string => object([
   ...(isPortEnd(end) ? [["part", quote(end.part)] as const, ["port", quote(end.port)] as const]
     : isJunctionEnd(end) ? [["junction", quote(end.junction)] as const]
     : [["point", position(end.point)] as const]),
+  ...("point" in end && end.parentPort ? [["parentPort",compact(end.parentPort as unknown as Json)] as const] : []),
   ...unknown(end, END),
 ]);
 const lineText = (line: Line): string => object([
@@ -244,7 +253,7 @@ function revisionText(blocks: readonly Json[]): string {
 }
 
 /** The text of a schematic file. The same schematic always gives the same text. */
-export function write(file: Schematic): string {
+export function write(file: Schematic, embeddedChildren?: readonly Json[]): string {
   const { doc } = file;
   const atmosphere = atmospherePsia(doc.atmosphericPressure);
   const fields: Pair[] = [
@@ -266,7 +275,7 @@ export function write(file: Schematic): string {
     ["lines", rows(doc.lines.map(lineText))],
     ["states", rows(file.states.map(stateText))],
     ["revisions", revisionText(file.revisions)],
-    ["children", rows(file.children.map(compact))],
+    ["children", rows((embeddedChildren ?? childRecords(file)).map(compact))],
     ["library", libraryText(file.library, file.naming, doc.library)],
     ...unknown(file.more, TOP),
   ];
@@ -282,7 +291,12 @@ export function differenceLines(file: Schematic, change: Difference): string {
   }
   switch (entity) {
     case "note": return row(file.doc.notes ?? [], n => compact(n as unknown as Json));
-    case "part": return row(file.doc.parts, p => partText(p,file.doc));
+    case "part": {
+      const part = file.doc.parts.find(p=>p.id===id);
+      if (!part) return "";
+      const link = part.type===CHILD_TYPE && childRecords(file).find(record=>isObject(record) && record.kind==="child-use" && record.id===id);
+      return partText(part,file.doc)+(link ? "\n"+compact(link) : "");
+    }
     case "line": return row(file.doc.lines, lineText);
     case "junction": return row(file.doc.junctions, junctionText);
     case "state": return row(file.states, stateText);
@@ -425,7 +439,7 @@ export function parseFileText(text: string, exactNumbers = false): ReturnType<ty
 }
 
 /** Decode a drawing from records already checked by the JSON reader. */
-export function decodeDrawing(top: Json): ReadResult {
+export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schematic>): ReadResult {
   if (!isObject(top)) {
     return { ok: false, problems: [`A FluidDraw file is one object in braces: { ... }. This file is ${isList(top) ? "a list" : `only the value ${show(top)}`}.`] };
   }
@@ -581,7 +595,7 @@ export function decodeDrawing(top: Json): ReadResult {
     const id = reader.id(raw, "part", entry);
     const place = id === undefined ? entry : `part "${id}"`;
     const typeName = raw["type"];
-    const type = typeof typeName === "string" ? types.get(typeName) : undefined;
+    const type = typeName === CHILD_TYPE ? blockType : typeof typeName === "string" ? types.get(typeName) : undefined;
     if (typeName === undefined) problems.push(`${place}: has no "type". Add one of the part types ${named([...types.keys()])}.`);
     else if (!type) problems.push(`${place}: "type" is ${show(typeName)}, but this FluidDraw has no such part type. The part types are ${named([...types.keys()])}.`);
     const unplaced = type && raw.at === undefined;
@@ -636,6 +650,11 @@ export function decodeDrawing(top: Json): ReadResult {
         ...(typeof name === "string" ? { name } : {}),
       });
     }
+  }
+
+  if (parts.some(p=>p.type===CHILD_TYPE) || isList(top.children) && top.children.some(activeRecord)) {
+    try { for (const use of readChildren(isList(top.children) ? top.children : [],parts,childCopies)) partType.set(use.id,childType(use)); }
+    catch (error) { problems.push((error as Error).message); }
   }
 
   // Junctions
@@ -819,7 +838,7 @@ export function decodeDrawing(top: Json): ReadResult {
   const revisions = listField(top, "revisions", [], problems);
   const revisionProblem = checkRevisionBlocks(revisions);
   if (revisionProblem) problems.push(revisionProblem);
-  const children = listField(top, "children", [], problems);
+  const children = listField(top, "children", [], problems).filter(row=>!activeRecord(row));
   if (top["library"] !== undefined && !isObject(top["library"])) {
     problems.push(`"library" must be an object such as {"types": [], "symbols": [], "naming": {}}, but it is ${show(top["library"])}.`);
   }
@@ -853,6 +872,7 @@ export function decodeDrawing(top: Json): ReadResult {
   // No two parts have the same name. A part with no number gets the lowest free number of its prefix.
   const names = { fluids, naming };
   const read: Document = { ...settings, ...(has(top,"drawingNotes") && {notes}), parts, junctions, lines };
+  try { validateParentPorts(read); } catch (error) { problems.push((error as Error).message); }
   for (const { name, parts: ids } of duplicatePartNames(read, names)) {
     problems.push(`The name "${name}" is used ${ids.length === 2 ? "twice" : `${ids.length} times`}: by the parts ${named(ids)}. Every part needs its own name. Change the "number" or the "name" of all but one, or remove "number" there.`);
   }
@@ -869,6 +889,9 @@ export function decodeDrawing(top: Json): ReadResult {
   // A file with no states gets the Default State. Its ID was never used before.
   if (states.length === 0) states.push(newState(`s${++counts.state}`, DEFAULT_STATE_NAME));
 
+  for (const p of parts.filter(isUse)) if (Object.keys(p[childLink].states).some(id=>!states.some(s=>s.id===id)))
+    problems.push("Child "+p.id+" selects a state for a missing parent state.");
+  if (problems.length) return {ok:false,problems};
   const more: { [key: string]: Json } = {};
   for (const [name, value] of Object.entries(top)) if (!TOP.includes(name)) more[name] = value;
 
@@ -907,7 +930,7 @@ export function checkedWrite(file: Schematic) {
       library: {...(library?.types.length && {types: []}), ...(library?.symbols.length && {symbols: []}),
         ...f.library, naming: f.naming}};
   };
-  if (!equalData(content(file), content(reopened.file))) return {ok: false,
+  if (!equalData(content(file), content(reopened.file)) || file.doc.parts.some(p=>p.type===CHILD_TYPE) && write(reopened.file)!==text) return {ok: false,
     problems: ["This file cannot be saved without losing data. Use coordinates with at most six decimal places and preserve all file fields."]} as const;
   return {ok: true, text} as const;
 }

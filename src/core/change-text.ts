@@ -1,5 +1,6 @@
 import { tankLooks } from "./tank-looks";
 import { readCapacity } from "./units";
+import { isUse } from "./child";
 import { diff } from "./diff";
 import type { Difference } from "./diff";
 import type { Schematic } from "./file";
@@ -85,6 +86,13 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
     : d.entity === "drawing" ? "the drawing"
     : (d.entity === "type" ? "the part type" : "the " + d.entity) + " " + d.name);
   const row = (text: string): ChangeRow => ({difference: d, item, text});
+  if (part && isUse(part)) {
+    if (!d.field) return row((d.kind==="added" ? "Added " : "Removed ")+d.name+".");
+    if (d.field==="revision") return row("Changed "+d.name+" from revision "+d.before+" to revision "+d.after+".");
+    if (d.field==="states") return row("Changed the selected child states of "+d.name+".");
+    if (d.field==="display") return row("Changed "+d.name+" to "+String(d.after).replace("-"," ")+".");
+    if (d.field==="child content") return row("Replaced the stored revision of "+d.name+".");
+  }
   if (!d.field) {
     const verb = d.kind === "added" ? "Added" : "Removed";
     if (joined) {

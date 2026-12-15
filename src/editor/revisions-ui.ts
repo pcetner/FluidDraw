@@ -1,3 +1,6 @@
+import { affectedDrawings } from "../core/child-path";
+import { portChanges, sourceId } from "../core/child";
+import { nextLabel } from "../core/revision";
 import { fileDiff } from "../core/change-text";
 import { write } from "../core/file";
 import { damageMessage, revisions, revisionCopy, revisionDamaged } from "../core/revision";
@@ -48,7 +51,8 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
   const refresh = () => { drawn = undefined; app.invalidate(); };
   const safe = (run: () => void) => { try { run(); } catch (e) { app.message((e as Error).message); } };
   const currentDraft = () => draft = prepareDraft(app, draft);
-  function save() {
+  function save(overwrite=false) {
+    if (app.childPath.length) {app.readOnlyMessage();return;}
     const focus = document.activeElement;
     if (focus instanceof HTMLElement && focus.matches("input, textarea, select, [contenteditable=true]")) focus.blur();
     if (app.pendingNames) {
@@ -59,7 +63,24 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
     if (app.revisionCompare) { app.readOnlyMessage(); return; }
     safe(() => {
       const d = currentDraft();
-      saveDraftRevision(app, d, author);
+      const file=app.file(), label=d.label.trim();
+      if (!overwrite && revisions(file).some(r=>r.label===label)) {
+        const step=app.drawing, load=app.loads;
+        void files.drawings.dependencies().then(drawings=>{
+          if (app.loads!==load || app.drawing!==step) return;
+          const affected=affectedDrawings(drawings,sourceId(file),label);
+          const list=element("ul","revision-notes");
+          list.append(...affected.map(r=>element("li","",r.title+" ("+r.count+" "+(r.count===1?"copy":"copies")+")")));
+          const changes=portChanges(revisionCopy(file,label),file);
+          const win=openWindow({title:"Revision "+label+(affected.length ? " is in use" : " already exists"),width:480,
+            body:[element("p","",affected.length ? "These drawings use this revision of "+file.title+"." : "Replace the stored content of this revision?"),
+              list,...changes.map(c=>element("p","",c)),element("p","note","Files sent to other people cannot be checked.")],
+            footer:[action("Save as a new revision",()=>{win.close();if(app.drawing!==step)return; d.label=nextLabel(file);save();},"btn main"),
+              action("Save over revision "+label,()=>{win.close();if(app.drawing===step)save(true);}),action("Cancel",()=>win.close())]});
+        }).catch(error=>app.message((error as Error).message));
+        return;
+      }
+      saveDraftRevision(app, d, author,overwrite);
       savedStep = app.drawing;
       notice = chrome.notice(`Saved revision ${d.label.trim()}.`, {action:{label:"Undo", run:() => {
         if (app.drawing === savedStep) app.undo();
@@ -121,10 +142,12 @@ export function installRevisions(app: App, chrome: Chrome, files: FilesUi, runne
       author = by.value;
       try { localStorage.setItem(authorKey, author); } catch { /* Keep the name for this visit. */ }
     });
-    const submit = action("", save, "btn main wide");
+    const submit = action("", ()=>save(), "btn main wide");
     function saveLabel() {
-      submit.textContent = d.auto.length ? "Save revision " + label.value.trim() : "No changes since revision " + d.last;
-      submit.disabled = !d.auto.length || !label.value.trim();
+      const target=label.value.trim();
+      const earlier=target!==d.last && revisions(file).some(r=>r.label===target && !revisionDamaged(file,r));
+      submit.textContent=d.auto.length || earlier ? "Save revision "+target : "No changes since revision "+d.last;
+      submit.disabled=(!d.auto.length && !earlier) || !target;
     }
     label.addEventListener("input", () => { d.label = label.value; saveLabel(); });
     saveLabel();

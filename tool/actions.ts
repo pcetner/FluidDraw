@@ -1,3 +1,9 @@
+import { childLink } from "../src/core/model";
+import { childState, displayChild, isUse, makeUse, setChildState, uses } from "../src/core/child";
+import { partRef } from "../src/core/references";
+import { settle } from "../src/core/names";
+import type { Schematic } from "../src/core/file";
+import { number } from "../src/core/schema";
 import { newSchematic } from "../src/core/file";
 import { editDefinitions, operationsInput, titleField } from "../src/core/operation-schema";
 import { operations } from "../src/core/operations";
@@ -25,8 +31,23 @@ function tool<T>(description: string, schema: Schema<T>, run: (files: Files, arg
 const path = string, source = requiredText("path");
 const ops: Schema<unknown> = {json: operationsInput, read: (v) => v}; // Each operation reports its own number.
 const edit = object({path, operations: ops});
+async function changeChild(files: Files, path: string, change:(file:Schematic)=>Schematic) {
+  const dest=await files.path(path,".fluid.json");
+  return editing(dest,async()=>{
+    const {file,bytes}=await files.load(dest);
+    const next=change(file);
+    await save(dest,checkedText(next),{expected:bytes});
+    const list=problems(next);
+    return {text:["Saved "+next.title+".",...(list.length ? [problemText(list)] : [])].join("\n"), errors:list.some(p=>p.severity==="error")};
+  });
+}
+function childRef(file:Schematic, ref:string) {
+  const part=partRef(file,ref);
+  if (!isUse(part)) throw new Usage("Choose a child schematic by name or identifier.");
+  return part;
+}
 export const tools = {
-  new_schematic: tool("Create a new .fluid.json drawing.", object({path, title: optional(titleField)}), async (files, args) => {
+  new_schematic: tool("Create a .fluid.json drawing.", object({path, title: optional(titleField)}), async (files, args) => {
     const file = newSchematic(args.title), dest = await files.path(args.path, ".fluid.json");
     let text: string;
     try { text = checkedText(file); } catch (e) { throw new Usage((e as Error).message); }
@@ -102,7 +123,7 @@ export const tools = {
       return {text: [`Saved revision ${saved.label}.`, ...saved.changes].join("\n")};
     });
   }),
-  compare: tool("Compare labels or now for the open drawing.", requiredText("path","from","to"), async (files, args) => {
+  compare: tool("Compare revision labels or now.", requiredText("path","from","to"), async (files, args) => {
     const {file} = await files.load(args.path);
     return {text: changeRows(revisionCopy(file, args.from), revisionCopy(file, args.to)).map(r => r.text).join("\n") || "No changes."};
   }),
@@ -114,5 +135,25 @@ export const tools = {
     const doc = args.path === undefined ? undefined : (await files.load(args.path)).file.doc;
     return {text: listPartTypes(doc)};
   }),
+  list_children: tool("List child uses, pinned revisions, display, and state selections.",source,async(files,args)=>{
+    const {file}=await files.load(args.path);
+    return {text:uses(file).map(p=>p.id+" "+p.name+" ("+p[childLink].copy.title+", revision "+p[childLink].revision+", "+p[childLink].display+"). "+
+      file.states.map(s=>s.name+" uses "+p[childLink].copy.states.find(c=>c.id===childState(p,s.id))!.name).join(". ")).join("\n") || "No child schematics."};
+  }),
+  add_child: tool("Insert a saved child revision at x and y.",object({path,source:path,revision:string,name:optional(string),x:optional(number),y:optional(number)}),async(files,args)=>{
+    const source=(await files.load(args.source)).file;
+    return changeChild(files,args.path,file=>{
+      const n=file.lastId.part+1;
+      const part=makeUse(file,source,args.revision,"p"+n,[args.x ?? 0,args.y ?? 0],args.name);
+      return {...file,lastId:{...file.lastId,part:n},doc:settle({...file.doc,parts:[...file.doc.parts,part]},file)};
+    });
+  }),
+  set_child_state: tool("Choose the child state for one parent state.",object({path,child:string,parentState:string,childState:string}),async(files,args)=>
+    changeChild(files,args.path,file=>{
+      const p=childRef(file,args.child);
+      return {...file,doc:setChildState(file.doc,p,stateRef(file,args.parentState).id,stateRef(p[childLink].copy,args.childState).id)};
+    })),
+  set_child_display: tool("Show a schematic as a block or in place.",object({path,child:string,display:choice(["block","in-place"])}),async(files,args)=>
+    changeChild(files,args.path,file=>({...file,doc:displayChild(file.doc,childRef(file,args.child),args.display)}))),
 };
 export const toolList = Object.entries(tools).map(([name, {description, inputSchema}]) => ({name, description, inputSchema}));

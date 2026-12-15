@@ -72,6 +72,24 @@ const titles = (t: Tab): string[] => t.drawings.rows().map((row) => `${row.title
 
 beforeEach(() => { nextId = 0; });
 
+it("keeps the last readable autosave and reports the rejected change", async () => {
+  const store = memoryStore(), page = tab(store);
+  await page.drawings.start();
+  page.draw();
+  await settle();
+  const id = page.drawings.openId!, before = stored(store,id);
+  const bad = {...page.file.doc.parts[0]!,at:[10000001,0] as const};
+  page.drawings.changed({...page.file,doc:{...page.file.doc,parts:[bad]}});
+  await page.drawings.flush();
+  expect(stored(store,id)).toBe(before);
+  expect(page.drawings.status).toBe("unsaved");
+  expect(page.said.at(-1)).toContain("The last saved copy");
+  expect(page.drawings.note()).toBeNull();
+  page.rename("Repaired");
+  await settle();
+  expect(stored(store,id).title).toBe("Repaired");
+});
+
 it("keeps an unsaved drawing that contains only a note", async () => {
   const store = memoryStore(), page = tab(store);
   await page.drawings.start();

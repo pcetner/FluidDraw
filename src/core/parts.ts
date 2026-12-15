@@ -12,6 +12,7 @@
 //
 // Built-in types come from part-types. Each document can extend this catalog.
 
+import { childType, blockType, CHILD_TYPE, isUse } from "./child-geometry";
 import { instanceType } from "./part-geometry";
 import type { Instance } from "./part-geometry";
 import { instruments, fittings, reverseOsmosisUnit } from "./part-types/water-system";
@@ -26,6 +27,18 @@ import { reliefValve } from "./part-types/relief-valve";
 import { pressureReducingValve } from "./part-types/pressure-reducing-valve";
 import { solenoidValve } from "./part-types/solenoid-valve";
 import { tank } from "./part-types/tank";
+
+const searchWords: Record<string, string> = {
+  "reverse-osmosis-unit": "membrane",
+  "conductivity-sensor": "conductance water quality probe",
+  "pressure-reducing-valve": "PRV PCV pressure regulator",
+  "flow-sensor": "in-line flow element", "level-transmitter": "liquid level probe",
+  "flexible-hose": "flex tubing", "pipe-cap": "plug end stop", "reducer": "pipe adapter sizes",
+  "off-page-connector": "continuation page link partner", "hose-reel": "spool",
+  "qd-coupling": "QD quick disconnect coupling camlock", "pressure-transducer": "gauge pressure transmitter",
+};
+
+export const libraryWords = (type: string) => Object.hasOwn(searchWords, type) ? searchWords[type] : undefined;
 
 // ------------------------------------------------------------------ styles
 
@@ -116,6 +129,7 @@ const instances = new WeakMap<Instance,{base:PartType; type:PartType}>();
 
 export function partType(input: PartTypeId | Instance, doc?: TypeContext): PartType {
   const type = typeof input === "string" ? input : input.type;
+  if (type === CHILD_TYPE) return typeof input !== "string" && isUse(input) ? childType(input) : blockType;
   const found = catalogOf(doc).byId.get(type);
   if (!found) throw new Error(`The drawing has no part type "${type}".`);
   if (typeof input === "string" || !(input.tank || input.connectorName || input.mirrored || input.symbolSize)) return found;

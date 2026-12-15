@@ -79,6 +79,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
   });
   app.changed = () => drawings.changed(app.file());
   app.stateShown = () => {
+    if (app.childPath.length) return;
     try { if (drawings.openId) sessionStorage.setItem(STATE_KEY + drawings.openId, app.stateId); } catch { /* the choice lasts until a reload */ }
   };
 
@@ -91,6 +92,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
 
   /** Give the open drawing a new title. It is saved like every other change. An empty title changes nothing. */
   function setTitle(text: string): void {
+    if (app.childPath.length) return;
     const clean = cleanTitle(text);
     if (clean !== "" && clean !== app.title) {
       app.title = clean;

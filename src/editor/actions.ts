@@ -41,7 +41,7 @@ export function fit(app: App, page: Page): void {
   const review = app.revisionCompare;
   const newer = documentBounds(review?.after.doc ?? app.doc), older = review && documentBounds(review.before.doc);
   const bounds = older && newer ? rectOf([[older.x0, older.y0], [older.x1, older.y1], [newer.x0, newer.y0], [newer.x1, newer.y1]]) : newer ?? older ?? undefined;
-  const room = page.room();
+  const room = page.room(!!app.childPath.length);
   app.view = fitView(bounds, page.size(), review ? {...room, right:Math.max(room.right, SIDE_WIDTH + 20)} : room);
   app.invalidate();
 }

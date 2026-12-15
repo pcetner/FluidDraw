@@ -6,7 +6,8 @@ import { connectorPartners } from "../core/part-settings";
 import type { DrawingNote } from "../core/model";
 import { noteNames } from "../core/notes";
 import type { Document, End, Line, Part, PartTypeId, Vec } from "../core/model";
-import { findJunction, findLine, findPart, isJunctionEnd, isPortEnd } from "../core/model";
+import { isUse, parentPorts } from "../core/child";
+import { childLink, findJunction, findLine, findPart, isJunctionEnd, isPortEnd } from "../core/model";
 import { linesAt, portIsFree } from "../core/connect";
 import { resetRoute } from "../core/edit";
 import { distance, partBounds } from "../core/geometry";
@@ -100,12 +101,14 @@ export interface EndInfo {
 function endInfo(doc: Document, names: Names, which: "from" | "to", end: End): EndInfo {
   if (isPortEnd(end)) {
     const part = findPart(doc, end.part);
-    return { which, text: part ? partLabel(doc, names, part) : "A part that is gone", detail: `Port ${end.port}`, part: part?.id ?? null, loose: false };
+    const port=part && isUse(part) ? parentPorts(part[childLink].copy.doc).find(p=>p.id===end.port)?.name : undefined;
+    return { which, text: part ? partLabel(doc, names, part) : "A part that is gone", detail: `Port ${port ?? end.port}`, part: part?.id ?? null, loose: false };
   }
   if (isJunctionEnd(end)) {
     const count = linesAt(doc, end).length;
     return { which, text: "Junction", detail: `${count} lines meet`, part: null, loose: false };
   }
+  if (end.parentPort) return {which,text:end.parentPort.name,detail:"Connection to the parent",part:null,loose:false};
   return { which, text: "Loose end", detail: "Not connected", part: null, loose: true };
 }
 

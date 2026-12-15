@@ -1,3 +1,5 @@
+import { childLink } from "./model";
+import { isUse } from "./child";
 import type { Schematic } from "./file";
 import type { DrawingNote, End } from "./model";
 import { builtInType } from "./model";
@@ -84,6 +86,15 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
     }
   }
   compare("part", before.doc.parts, after.doc.parts, (p, added) => (added ? newNames : oldNames).get(p.id)!);
+  for (const use of after.doc.parts.filter(isUse)) {
+    const prior = before.doc.parts.find(p=>p.id===use.id)?.[childLink];
+    if (!prior) continue;
+    const link=use[childLink], item={entity:"part" as const,id:use.id,name:use.name!,kind:"changed" as const};
+    if (prior.revision!==link.revision) list.push({...item,field:"revision",before:prior.revision,after:link.revision});
+    else if (prior.check!==link.check) list.push({...item,field:"child content",before:prior.check,after:link.check});
+    for (const field of ["display","states","drawingId"] as const) if (!equalData(prior[field],link[field]))
+      list.push({...item,field,before:prior[field],after:link[field]});
+  }
   for (const [id, name] of newNames) {
     const was = oldNames.get(id);
     if (was !== undefined && was !== name) list.push({kind: "changed", entity: "part", id, name, field: "name", before: was, after: name});
@@ -123,6 +134,7 @@ export function diffText(list: readonly Difference[]): string {
       return count ? `The second file has ${count} ${delta > 0 ? "more" : "fewer"} ${count === 1 ? "revision" : "revisions"}.`
         : "The files have different revision histories.";
     }
+    if (d.entity==="part" && d.field==="revision") return `Changed ${d.name} from revision ${d.before} to revision ${d.after}.`;
     const subject = d.name + (d.id ? ` (${d.id})` : "");
     if (!d.field) return `${subject} was ${d.kind}.`;
     if (d.kind === "moved" && d.field === "at") return `${subject} moved from ${show(d.before)} to ${show(d.after)}.`;

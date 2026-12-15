@@ -54,7 +54,7 @@ Each step is small enough for Peter to try in one sitting. After each step, Pete
 | 7. LLM access | Claude can create, check, describe, and edit a schematic file. | Are the checks useful, and is the result correct? |
 | 8. Symbol editor | Peter can draw or change a symbol, place its ports, and set its state colors. | Is the editor clear enough? |
 | 9. Revisions | Ready for review. Save a revision and compare its drawing and file text with another revision or the current drawing. | Is saving a revision quick enough? |
-| 10. Child schematics | Peter can put a filter skid inside a larger schematic, show the skid as a block or in full, and jump between distant parts. | Is moving between schematics clear? |
+| 10. Child schematics | Ready for review. Insert a pinned revision, switch between block and in-place views, and follow connections across uses. | Is moving between schematics clear? |
 | 11. Automatic layout | A file without positions receives a readable layout. | Which layouts look wrong? |
 | 12. Exchange with other tools | Export to DEXPI and to one simulation format. | Which simulation tool comes first, and is DEXPI import also needed? |
 

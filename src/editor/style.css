@@ -126,12 +126,35 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 
 /* parts library */
 body{--library-width:212px;--side-width:278px;--message-left:calc(var(--library-width) + 20px)}
-#library{left:10px;top:54px;width:var(--library-width);max-height:calc(100% - 64px);display:flex;flex-direction:column;z-index:10}
+#library{left:10px;top:54px;width:var(--library-width);max-height:calc(100% - 64px - var(--problem-space,0px));display:flex;flex-direction:column;z-index:10}
 #library header{display:flex;gap:4px;padding:8px 6px 6px 8px;align-items:center}
 #library .scroll{overflow-y:auto;padding:0 8px 8px;flex:1}
 #library h3{font-size:12px;font-weight:400;color:var(--ink-3);padding:10px 4px 2px}
 #library h3:first-child{padding-top:4px}
 #library .note{padding:4px 4px 2px;margin:0}
+.child-problems{position:absolute;bottom:10px;left:10px;z-index:15;padding:6px 10px}
+body.bare .child-problems{display:none}
+.child-links text{fill:var(--ink-2);stroke:var(--paper);stroke-width:3;paint-order:stroke}
+.child-links [role=button]{pointer-events:auto;cursor:pointer;text-decoration:underline}
+.child-links [role=button]:hover,.child-links [role=button]:focus{fill:var(--sand)}
+.child-library .text,.child-results .text{display:block;width:100%;text-align:left;white-space:normal}
+.shade.find-shade{background:transparent;align-items:start;padding-top:54px}
+.find-results{max-height:min(28vh,270px);overflow:auto;margin-top:6px}
+.find-result{display:flex;gap:12px;width:100%;text-align:left;align-items:baseline;padding:5px 8px}
+.find-result>span,.find-result>small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.find-result>small{margin-left:auto}
+.find-result[aria-current=true]{background:var(--raise);box-shadow:inset 3px 0 var(--sand)}
+.child-port-row{display:flex;align-items:baseline;gap:12px;margin:4px 0}
+.child-port-row>span{flex:1;overflow-wrap:anywhere}
+.child-peers{display:grid;justify-items:end;text-align:right;min-width:0}
+.child-peers .link{max-width:100%;overflow-wrap:anywhere;text-align:right}
+body:has(.child-problems:not([hidden])){--problem-space:44px}
+.child-library{padding-bottom:8px}
+.child-results{max-height:45vh;overflow:auto;margin-top:8px}
+.child-path{display:flex;gap:4px;align-items:center;min-width:0;overflow:auto;white-space:nowrap}
+.child-path[hidden]{display:none}
+.inside-child :is(#title,#drawings-button,#save-status,#brand,#undo,#redo,#export-button,#library,#library-show,#new-symbol,#revisions-button){display:none}
+.inside-child #states button:not([role=tab]){display:none}
 #library footer{padding:4px;border-top:1px solid var(--line)}
 .my-symbols summary{padding:8px 4px;cursor:pointer;color:var(--ink-2)}
 .my-symbols .note{grid-column:1/-1}

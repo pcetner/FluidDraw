@@ -1,6 +1,8 @@
 // Draws the document. A drag preview is a document too, so the preview and
 // the committed drawing use this one function.
 
+import { isUse } from "../core/child";
+import { childDetails } from "../core/svg";
 import { drawNote, noteHandles } from "../core/notes";
 import { builtInType } from "../core/model";
 import { partPorts } from "../core/geometry";
@@ -37,6 +39,8 @@ export interface Layers {
 
 export interface Scene {
   readonly displayUnits?: DisplayChoice;
+  state?: string;
+  childFocus?: string;
   revision?: RevisionComparison | null;
   readonly doc: Document;
   /** The symbol style of the drawing. */
@@ -85,6 +89,8 @@ interface PartNode {
   readonly type: PartType;
   readonly style: StyleId;
   readonly symbol: SVGGElement;
+  childKey?: string;
+  content?: SVGGElement;
   angle: Angle;
   classes: string;
   transform: string;
@@ -113,6 +119,19 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     if (transform !== node.transform) { node.g.setAttribute("transform", transform); node.transform = transform; }
     if (part.angle !== node.angle) { turnLetters(node.symbol, type, style, part.angle); node.angle = part.angle; }
     if (shown?.position !== node.position) { paint(node.symbol, type, style, shown?.position); node.position = shown?.position; }
+    if (isUse(part)) {
+      const state = scene.state ?? "", theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+      const key = [state,theme,scene.childFocus,scene.names!==null,nameSize(scene.view.scale)].join("|");
+      if (node.childKey!==key) {
+        const g = svg("g",{"data-child-caption":part.id});
+        const text = childDetails(part,state,theme,{path:part.id+"/",selected:scene.childFocus,showNames:!!scene.names,scale:scene.view.scale,units:scene.displayUnits});
+        const fragment=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+text+'</svg>',"image/svg+xml");
+        g.append(...fragment.documentElement.children);
+        node.content?.remove();
+        node.g.append(g);
+        node.content=g; node.childKey=key;
+      }
+    }
     return node.g;
   });
   if (nodes.size > order.length) {
@@ -205,7 +224,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   // side of its part that is clear of the lines, the ports, the other parts and the other texts.
   const nameFont = nameSize(view.scale), changeFont = DIFFER_FONT * px;
   const differing = new Set(differences?.map((d) => d.part.id));
-  const wanted: Wanted[] = wantedNames(doc, scene.names, nameFont, (text, size) => textWidth(text, size, 400));
+  const wanted: Wanted[] = wantedNames(doc, scene.names, nameFont, (text, size) => textWidth(text, size, 400)).filter(w=>!isUse(w.part));
   for (const difference of differences ?? []) {
     wanted.push({ part: difference.part, kind: "change", text: difference.change, width: textWidth(difference.change, changeFont, 600), height: changeFont * LINE_HEIGHT });
   }
@@ -238,7 +257,9 @@ export function render(layers: Layers, scene: Scene): Label[] {
     marks.push(node);
   }
   for (const end of scene.revision ? [] : looseEnds(doc)) {
-    marks.push(svg("circle", { cx: end.at[0], cy: end.at[1], r: LOOSE_R * px, class: "loose" }));
+    const e=doc.lines.find(line=>line.id===end.line)![end.which];
+    const boundary="point" in e && e.parentPort;
+    marks.push(svg("circle", { cx: end.at[0], cy: end.at[1], r: (boundary ? PORT_R : LOOSE_R) * px, class: boundary ? "port-dot" : "loose" }));
   }
   // A port or loose end that lies on a line or port without a connection. Not shown where the
   // drag in progress will connect it on release.

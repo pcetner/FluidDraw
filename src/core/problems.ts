@@ -1,3 +1,5 @@
+import { isUse } from "./child";
+import { childProblems } from "./child-problems";
 import { connectorPartners } from "./part-settings";
 import type { Schematic } from "./file";
 import { linesAt, looseEnds, portIsFree } from "./connect";
@@ -15,7 +17,7 @@ import { builtInType, findLine, findPart } from "./model";
 
 export interface Problem {
   kind: "loose-end" | "isolated-part" | "open-port" | "duplicate-name" | "mixed-fluids" | "overlap"
-    | "false-connection" | "blocked-outlet" | "reversed-check" | "overpressure" | "unpaired-connector";
+    | "child-content" | "false-connection" | "blocked-outlet" | "reversed-check" | "overpressure" | "unpaired-connector";
   severity: "warning" | "error";
   items: {id: string; name: string}[];
   state?: string;
@@ -32,21 +34,27 @@ function pressure(text: string, atmosphere: number) {
 }
 
 export function problems(file: Schematic): Problem[] {
+  return file.doc.parts.some(isUse) ? childProblems(file,inspect) : inspect(file,true,true);
+}
+
+function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
   const {doc} = file;
   const result: Problem[] = [];
   const report = (kind: Problem["kind"], items: Problem["items"], message: string,
     severity: Problem["severity"] = "warning", state?: string) => result.push({kind, items, message, severity, ...(state && {state})});
-  for (const end of looseEnds(doc)) {
+  if (geometry) for (const end of looseEnds(doc)) {
+    const point = findLine(doc,end.line)![end.which];
+    if ("point" in point && point.parentPort) continue;
     const item = lineInfo(file, doc.lines.find((l) => l.id === end.line)!);
     report("loose-end", [item], `The ${end.which} end of ${label(item)} at (${end.at.join(", ")}) is loose, so connect it to a port or junction.`);
   }
-  for (const j of doc.junctions) {
+  if (geometry) for (const j of doc.junctions) {
     const lines = linesAt(doc, {junction: j.id});
     if (lines.length !== 1) continue;
     const item = lineInfo(file, lines[0]!);
     report("loose-end", [item], `${label(item)} ends alone at junction ${j.id}, so connect another line there.`);
   }
-  const touching = new Map(falseConnections(doc).map((flaw) => [flaw.at.join(", "), flaw]));
+  const touching = new Map((geometry ? falseConnections(doc) : []).map((flaw) => [flaw.at.join(", "), flaw]));
   for (const [at, flaw] of touching) {
     const line = flaw.line === undefined ? undefined : lineInfo(file, findLine(doc, flaw.line)!);
     report("false-connection", line ? [line] : [], line
@@ -55,27 +63,29 @@ export function problems(file: Schematic): Problem[] {
   }
   for (const [index, part] of doc.parts.entries()) {
     const info = partInfo(file, part), name = label(info);
-    const ports = partType(part, doc).ports;
-    const open = ports.filter((port) => portIsFree(doc, part.id, port.name));
-    const paired = connectorPartners(doc,part).length > 0;
     const builtin = builtInType(part.type,doc);
-    if (builtin === "off-page-connector" && !paired)
-      report("unpaired-connector", [info], part.connectorName ? `Connector "${part.connectorName}" has no partner with the same name.` : "Give this connector a name and a partner with the same name.");
-    if (!paired && open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
-    else if (ports.length === 2 || builtin === "reverse-osmosis-unit") {
-      for (const port of open) report("open-port", [info], `Port ${port.name} on ${name} is open, so connect it if this path should continue.`);
+    if (geometry && !isUse(part)) {
+      const ports = partType(part, doc).ports;
+      const open = ports.filter((port) => portIsFree(doc, part.id, port.name));
+      const paired = connectorPartners(doc,part).length > 0;
+      if (builtin === "off-page-connector" && !paired && !part.parentPort)
+        report("unpaired-connector", [info], part.connectorName ? `Connector "${part.connectorName}" has no partner with the same name.` : "Give this connector a name and a partner with the same name.");
+      if (!paired && open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
+      else if (ports.length === 2 || builtin === "reverse-osmosis-unit") for (const port of open) report("open-port", [info], `Port ${port.name} on ${name} is open, so connect it if this path should continue.`);
     }
-    const a = partBounds(part, doc);
-    for (const other of doc.parts.slice(0, index)) {
-      const b = partBounds(other, doc);
-      if (builtin === "tank" && other.type === "tank" &&
-        Math.min(Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0), Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)) <= GRID) continue;
-      if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) {
-        const second = partInfo(file, other);
-        report("overlap", [info, second], `${name} overlaps ${label(second)}, so move one of the parts.`);
+    if (geometry) {
+      const a = partBounds(part, doc);
+      for (const other of doc.parts.slice(0, index)) {
+        const b = partBounds(other, doc);
+        if (builtin === "tank" && other.type === "tank" &&
+          Math.min(Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0), Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)) <= GRID) continue;
+        if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) {
+          const second = partInfo(file, other);
+          report("overlap", [info, second], `${name} overlaps ${label(second)}, so move one of the parts.`);
+        }
       }
     }
-    if (builtin !== "pump") continue;
+    if (!flow || builtin !== "pump") continue;
     const check = opposingCheck(file, part);
     if (check) {
       const valve = partInfo(file, check);
@@ -93,7 +103,7 @@ export function problems(file: Schematic): Problem[] {
       }
     }
   }
-  for (const group of duplicatePartNames(doc, file)) {
+  if (geometry) for (const group of duplicatePartNames(doc, file)) {
     const items = group.parts.map((id) => partInfo(file, findPart(doc, id)!));
     report("duplicate-name", items, `Parts ${items.map((i) => i.id).join(", ")} share the name "${items[0]!.name}", so give each part a distinct name.`, "error");
   }
@@ -101,7 +111,7 @@ export function problems(file: Schematic): Problem[] {
   // A coupling can join two fluids in one state while isolating them in another.
   const couplings = doc.parts.filter(part => builtInType(part.type,doc) === "qd-coupling");
   const configurations = new Set<string>(), reportedPaths = new Set<string>();
-  for (const state of file.states) {
+  if (flow) for (const state of file.states) {
     const positions = {...file.states[0]!.set,...state.set};
     const configuration = couplings.map(p => positions[p.id] === "disconnected" ? "0" : "1").join("");
     if (configurations.has(configuration)) continue;
@@ -124,6 +134,7 @@ export function problems(file: Schematic): Problem[] {
     }
   }
 
+  if (!geometry) return result;
   const atm = atmospherePsia(doc.atmosphericPressure);
   for (const line of doc.lines) {
     if (!atm.ok || !line.pressure?.length) continue;

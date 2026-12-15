@@ -17,6 +17,7 @@ import type { NewPart, Plan } from "./drag-parts";
 import { moveGesture, newPart } from "./drag-parts";
 import type { Gesture, GestureRunner, Pointer } from "./gesture";
 import { capturePointer } from "./gesture";
+import { insidePart, isUse } from "../core/child-geometry";
 import type { Hit } from "./hit";
 import { hitTest } from "./hit";
 import type { Dot, Pending } from "./pending";
@@ -117,7 +118,9 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
 
   function startGesture(p: Press): Gesture {
     const hit = p.hit;
-    if (p.button === 1) return panGesture(p.client);
+    if (p.button === 1 || app.childPath.length) return panGesture(p.client);
+    const block=hit.kind==="part" && app.doc.parts.find(part=>part.id===hit.id);
+    if (block && isUse(block) && insidePart(block,p.page)) return panGesture(p.client);
     switch (hit.kind) {
       case "note": {
         const base = app.doc, note = base.notes!.find(n => n.id === hit.id)!;
@@ -164,6 +167,10 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   function click(p: Press, at: Pointer): void {
     const hit = p.hit;
     if (p.button !== 0) return;
+    if (app.childPath.length && hit.kind!=="part") {
+      app.select(hit.kind==="line" || hit.kind==="junction" ? [hit.id] : []);
+      return;
+    }
     if (p.copy) {
       if (app.copy === p.copy && (hit.kind === "line" || hit.kind === "loose")) copyTo(app, hit.kind === "line" ? hit.id : hit.line);
       lastClick = null;
@@ -206,6 +213,9 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       const line = findLine(app.doc, id);
       if (line && line.bends.length > 0) app.commit(resetRoute(app.doc, id));
       else app.message("This line already has the automatic route.");
+    } else if (hit.kind==="part" && !p.shift) {
+      const use=app.doc.parts.find(part=>part.id===id);
+      if (use && isUse(use)) app.childFocus=insidePart(use,p.page);
     }
   }
 

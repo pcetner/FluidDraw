@@ -2,6 +2,7 @@
 // open drawing after each change, and it never writes over a stored drawing
 // that it did not read first. It does not touch the page.
 
+import { isRevision } from "../core/revision";
 import type { Schematic } from "../core/file";
 import { DEFAULT_TITLE, MAX_TITLE, newSchematic, read, write } from "../core/file";
 import type { Entry, Store, Stored } from "./store";
@@ -198,6 +199,31 @@ export class Drawings {
   get title(): string { return this.pending?.title ?? this.current?.title ?? DEFAULT_TITLE; }
 
   /** The drawings, with the newest change first. */
+  private readonly decoded = new WeakMap<Entry,Schematic>();
+  /** Read the current browser catalog before listing dependencies of an overwrite. */
+  async dependencies() {
+    return this.enqueue(async()=>{
+      await this.reload();
+      return this.available();
+    });
+  }
+
+  available(): {id:string; file:Schematic}[] {
+    const result: {id:string;file:Schematic}[]=[];
+    for (const {entry,readable} of this.items.values()) {
+      if (!entry || !readable || entry.id===this.openId) continue;
+      let file=this.decoded.get(entry);
+      if (!file) {
+        const opened=read(entry.text);
+        if (!opened.ok) continue;
+        file=opened.file;
+        this.decoded.set(entry,file);
+      }
+      result.push({id:entry.id,file});
+    }
+    return result;
+  }
+
   rows(): Row[] {
     const rows: Row[] = [];
     const current = this.current;
@@ -294,6 +320,12 @@ export class Drawings {
       this.setStatus("saved");
       return;
     }
+    const reopened = read(text);
+    if (!reopened.ok) {
+      this.setStatus("unsaved");
+      this.host.say("The drawing could not be saved. The last saved copy is still available. " + reopened.problems.join(" "));
+      return;
+    }
     const entry: Entry = {
       id: current.id, title: file.title, text, modified: this.now(), downloaded: current.downloaded, count: (current.count ?? 0) + 1,
     };
@@ -324,7 +356,7 @@ export class Drawings {
     this.host.retitle(title);
     const what = this.items.has(current.id) ? "changed" : "deleted";
     await this.create({ ...newest, title }, false);
-    this.host.say(`Another tab ${what} "${current.title}". Your version is saved as a new drawing, "${title}", and this tab now works in it.`);
+    if (this.status !== "unsaved") this.host.say(`Another tab ${what} "${current.title}". Your version is saved as a new drawing, "${title}", and this tab now works in it.`);
   }
 
   /**
@@ -342,6 +374,14 @@ export class Drawings {
     this.sending = text;
     this.status = "saving";
     if (show) this.host.show(file);
+    const reopened = read(text);
+    if (!reopened.ok) {
+      this.sending = null;
+      this.pending = file;
+      this.setStatus("unsaved");
+      this.host.say("The browser could not save this drawing. " + reopened.problems.join(" "));
+      return entry.id;
+    }
     let stored = false;
     try { stored = await this.store.put(entry, null); } catch { /* handled below */ }
     this.sending = null;
@@ -444,6 +484,7 @@ export class Drawings {
     // A new drawing on its way to the store has no pending change, only the text that is sent.
     const text = this.pending ? write(this.pending) : this.sending;
     if (!this.current || text === null) return null;
+    if (this.pending && !read(text).ok) return null;
     const note: Note = { id: this.current.id, count: this.current.count, sending: this.sending, text };
     return JSON.stringify(note);
   }
@@ -545,7 +586,9 @@ export class Drawings {
         const file = id === this.current?.id && this.pending ? this.pending : result?.ok ? result.file : null;
         if (!file) { this.host.say("This drawing cannot be copied: its stored text has problems."); return; }
         const title = this.unique(`${file.title || DEFAULT_TITLE} (copy)`);
-        const copy: Entry = { id: this.newId(), title, text: write({ ...file, title }), modified: this.now(), downloaded: null, count: 1 };
+        const drawingId=this.newId();
+        const history=file.revisions.map(r=>isRevision(r) ? {...r,drawingId} : r);
+        const copy: Entry = { id:drawingId, title, text: write({ ...file, title, revisions:history }), modified: this.now(), downloaded: null, count: 1 };
         if (!await this.store.put(copy, null)) throw new Error("The ID is in use.");
         await this.reload();
         this.host.say(`Made the copy "${title}".`);

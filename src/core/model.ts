@@ -28,7 +28,14 @@ export interface TankGeometry {
   readonly ports: readonly TankPort[];
 }
 
+/** The browser can run on a local HTTP origin without randomUUID. */
+export const permanentId = () => globalThis.crypto?.randomUUID?.() ??
+  Date.now().toString(36) + Math.random().toString(36).slice(2);
+export const childLink = Symbol("child revision");
+export interface ParentPort { readonly id: string; readonly name: string }
 export interface Part extends Pick<Values, "size" | "pressureRating" | "makerModel" | "length"> {
+  readonly [childLink]?: import("./child").ChildLink;
+  readonly parentPort?: ParentPort;
   readonly id: string;
   readonly type: PartTypeId;
   readonly at: Vec;
@@ -77,7 +84,7 @@ export interface Junction {
 
 export interface PortEnd { readonly part: string; readonly port: string }
 export interface JunctionEnd { readonly junction: string }
-export interface PointEnd { readonly point: Vec }
+export interface PointEnd { readonly point: Vec; readonly parentPort?: ParentPort }
 /** A line end is at a port, at a junction, or at a free point (a loose end). */
 export type End = PortEnd | JunctionEnd | PointEnd;
 
@@ -233,7 +240,18 @@ export const isPortEnd = (end: End): end is PortEnd => "part" in end;
 export const isJunctionEnd = (end: End): end is JunctionEnd => "junction" in end;
 export const isPointEnd = (end: End): end is PointEnd => "point" in end;
 
-export const findPart = (doc: Document, id: string): Part | undefined => doc.parts.find((p) => p.id === id);
+// Flow checks revisit many ports on the same immutable list of parts.
+const partsById = new WeakMap<Document["parts"],Map<string,Part>>();
+export function findPart(doc: Document, id: string): Part | undefined {
+  if (doc.parts.length < 32) return doc.parts.find(p => p.id === id);
+  let index = partsById.get(doc.parts);
+  if (!index) {
+    index = new Map();
+    for (const p of doc.parts) if (!index.has(p.id)) index.set(p.id,p);
+    partsById.set(doc.parts,index);
+  }
+  return index.get(id);
+}
 export const findJunction = (doc: Document, id: string): Junction | undefined => doc.junctions.find((j) => j.id === id);
 export const findLine = (doc: Document, id: string): Line | undefined => doc.lines.find((l) => l.id === id);
 

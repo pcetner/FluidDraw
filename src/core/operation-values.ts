@@ -18,7 +18,7 @@ export function editValues(file: Schematic, op: Extract<Operation, {op: "set_lin
   let supplied = false;
   if (op.op === "set_line" && op.fluid !== undefined) {
     if (op.fluid !== null && !findFluid(file.fluids, op.fluid)) throw new Error(`Choose a fluid identifier from ${file.fluids.map((f) => f.id).join(", ")}.`);
-    doc = setFluid(doc, selected.lines, op.fluid ?? undefined, file.states[0]!.set).doc;
+    doc = setFluid(doc, selected.lines, op.fluid ?? undefined, file.states[0]!.set,file.states[0]!.id).doc;
     supplied = true;
   }
   const atm = atmospherePsia(doc.atmosphericPressure);

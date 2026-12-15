@@ -79,6 +79,14 @@ Programs can import `newSchematic`, `read`, `write`, `operations`, `problems`, `
 
 Each save writes a temporary file in the destination folder. Edits replace the old file by rename. Creation uses a hard link to publish a complete file only if its name is free. Creating drawings requires a file system that supports hard links. The standalone image shares the page's shapes, routing, colors and label placement. It estimates text width using the page's fallback because font measurements depend on the viewer.
 
+## Child schematics
+
+Mark a connector or open line end **Connection to the parent**, give it a port name, and save a revision. Drag the drawing from **Schematics** in another drawing's library. **Insert a schematic** reads a revision from a file. Each use has a name, display mode, and child state for each parent state.
+
+Double-click a block or press Enter to open its saved revision. Use the path at the top or a parent part name beside a port to return. Ctrl+F searches the current schematic and its children. Ctrl+arrow follows a connection from the selected part. Try the [water system with two filter skids](examples/water-system-with-skid.fluid.json).
+
+The command line and local server support `list_children`, `add_child`, `set_child_state`, and `set_child_display`. For example, `fluiddraw set_child_display loop.fluid.json "Filter skid A" in-place` expands one use. Check and describe include the contents of pinned revisions.
+
 ## Connect Claude to the local server
 
 Build the tool first. The examples assume the project is in `C:\FluidDraw` on Windows or `/Users/you/FluidDraw` on macOS. They use its existing `examples` folder as the root. Substitute your actual absolute paths. To find the Node executable, run `node -p "process.execPath"`. Paths passed to tools are relative to the root unless absolute. Download a file from the browser, edit it with Claude, then reopen the file in FluidDraw.
@@ -111,4 +119,4 @@ macOS (`~/Library/Application Support/Claude/claude_desktop_config.json`)
 {"mcpServers":{"fluiddraw":{"command":"/opt/homebrew/bin/node","args":["/Users/you/FluidDraw/build/fluiddraw.js","mcp","--root","/Users/you/FluidDraw/examples"]}}}
 ```
 
-Ask Claude to describe `drain-mode.fluid.json` and draw its Drain mode state. The Model Context Protocol (MCP) server advertises ten tools and the complete edit schema. Use `revisions` to list saved revisions, `save_revision` to save one, and `compare` with `from` and `to` labels to read the differences. It uses one JSON-RPC message per line over standard input and output.
+Ask Claude to describe `drain-mode.fluid.json` and draw its Drain mode state. The Model Context Protocol (MCP) server advertises fourteen tools and the complete edit schema. Use `revisions` to list saved revisions, `save_revision` to save one, and `compare` with `from` and `to` labels to read the differences. It uses one JSON-RPC message per line over standard input and output.

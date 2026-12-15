@@ -4,6 +4,9 @@
 
 import { openSymbol } from "./open-symbol-ui";
 import type { Part, Vec } from "../core/model";
+import { enterChild } from "./child-actions";
+import { isUse, displayChild } from "../core/child";
+import { childLink } from "../core/model";
 import { partBounds } from "../core/geometry";
 import { findPart } from "../core/model";
 import { fit } from "./actions";
@@ -119,7 +122,19 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
 
   /** `quiet`: the mouse opened the menu, so no line has the focus ring yet. */
   function open(target: Target, client: Vec, page: Vec, quiet = false): void {
+    if (app.childPath.length) return;
     selectFor(app, target);
+    const use=target.kind==="part" && findPart(app.doc,target.id);
+    if (use && isUse(use)) {
+      const block=use[childLink].display==="block";
+      openMenu({anchor:client,side:"at",width:220,label:"Child schematic",quiet,fill(node,menu){
+        const open=menuLine("Open schematic"), display=menuLine(block ? "Show in place" : "Show as a block");
+        open.addEventListener("click",()=>{menu.close();enterChild(app,chrome.page,use);});
+        display.addEventListener("click",()=>{menu.close();app.commit(displayChild(app.doc,use,block?"in-place":"block"),[use.id]);});
+        node.append(open,display);
+      }});
+      return;
+    }
     const label = target.kind === "empty" ? "Menu for the drawing" : `Menu for the selected ${target.kind}`;
     openMenu({
       anchor: client, side: "at", width: 236, label, quiet,

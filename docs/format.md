@@ -7,19 +7,22 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Drawing | format, version, title, style, lastId, fluids, atmosphericPressure, extraMarks, drawingNotes, parts, junctions, lines, states, revisions, children, library |
 | Last identifiers | part, junction, line, state |
 | Fluid | id, name, letter, color |
-| Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, size, pressureRating, makerModel, length |
+| Part | id, type, number, name, at, angle, normal, mirrored, tank, connectorName, symbolSize, parentPort, size, pressureRating, makerModel, length |
 | Note | id, kind, at, width, height, fill, stroke, weight, dashed, noOutline, textPosition, textSize, text, layer |
 | Junction | id, at |
 | Line | id, from, to, bends, fluid, size, material, pressure, pressureRating, length |
-| End alternatives | part, port, junction, point |
+| End alternatives | part, port, junction, point, parentPort |
 | State | id, name, set |
 | Library | types, symbols, naming |
 | Naming | style, letters, area |
 | Value entry | value, marks |
-| Revision | label, date, author, changes, content, snapshot |
+| Revision | label, date, author, changes, content, snapshot, drawingId |
 | Revision snapshot | parts, junctions, lines, states, fluids, children, fields, header |
+| Parent port | id, name |
+| Child use | kind, id, drawingId, revision, date, check, copy, display, states, layout |
+| Child copy | kind, copy, drawing |
 
-Use `"format":"fluiddraw"` and numeric `"version":1`. Give the drawing a title. The symbol style is `custom` (default), `iso1219` or `isa`. The four `lastId` counts record the highest numbers issued, including deleted items. The reader supplies omitted counts. Omit revisions or use an empty list for a drawing without saved revisions. Use an empty list for children. The library holds the drawing's own types and any replacement symbols. Naming style is `fluiddraw`, `isa` or `iso`. The letters object maps part types to replacement codes. The area digit is 0 through 9. Omit the part name to get a suggested name from its number, fluid and naming settings. Omit its number to allocate one.
+Use `"format":"fluiddraw"` and numeric `"version":1`. Give the drawing a title. The symbol style is `custom` (default), `iso1219` or `isa`. The four `lastId` counts record the highest numbers issued, including deleted items. The reader supplies omitted counts. Omit revisions or use an empty list for a drawing without saved revisions. Use an empty list for a drawing without children. The library holds the drawing's own types and any replacement symbols. Naming style is `fluiddraw`, `isa` or `iso`. The letters object maps part types to replacement codes. The area digit is 0 through 9. Omit the part name to get a suggested name from its number, fluid and naming settings. Omit its number to allocate one.
 
 Each fluid has an identifier, display name and a naming prefix of one to three characters. The optional color can be a named theme color, a three- or six-digit hex color starting with #, or `ink` for the drawing line color. Use `set_fluid_color` with `fluid` and `color` to change an existing fluid. An omitted or empty fluid list supplies water and compressed air. Each line uses a fluid identifier. The fluid of a path passes through junctions and inline parts. At an off-page connector, the path continues at a connector of the same name. It stops at tank ports and disconnected couplings.
 
@@ -129,6 +132,16 @@ The snapshot's `fields` object maps the remaining drawing fields, except revisio
 Identical records can be reused across revisions. Changing one part can add a part record, its group, the list of groups, and the snapshot. Adding a part can also change the identifier counts and state records. Older blocks keep their text. If a saved drawing cannot be decoded, FluidDraw keeps its block and uses the newest readable revision for the next comparison of changes.
 
 In the editor, turn on **Show moved parts** to include part moves in the comparison list. The `compare` tool includes part moves by default.
+
+**Child schematics**
+
+A part of type `@schematic` has the use ID, name, position and angle. In `children`, a `child-use` record refers to this part by ID. It names the source drawing ID, saved revision label and date. Its `copy` is the number of a `revision-copy` record in the same file. That record contains the drawing without revision history. Copies appear before their uses. Nested copies share the same pool. Older, unrecognized entries in the reserved list are preserved.
+
+The check code is 32-bit FNV-1a over the UTF-16 code units of the canonical FluidDraw text of the standalone copy, written as eight lowercase hexadecimal digits. A revision carries a permanent drawing ID. For older revisions FluidDraw derives an ID from the first revision's date and content.
+
+Use `block` or `in-place` for display. The `states` object maps parent state IDs to child state IDs. An omitted choice uses the first state of the child. In-place layout records part positions before and after expansion and any adjusted line bends so collapse can restore them.
+
+An open point end or an off-page connector can carry `"parentPort":{"id":"feed","name":"Inlet"}`. A line in the parent uses `{"part":"skidA","port":"feed"}`. Renaming Inlet keeps that connection. A path such as `skidA/stageB/p3` identifies a part through two uses. Each ID is local to its drawing.
 
 **A tank with a pressure gauge**
 

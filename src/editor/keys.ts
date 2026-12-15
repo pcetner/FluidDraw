@@ -61,6 +61,10 @@ export function installKeys(app: App, runner: GestureRunner, host: KeyHost): voi
       handled = false;                       // the keys belong to the menu or to the window
     } else if (runner.running) {
       handled = false;                       // no other command during a drag
+    } else if (e.altKey && !command && !e.shiftKey && ["ArrowRight","ArrowLeft","ArrowUp","ArrowDown"].includes(key)) {
+      states.step(key === "ArrowRight" || key === "ArrowDown" ? 1 : -1);
+    } else if (app.childPath.length && !(key==="f" && !command)) {
+      handled=false;
     } else if (command && e.shiftKey && key === "c") {
       handled = startCopy(app);
     } else if (command && key === "z") {
@@ -73,8 +77,6 @@ export function installKeys(app: App, runner: GestureRunner, host: KeyHost): voi
       selectAll(app);
     } else if (command && key === "\\") {
       chrome.toggleBars();
-    } else if (e.altKey && !command && (key === "ArrowRight" || key === "ArrowLeft")) {
-      states.step(key === "ArrowRight" ? 1 : -1);
     } else if (command || e.altKey) {
       handled = false;
     } else if (key === "ContextMenu" || (key === "F10" && e.shiftKey)) {
