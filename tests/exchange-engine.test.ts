@@ -5,11 +5,12 @@ import { Project, Workspace } from "epanet-js";
 import { EpanetEngine } from "epanet-js/engines/v2.2";
 import { expect, it } from "vitest";
 import skid from "../examples/filter-skid.fluid.json?raw";
+import skids from "../examples/water-system-with-skid.fluid.json?raw";
 import { exportDrawing } from "../src/core/export";
 import { load } from "./access-fixtures";
 
-it("solves the exported filter skid with EPANET 2.2 in both unit systems", async () => {
-  const file = load(skid), workspace = new Workspace();
+it.each([["filter skid", skid], ["water system with two skids", skids]])("solves the exported %s with EPANET 2.2 in both unit systems", async (_name, source) => {
+  const file = load(source), workspace = new Workspace();
   const engine = createRequire(import.meta.url).resolve("epanet-js/engines/v2.2");
   const wasmBinary = readFileSync(join(dirname(engine), "EpanetEngine.wasm"));
   await workspace.loadModuleVersion(() => EpanetEngine({wasmBinary}));

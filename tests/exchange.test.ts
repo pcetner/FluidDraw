@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { DOMParser } from "@xmldom/xmldom";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { exportDrawing, fluidSystems, type Format } from "../src/core/export";
 import { classifications } from "../src/core/export/plant";
 import { channels, light } from "../src/core/export/graphics";
@@ -16,6 +17,36 @@ const examples = Object.entries(import.meta.glob<string>(
 const drawings = [...examples, ["filter-skid.operations.json", edited(skidOps)] as const];
 const formats = ["dexpi", "proteus", "epanet"] as const;
 const parser = new DOMParser({onError: (_level, message) => { throw new Error(message); }});
+
+it("preserves the export bytes of every childless example in every state", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+  vi.stubGlobal("crypto", {getRandomValues: (array: Uint32Array) => array.fill(1)});
+  try {
+    const hashes: Record<string, string> = {};
+    for (const [name, file] of examples) {
+      if (file.doc.parts.some(p => p.type === "@schematic")) continue;
+      const hash = createHash("sha256");
+      for (const state of file.states) for (const format of formats) {
+        const systems = format === "epanet" ? fluidSystems(file).filter(s => s.water).map(s => s.id) : [undefined];
+        for (const system of systems) hash.update(exportDrawing(file, format, {state: state.id, system}).text);
+      }
+      hashes[name.split("/").at(-1)!] = hash.digest("hex");
+    }
+    expect(hashes).toMatchInlineSnapshot(`
+      {
+        "cooling-loop.fluid.json": "a0db679224750910273c026e3fe131ca83010e3f06ea4e50e56767464c6bdb66",
+        "drain-mode.fluid.json": "8ffa6beec2e7d0575e83a77d50127939a29ba753eacc80bbba60e271f918b426",
+        "filter-skid.fluid.json": "8b424606553b3bb44ff8618acd6c38103b369eed00ca7ae54f0bbf28023fa4bd",
+        "heat-exchanger.fluid.json": "4f47d96cc3bd352f6290e5d0b29b545a1bf57dd995019ed5868871f7883cde62",
+        "library-parts.fluid.json": "7432c7de82fcae33ec45e6446e9bba14c85b70c881fe8bec71c908fb5efb771e",
+      }
+    `);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
 
 function checkXml(text: string, format: "dexpi" | "proteus") {
   const doc = parser.parseFromString(text, "application/xml");

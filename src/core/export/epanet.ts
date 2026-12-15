@@ -7,7 +7,8 @@ import { stateRef } from "../references";
 import { positionOf } from "../states";
 import { numericValue, readValue, type UnitSystem } from "../units";
 import type { ValueEntry } from "../values";
-import { endpointKey, fluidSystems, portKey } from "./network";
+import { exportView, hasDrawingNotes } from "./drawing";
+import { connectorKey, endpointKey, systemsOf, portKey } from "./network";
 
 export interface SimulationOptions {state?: string; system?: string; units?: UnitSystem}
 const scale: Readonly<Record<string, number>> = {mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8, DN: 1, NPS: 25.4};
@@ -44,16 +45,23 @@ function typedUnits(lines: Line[]): UnitSystem {
   return "US";
 }
 
-export function epanet(file: Schematic, options: SimulationOptions = {}) {
-  const systems = fluidSystems(file), water = systems.filter(s => s.water);
+export function epanet(source: Schematic, options: SimulationOptions = {}) {
+  const state = stateRef(source, options.state ?? source.states[0]!.id);
+  const view = exportView(source, state.id), {file} = view;
+  const systems = systemsOf(file, source), water = systems.filter(s => s.water);
   const choices = water.map(s => s.id + " for " + s.label).join(", ");
-  const selected = options.system === undefined ? water.length === 1 ? water[0] : undefined : systems.find(s => s.id === options.system);
+  let selected = options.system === undefined ? water.length === 1 ? water[0] : undefined : systems.find(s => s.id === options.system);
+  // Two former system IDs can now lead into the same child circuit.
+  if (!selected && options.system && view.sources.size && source.doc.lines.some(l => l.id === options.system)) {
+    const previous = systemsOf(source);
+    if (previous.some(s => s.id === options.system)) selected = systems.find(s => s.lines.some(l => l.id === options.system));
+  }
   if (!selected) {
     if (!water.length) throw new Error("EPANET needs water lines. This drawing has " + (systems.map(s => s.label).join(", ") || "no fluid systems") + ".");
     throw new Error("Choose one water system. Use " + choices + ".");
   }
   if (!selected.water) throw new Error("EPANET cannot simulate " + selected.label + ". Choose a water system.");
-  const {doc} = file, names = partNames(doc, file), state = stateRef(file, options.state ?? file.states[0]!.id);
+  const {doc} = file, names = partNames(doc, file);
   const units = options.units ?? typedUnits(selected.lines), metric = units === "metric";
   const lengthUnit = metric ? "m" : "ft", sizeUnit = metric ? "mm" : "in", flowUnit = metric ? "LPS" : "GPM";
   const notes: string[] = [], missing = new Map<string, {count: number; field: string; replacement: string}>();
@@ -85,7 +93,7 @@ export function epanet(file: Schematic, options: SimulationOptions = {}) {
     if ("junction" in end) return node("junction:" + end.junction, junctions.get(end.junction)!, end.junction);
     const p = parts.get(end.part)!, type = builtInType(p.type, doc) ?? "", name = names.get(p.id)!;
     if (type === "tank" && p.tank?.use !== "washed") return node("tank:" + p.id, p.at, name, true);
-    if (type === "off-page-connector" && p.connectorName) return node("connector:" + p.connectorName, p.at, p.connectorName);
+    if (type === "off-page-connector" && p.connectorName) return node(connectorKey(p), p.at, p.id.includes("/") ? name : p.connectorName);
     const path = hasLink(type) ? end.port : sharedPorts(partType(p, doc), end.port)[0]!;
     return node(portKey(p.id, path), ports.get(portKey(p.id, end.port))!, name + " " + path);
   }
@@ -187,9 +195,12 @@ export function epanet(file: Schematic, options: SimulationOptions = {}) {
   else notes.push("The selected system has no tank or reservoir. Add a water supply before running the simulation.");
   if (file.states.length > 1) notes.push("The file uses only the " + state.name + " state.");
   if (selected.lines.some(l => l.material || l.pressure || l.pressureRating)) notes.push("Line material, pressure and pressure rating are omitted from the hydraulic model.");
-  if (doc.notes?.length || file.children.length) notes.push("The simulation leaves out drawing notes and child drawing contents.");
+  // Preserve the historical input header for drawings without child uses.
+  const legacyHeader = !view.sources.size && (doc.notes?.length || file.children.length)
+    ? [...notes, "The simulation leaves out drawing notes and child drawing contents."] : undefined;
+  if (hasDrawingNotes(view)) notes.push("The simulation leaves out drawing notes.");
   const header = ["[TITLE]", "; " + plain(file.title), "; State: " + plain(state.name), "; System: " + plain(selected.label),
-    ...notes.map(n => "; " + plain(n)), "", "[OPTIONS]", "UNITS " + flowUnit, "HEADLOSS H-W"];
+    ...(legacyHeader ?? notes).map(n => "; " + plain(n)), "", "[OPTIONS]", "UNITS " + flowUnit, "HEADLOSS H-W"];
   for (const [name, rows] of Object.entries(sections)) header.push("", "[" + name + "]", ...rows);
   return {text: [...header, "", "[END]", ""].map(wrapComment).join("\n"), notes};
 }

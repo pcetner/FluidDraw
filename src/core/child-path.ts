@@ -54,14 +54,20 @@ export interface Expanded {
   fluids: Fluid[];
   aliases: {port:PortEnd; junction:string}[];
 }
+interface ExpandOptions {
+  blocksVisible?: boolean;
+  keepConnectors?: boolean;
+  onChild?: (prefix: string, file: Schematic, state: string) => void;
+}
 export function expanded(doc: Document, state: string, rootPositions: Readonly<Record<string,string>> = {}, names?: Names,
-  blocksVisible = false): Expanded {
+  options: ExpandOptions | boolean = {}): Expanded {
+  const {blocksVisible, keepConnectors, onChild} = typeof options === "boolean" ? {blocksVisible: options} : options;
   const parts: Part[] = [], junctions = new Map<string,Junction>(), lines: Line[] = [], types: OwnType[] = [];
   const positions: Record<string,string> = Object.create(null);
   const fluids=[...names?.fluids ?? []];
   const aliases:Expanded["aliases"]=[];
   function visit(local: Document, prefix: string, title: string, stateId: string, settings: Readonly<Record<string,string>>,
-    world: (at:Vec)=>Vec, angle: Angle, labels?: Names): Map<string,string> {
+    world: (at:Vec)=>Vec, angle: Angle, labels?: Names): Map<string,End> {
     const names = labels && partNames(local,labels);
     const qualify = (id:string)=>prefix+id;
     const ownTypes = new Set(local.library?.types.map(t=>t.id));
@@ -74,21 +80,23 @@ export function expanded(doc: Document, state: string, rootPositions: Readonly<R
     }
     const ends = parentPorts(local);
     const connectorNodes = new Map<string,string>();
-    for (const p of local.parts) if (p.type==="off-page-connector" && !ownTypes.has(p.type) && (p.connectorName || p.parentPort)) {
+    for (const p of local.parts) if (!keepConnectors && p.type==="off-page-connector" && !ownTypes.has(p.type) && (p.connectorName || p.parentPort)) {
       const id = qualify(p.connectorName ? "@group/"+p.connectorName : "@connector/"+p.id);
       connectorNodes.set(p.id,id);
       aliases.push({port:{part:qualify(p.id),port:"port"},junction:id});
       junctions.set(id,{id,at:world(p.at)});
     }
-    const blockNodes = new Map<string,string>();
+    const blockNodes = new Map<string,End>();
     for (const p of local.parts) {
       if (isUse(p) && !(blocksVisible && p[childLink].display==="block")) {
         const copy = p[childLink].copy, chosen = childState(p,stateId);
-        const nested = visit(copy.doc,qualify(p.id)+"/",title+p.name+" / ",chosen,
+        const childPrefix = qualify(p.id)+"/";
+        onChild?.(childPrefix,copy,chosen);
+        const nested = visit(copy.doc,childPrefix,title+p.name+" / ",chosen,
           {...copy.states[0]!.set,...copy.states.find(s=>s.id===chosen)?.set},v=>world(insidePoint(p,v)),turn(angle,p.angle),copy);
         for (const [port,node] of nested) {
           blockNodes.set(p.id+"."+port,node);
-          aliases.push({port:{part:qualify(p.id),port},junction:node});
+          if ("junction" in node) aliases.push({port:{part:qualify(p.id),port},junction:node.junction});
         }
       } else if (!connectorNodes.has(p.id)) {
         const id = qualify(p.id);
@@ -98,19 +106,22 @@ export function expanded(doc: Document, state: string, rootPositions: Readonly<R
       }
     }
     for (const j of local.junctions) junctions.set(qualify(j.id),{...j,id:qualify(j.id),at:world(j.at)});
-    const exposed = new Map<string,string>();
+    const exposed = new Map<string,End>();
     for (const e of ends) {
-      const id = e.connector ? connectorNodes.get(e.connector)! : qualify("@port/"+e.id);
-      exposed.set(e.id,id);
-      if (!e.connector) junctions.set(id,{id,at:world(e.at)});
+      if (e.connector && keepConnectors) exposed.set(e.id,{part:qualify(e.connector),port:"port"});
+      else {
+        const id = e.connector ? connectorNodes.get(e.connector)! : qualify("@port/"+e.id);
+        exposed.set(e.id,{junction:id});
+        if (!e.connector) junctions.set(id,{id,at:world(e.at)});
+      }
     }
     function end(e: End): End {
       if ("part" in e) {
-        const node = connectorNodes.get(e.part) ?? blockNodes.get(e.part+"."+e.port);
-        return node ? {junction:node} : {...e,part:qualify(e.part)};
+        const node = connectorNodes.get(e.part);
+        return node ? {junction:node} : blockNodes.get(e.part+"."+e.port) ?? {...e,part:qualify(e.part)};
       }
       if ("junction" in e) return {junction:qualify(e.junction)};
-      return e.parentPort ? {junction:exposed.get(e.parentPort.id)!} : {point:world(e.point)};
+      return e.parentPort ? exposed.get(e.parentPort.id)! : {point:world(e.point)};
     }
     for (const l of local.lines) lines.push({...l,id:qualify(l.id),from:end(l.from),to:end(l.to),bends:l.bends.map(world),...(l.fluid && {fluid:fluidIds.get(l.fluid) ?? l.fluid})});
     return exposed;

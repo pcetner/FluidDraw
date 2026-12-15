@@ -15,7 +15,7 @@ before(async () => {
   server = await createServer({server:{host:"127.0.0.1",port:0},logLevel:"error"});
   await server.listen();
   url = server.resolvedUrls.local[0];
-  browser = await chromium.launch({channel:process.env.FLUIDDRAW_BROWSER_CHANNEL});
+  browser = await chromium.launch({channel:process.env.FLUIDDRAW_BROWSER_CHANNEL ?? "chrome"});
   const warmup = await browser.newPage();
   try {
     await openDrawing(warmup);

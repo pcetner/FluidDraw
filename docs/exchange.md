@@ -8,7 +8,7 @@ Open **Export** and choose a format. DEXPI (Data Exchange in the Process Industr
 | DEXPI, older Proteus XML form | `.proteus.xml` | DEXPI piping and instrumentation diagram 1.4 in Proteus schema 4.2 |
 | EPANET simulation (.inp) | `.inp` | EPANET 2.2 input for one water system in one state |
 
-The FluidDraw file keeps the editable drawing, library, revisions and named states. The three exchange formats describe the working drawing. Child drawing contents and drawing notes are omitted.
+The FluidDraw file keeps the editable drawing, library, revisions and named states. Each export includes the contents of every child use in its selected state, including nested children. Parent pipes connect through the marked ports. Part tags include the names of the enclosing uses. Both diagram formats place the contents at the block's position and omit the block outline. All three formats omit drawing notes.
 
 ## Part mapping
 
@@ -58,7 +58,7 @@ DEXPI 2.0.1 lists no class specific to a pressure reducing regulator. FluidDraw 
 | Maker and model, pressure rating, material, length, other values | DEXPI 2.0.1 uses named notes attached by reference. Proteus uses string attributes in `DexpiCustomAttributes`. All entries retain their typed units, order and marks. Maker and model stay in their original combined field. |
 | Line | One `PipingNetworkSegment` per drawn line, with a `Pipe` in DEXPI or a `CenterLine` in Proteus. End references identify the item and port. A loose end has coordinates and no item reference. A three-way junction is a pipe tee. |
 | Fluid | The segment's `FluidCode` contains the drawing's fluid name. Networks group connected lines of the same fluid. |
-| Off-page connection | The exact connector name and a reference to its partner. Groups larger than two refer to the next connector in drawing order. The source and target follow the stored line direction. |
+| Off-page connection | The exact connector name and a reference to its partner in the same drawing or child use. Groups larger than two refer to the next connector in drawing order. The source and target follow the stored line direction. |
 | Symbols | Rotated, mirrored and resized outlines, text and tag positions. Proteus stores local outlines in a shape catalogue. The current format groups diagram graphics with references to the plant objects. |
 | State | Symbols show the selected state. Attached properties record the position and the hardware normal position when present. |
 
@@ -66,7 +66,7 @@ Page units represent schematic millimeters. The vertical axis points up in the e
 
 ## EPANET systems and units
 
-The exporter recognizes the fluid name **Water**, ignoring capitalization and surrounding spaces. It omits unknown fluids and other named fluids and lists each omitted system. With several water systems, choose one. The tool identifies a system by its first line identifier. A selection error lists the available identifiers.
+The exporter recognizes the fluid name **Water**, ignoring capitalization and surrounding spaces. It omits unknown fluids and other named fluids and lists each omitted system. With several water systems, choose one. The tool identifies a system by its first line identifier, taking parent lines first. A system entirely inside a child uses a path such as `skid1/feed`. A selection error lists the available identifiers.
 
 Connected ports, junctions and matching off-page connectors determine the network. A crossing does not join pipes. Coincident loose ends remain separate junctions. Independent circuits through a custom part remain separate. The selected state includes inherited positions. A closed valve or disconnected coupling remains in the file as a closed link.
 
@@ -123,5 +123,5 @@ The library exposes `exportDrawing(file, format, options)` and `fluidSystems(fil
 - Both published schemas accepted all five example drawings. pyDEXPI 2.3.0 validated their current-format files with zero diagnostics. Its Proteus reader targets DEXPI 1.3 and schema 4.1. It rendered the filter skid's outlines and labels but omitted shape fills and skipped references to 1.4 measuring systems. This limits instrument exchange and the display of state colors with that reader. DEXPI Studio, AutoCAD Plant 3D and AVEVA were not tested. [DEXPI Studio supported formats](https://github.com/process-intelligence-research/DEXPI-Studio#features)
 - The tests check input sections, identifier lengths, endpoint references, selected states and unit conversion. The EPANET 2.2 hydraulic engine solves the exported filter skid with metric and US customary units. The engine runs locally through the MIT-licensed development package epanet-js. The Windows EPANET graphical interface was not tested. [EPANET 2.2 manual, input file format](https://usepa.github.io/EPANET2.2/back_matter.html) · [Engine license](https://github.com/USEPA/EPANET2.2/blob/master/SRC_engines/LICENSE) · [epanet-js](https://github.com/epanet-js/epanet-js-toolkit)
 - DEXPI publishes both specifications under Creative Commons Attribution 4.0. The separate Proteus schema repository lists no distribution license. The EPA manual is publicly available and has a 2020 copyright notice. This repository includes no copies of the specifications, manual or schemas. DEXPI Studio and pyDEXPI use the GNU Affero General Public License version 3. The exporters use independent implementations. [DEXPI 2.0.1](https://dexpi.org/specification/2.0.1/html/) · [DEXPI 1.4](https://dexpi.org/static/pid_specification_1.4/) · [Proteus schema repository](https://github.com/ProteusXML/proteusxml) · [EPA manual](https://usepa.github.io/EPANET2.2/) · [pyDEXPI](https://github.com/process-intelligence-research/pyDEXPI)
-- Run `npx vitest run` for the core, engine and tool checks. For the warmed-up download and clipboard check, set `FLUIDDRAW_BROWSER_CHANNEL=chrome` and run `node --test tests/exchange.browser.mjs`.
+- Run `npx vitest run` for the core, engine and tool checks. For the download and clipboard check in Chrome, run `node --test tests/exchange.browser.mjs`. Run `npm run test:browser` for all browser checks.
 

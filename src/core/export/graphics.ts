@@ -1,4 +1,4 @@
-import type { Schematic } from "../file";
+import { fileCoordinate, type Schematic } from "../file";
 import { add, rotate } from "../geometry";
 import { verticalRadius, type Part, type Shape, type Vec } from "../model";
 import { findPosition, partType, symbolOf } from "../parts";
@@ -47,10 +47,13 @@ function vertices(shape: Exclude<Shape, {kind: "text"}>): Vec[] {
   return points;
 }
 
-export function symbolGraphics(file: Schematic, part: Part, state: string): Graphic[] {
+export function symbolGraphics(file: Schematic, part: Part, state: string, roundCoordinates = false): Graphic[] {
   const type = partType(part, file.doc);
   const position = positionOf(file.states, state, part, file.doc)?.position;
-  const world = (p: Vec) => add(part.at, rotate(p, part.angle));
+  const world = (p: Vec): Vec => {
+    const at = add(part.at, rotate(p, part.angle));
+    return roundCoordinates ? [fileCoordinate(at[0]), fileCoordinate(at[1])] : at;
+  };
   const role = position && findPosition(part.type, position, file.doc)?.role;
   const fills = {body: light(role && role !== "none" ? role + "-fill" : "paper"), panel: light("paper"),
     ink: light("ink"), none: undefined, text: undefined};

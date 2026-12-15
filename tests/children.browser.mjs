@@ -33,7 +33,7 @@ before(async()=>{
     return makeUse(base,child,"1","u"+i,[240*(i%6),160*Math.floor(i/6)],"Module "+i);
   });
   large=write({...base,doc:{...base.doc,parts:uses}});
-  browser=await chromium.launch({channel:process.env.FLUIDDRAW_BROWSER_CHANNEL});
+  browser=await chromium.launch({channel:process.env.FLUIDDRAW_BROWSER_CHANNEL ?? "chrome"});
   const warmup=await browser.newPage();
   try {await open(warmup);await warmup.getByRole("button",{name:"Find",exact:true}).click();await warmup.getByLabel("Find parts").waitFor();}
   finally {await warmup.close();}

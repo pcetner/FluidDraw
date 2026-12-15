@@ -83,6 +83,8 @@ Each save writes a temporary file in the destination folder. Edits replace the o
 
 Mark a connector or open line end **Connection to the parent**, give it a port name, and save a revision. Drag the drawing from **Schematics** in another drawing's library. **Insert a schematic** reads a revision from a file. Each use has a name, display mode, and child state for each parent state.
 
+EPANET, DEXPI and Proteus exports include each use of a child schematic, including nested children. Pipes connect through the parent ports, and each use shows its selected state.
+
 Double-click a block or press Enter to open its saved revision. Use the path at the top or a parent part name beside a port to return. Ctrl+F searches the current schematic and its children. Ctrl+arrow follows a connection from the selected part. Try the [water system with two filter skids](examples/water-system-with-skid.fluid.json).
 
 The command line and local server support `list_children`, `add_child`, `set_child_state`, and `set_child_display`. For example, `fluiddraw set_child_display loop.fluid.json "Filter skid A" in-place` expands one use. Check and describe include the contents of pinned revisions.

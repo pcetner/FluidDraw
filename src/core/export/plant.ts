@@ -1,12 +1,13 @@
 import type { Schematic } from "../file";
 import { partBounds, partPorts, rectOf, routeBetween } from "../geometry";
-import { builtInType, type End, type Part, type Rect, type Vec } from "../model";
+import { builtInType, findPart, type End, type Part, type Rect, type Vec } from "../model";
 import { fluidColor, partNames } from "../names";
 import { partType } from "../parts";
 import { positionOf } from "../states";
 import { LINE_FIELDS, partFields, type Values, type Field } from "../values";
 import { light, symbolGraphics, type Graphic } from "./graphics";
-import { fluidSystems, portKey } from "./network";
+import { drawingPrefix, exportView, hasDrawingNotes } from "./drawing";
+import { connectorKey, systemsOf, portKey } from "./network";
 
 type Kind = "equipment" | "instrument" | "fitting" | "connector";
 interface Mapping { kind: Kind; cls: string; general?: boolean }
@@ -50,7 +51,8 @@ export interface Plant {
   items: Item[]; systems: Segment[][]; notes: string[]; bounds: Rect;
 }
 
-export function plantGraph(file: Schematic, state: string): Plant {
+export function plantGraph(source: Schematic, state: string): Plant {
+  const view = exportView(source, state), {file} = view;
   const {doc} = file, names = partNames(doc, file), notes: string[] = [];
   const items: Item[] = [], ports = new Map<string, Port>(), owners = new Map<string, Item>();
   const firstLine = new Map<string, string>(), portSizes = new Map<string, string>(), toParts = new Set<string>();
@@ -65,8 +67,11 @@ export function plantGraph(file: Schematic, state: string): Plant {
   function makePart(p: Part, i: number) {
     const id = "P" + (i + 1), name = names.get(p.id)!;
     const type = builtInType(p.type, doc), mapping = (type && Object.hasOwn(classifications, type) && classifications[type]) || fitting("PipeFitting", true);
-    const item: Item = {...mapping, id, name, at: p.at, fields: {sourceId: p.id, partType: p.type, tag: name, ...values(p, partFields(p.type, doc))},
-      ports: [], graphics: symbolGraphics(file, p, state), partners: []};
+    const prefix = drawingPrefix(p.id), local = view.sources.get(prefix);
+    const original = local ? findPart(local.file.doc, p.id.slice(prefix.length))! : p;
+    const graphics = local ? symbolGraphics(local.file, {...original, at: p.at, angle: p.angle}, local.state, true) : symbolGraphics(file, p, state);
+    const item: Item = {...mapping, id, name, at: p.at, fields: {sourceId: p.id, partType: original.type, tag: name, ...values(p, partFields(p.type, doc))},
+      ports: [], graphics, partners: []};
     const box = partBounds(p, doc);
     const shown = positionOf(file.states, state, p, doc)?.position;
     if (shown) item.fields.position = shown;
@@ -77,9 +82,9 @@ export function plantGraph(file: Schematic, state: string): Plant {
       if (toParts.has(p.id)) item.cls = "FlowOutPipeOffPageConnector";
       item.connectorName = p.connectorName;
       if (p.connectorName) {
-        const group = connectorGroups.get(p.connectorName) ?? [];
+        const key = connectorKey(p), group = connectorGroups.get(key) ?? [];
         group.push(item);
-        connectorGroups.set(p.connectorName, group);
+        connectorGroups.set(key, group);
       }
     }
     for (const [j, port] of partPorts(p, doc).entries()) {
@@ -118,7 +123,7 @@ export function plantGraph(file: Schematic, state: string): Plant {
     return node;
   }
   let count = 0;
-  const systems = fluidSystems(file).map(system => system.lines.map(line => {
+  const systems = systemsOf(file, source).map(system => system.lines.map(line => {
     const fluid = file.fluids.find(f => f.id === line.fluid);
     const segment: Segment = {id: "S" + ++count, name: line.id, fluid: fluid?.name, ink: fluidColor(fluid, light("water"), light("air")) ?? light("ink"),
       size: line.size?.[0]?.value, fields: values(line, LINE_FIELDS), route: routeBetween(doc, line.from, line.to, line.bends), items: []};
@@ -134,8 +139,8 @@ export function plantGraph(file: Schematic, state: string): Plant {
     if (segment) segment.items.push(item);
     else systems.push([{id: "S" + ++count, name: item.name, fields: {}, route: [], items: [item]}]);
   }
-  if (doc.notes?.length) notes.push("The export leaves out drawing notes.");
-  if (file.children.length) notes.push("The export leaves out child drawing contents.");
+  if (hasDrawingNotes(view)) notes.push("The export leaves out drawing notes.");
+  if (view.sources.size) notes.push("The diagram shows the contents of each child schematic and omits its block outline.");
   if (items.length) notes.push("Curves in symbols use short straight lines.");
   if (file.states.length > 1) notes.push("The diagram shows " + file.states.find(s => s.id === state)!.name + ". Other states are omitted.");
   if (doc.lines.some(l => !l.bends.length)) notes.push("Automatic pipe routes can differ from the drawing. Port connections stay the same.");
