@@ -17,7 +17,10 @@ import { closedBoundary } from "../src/core/outlet";
 import { lineRoute } from "../src/core/route";
 import { renderSvg } from "../src/core/svg";
 import { describe as describeFile } from "../src/core/describe";
-import { partBounds, partPorts } from "../src/core/geometry";
+import { partBounds, partPorts, rotate } from "../src/core/geometry";
+import { drawingTextWidth } from "../src/core/notes";
+import { flowOf } from "../src/core/flow";
+import { flowRates } from "../src/core/flow-rates";
 import { App } from "../src/editor/app";
 
 function load(data:object|string) {
@@ -45,6 +48,70 @@ function system(source=issued()) {
     {id:"feed",from:{part:"pump",port:"out"},to:{part:"A",port:"entry"},bends:[],fluid:"water"},
     {id:"return",from:{part:"A",port:"exit"},to:{part:"tank",port:"left"},bends:[],fluid:"water"}]}}));
 }
+/** The system with a pipe back to the pump, and with entered rates in the parent and in the child. */
+function loop(flows: Record<string,string>, inner: Record<string,string> = {}, source = issued()) {
+  const child={...source,states:source.states.map((s,i)=>i ? s : {...s,...(Object.keys(inner).length && {flows:inner})})};
+  const f=system(saveRevision({...child,revisions:[]},{label:"3"}));
+  return load(write({...f,states:f.states.map((s,i)=>i ? s : {...s,flows}),doc:{...f.doc,lines:[...f.doc.lines,
+    {id:"back",from:{part:"tank",port:"right"},to:{part:"pump",port:"in"},bends:[],fluid:"water"}]}}));
+}
+const known=(f:Schematic,state="s1")=>flowRates(f,state,flowOf(f,state));
+describe("flow rates and upright names of child drawings",()=>{
+  it("carries a rate through a child in its own state, in both directions",()=>{
+    const rate=known(loop({feed:"10 gpm"})).rates.feed!;
+    for (const id of ["feed","return"]) {
+      const result=known(loop({[id]:"10 gpm"}));
+      expect(result.rates).toMatchObject({feed:rate,"A/in":rate,"A/out":rate,return:rate});
+      expect(result.entered).toEqual({[id]:"10 gpm"});
+      expect(result.conflicts).toEqual([]);
+    }
+    // The shutoff valve of the child is closed in "Clean".
+    expect(known(loop({feed:"10 gpm"}),"s2").rates).toEqual({});
+  });
+  it("reports different rates before and after a child, and rates that differ inside it",()=>{
+    const found=(f:Schematic)=>problems(f).filter(p=>p.kind==="flow-conflict").map(p=>[p.state,p.items[0]!.id,p.message]);
+    const message="In Run, the flow into Filter skid A / Shutoff is 10 gpm and the flow out is 20 gpm.";
+    expect(found(loop({feed:"10 gpm",return:"20 gpm"}))).toEqual([["s1","A/v",message]]);
+    expect(found(loop({},{in:"10 gpm",out:"20 gpm"}))).toEqual([["s1","A/v",message]]);
+    expect(found(loop({feed:"10 gpm"},{in:"20 gpm"}))).toEqual([["s1","A","In Run, the flow into Filter skid A is 10 gpm and the flow out is 20 gpm."]]);
+  });
+  it("carries a rate through a connector that is a port of a child",()=>{
+    const source=load({title:"Link",parts:[{id:"c",type:"off-page-connector",at:[0,0],parentPort:{id:"entry",name:"Inlet"}},{id:"v",name:"Shutoff",type:"ball-valve",at:[100,0]}],
+      lines:[{id:"in",from:{part:"c",port:"port"},to:{part:"v",port:"a"},fluid:"water"},{id:"out",from:{part:"v",port:"b"},to:{point:[200,0],parentPort:{id:"exit",name:"Outlet"}},fluid:"water"}],
+      states:[{id:"s1",name:"Filtering",set:{v:"open"}},{id:"s2",name:"Isolated",set:{v:"closed"}}]});
+    const {rates}=known(loop({feed:"10 gpm"},{},source));
+    expect(rates.return).toBe(rates.feed);
+    expect(rates["A/in"]).toBe(rates.feed);
+  });
+  it("keeps the names in a turned child clear of the dots that mark a state change",()=>{
+    const closed=system();
+    for (const angle of [90,180,270] as const) {
+      const open=displayChild(closed.doc,uses(closed)[0]!,"in-place");
+      const f={...closed,doc:{...open,parts:open.parts.map(p=>p.id==="A" ? {...p,angle,[childLink]:{...p[childLink]!,
+        copy:{...p[childLink]!.copy,doc:{...p[childLink]!.copy.doc,parts:p[childLink]!.copy.doc.parts.map(v=>({...v,name:"Isolation valve"}))}}}} : p)}};
+      const svg=renderSvg(f,"s2"), inner=svg.slice(svg.indexOf('data-child="A"'));
+      const place=(pattern:RegExp):Vec=>{const m=pattern.exec(inner)!; return rotate([Number(m[1]),Number(m[2])],angle);};
+      const dot=place(/<circle cx="([^"]*)" cy="([^"]*)" r="3"/), name=place(/<text x="([^"]*)" y="([^"]*)"[^>]*>Isolation valve</);
+      const half=drawingTextWidth("Isolation valve",11)/2;
+      expect(Math.abs(dot[0]-name[0])>half+3 || Math.abs(dot[1]-name[1])>5.5+3).toBe(true);
+    }
+  });
+  it("keeps the names in a turned child upright and clear of its symbols",()=>{
+    const closed=system(), f={...closed,doc:displayChild(closed.doc,uses(closed)[0]!,"in-place")};
+    for (const angle of [0,90,180,270] as const) {
+      const turned={...f,doc:{...f.doc,parts:f.doc.parts.map(p=>p.id==="A" ? {...p,angle} : p)}};
+      const text=/<text ([^>]*)>Shutoff<\/text>/.exec(renderSvg(turned))![1]!;
+      const number=(name:string)=>Number(new RegExp(" ?"+name+'="([^"]*)"').exec(text)![1]);
+      const [x,y]=[number("x"),number("y")];
+      if (angle) expect(text).toContain(`transform="rotate(${-angle} ${x} ${y})"`); else expect(text).not.toContain("transform");
+      // On the page the name is above or below a horizontal valve, and beside a vertical one.
+      const [across,down]=rotate([x,y],angle);
+      const beside=angle===90 || angle===270;
+      expect(Math.abs(beside ? across : down)).toBeGreaterThan(beside ? 20 : 10);
+      expect(Math.abs(beside ? down : across)).toBeLessThan(5);
+    }
+  });
+});
 describe("child schematics",()=>{
   it("opens the shipped system with two independent skid states and no drawing problems",()=>{
     const file=load(example), [a,b]=uses(file);

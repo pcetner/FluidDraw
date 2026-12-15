@@ -11,7 +11,7 @@ import { findFluid, partLabel, partNames } from "./names";
 import { endName } from "./references";
 import { allTypes, partType } from "./parts";
 import { compareStates, defaultState, flowRateOf, levelsIn, positionOf } from "./states";
-import { flowRates, rateText } from "./flow-rates";
+import { flowRates, hasFlowRates, rateText } from "./flow-rates";
 import { duration } from "./levels";
 import { controls, partOptions } from "./part-types/fields";
 import { fieldLabel, LINE_FIELDS, partFields } from "./values";
@@ -122,7 +122,7 @@ export function describe(file: Schematic, scope=""): string {
     }
     if (labels) {
       const flow=flowOf(file,state.id), {lines}=flow, idle:string[]=[], uncertain:string[]=[];
-      const known = state.flows || base.flows ? flowRates(file,state.id,flow) : undefined;
+      const known = hasFlowRates(file,state.id) ? flowRates(file,state.id,flow) : undefined;
       out.push("  Flow comes from the pumps, valves, tanks and supplies in this state.");
       for (const {id,from,to} of labels) {
         const rate = known && flowRateOf(states,state.id,id);

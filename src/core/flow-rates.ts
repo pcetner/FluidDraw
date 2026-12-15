@@ -1,10 +1,14 @@
-import { isUse } from "./child-geometry";
+import { childState } from "./child";
+import { hasChildren, isUse } from "./child-geometry";
+import { expanded } from "./child-path";
 import { linesAt, sameEnd } from "./connect";
+import { drawingPrefix } from "./export/drawing";
+import { connectorKey } from "./export/network";
 import type { Schematic } from "./file";
 import type { FlowResult } from "./flow";
-import { builtInType, type End } from "./model";
+import { builtInType, childLink, type End } from "./model";
 import { partType } from "./parts";
-import { flowsIn, positionOf } from "./states";
+import { flowsIn } from "./states";
 import { displayValue, litresPerSecond, readFlowRate, writeValue, type DisplayChoice, type FlowUnit } from "./units";
 
 interface Conflict { id: string; incoming: number; outgoing: number; unit: FlowUnit }
@@ -22,20 +26,31 @@ export function rateText(rate: number, unit: FlowUnit, choice: DisplayChoice = "
   return shown.ok ? shown.value.text : writeValue(value);
 }
 
-/** Balance each open path separately. A newly known rate can complete a path at either end. */
+/** True if the state, or a child drawing in its own state, has an entered rate. */
+export function hasFlowRates(file: Schematic, stateId: string): boolean {
+  return !!flowsIn(file.states,stateId) || file.doc.parts.some(p => isUse(p) && hasFlowRates(p[childLink].copy,childState(p,stateId)));
+}
+
+/** Balance each open path separately. Pipes of a child drawing have IDs such as "A/in". A newly known rate can complete a path at either end. */
 export function flowRates(file: Schematic, stateId: string, flow: FlowResult): FlowRates {
-  const {doc,states} = file;
   const rates: Record<string,number> = Object.create(null), units: Record<string,FlowUnit> = Object.create(null);
   const entered: Record<string,string> = Object.create(null), conflicts: Conflict[] = [];
   const result = {rates,units,entered,conflicts};
   const flowing = (id: string) => flow.lines[id] === "forward" || flow.lines[id] === "backward";
-  for (const [id,text] of Object.entries(flowsIn(states,stateId) ?? {})) {
-    if (!flowing(id)) continue;
-    const {rate,unit} = readFlowRate(text);
-    rates[id] = rate;
-    units[id] = unit;
-    entered[id] = text;
-  }
+  const enter = (prefix: string, {states}: Schematic, state: string) => {
+    for (const [line,text] of Object.entries(flowsIn(states,state) ?? {})) {
+      const id = prefix+line;
+      if (!flowing(id)) continue;
+      const {rate,unit} = readFlowRate(text);
+      rates[id] = rate;
+      units[id] = unit;
+      if (!prefix) entered[id] = text;
+    }
+  };
+  enter("",file,stateId);
+  const settings = {...file.states[0]!.set,...file.states.find(s => s.id === stateId)?.set};
+  const {doc,positions} = hasChildren(file.doc) ? expanded(file.doc,stateId,settings,undefined,
+    {keepConnectors:true,topologyOnly:true,onChild:enter}) : {doc:file.doc,positions:settings};
   if (!Object.keys(rates).length) return result;
 
   interface Pipe { id: string; incoming: boolean }
@@ -61,26 +76,28 @@ export function flowRates(file: Schematic, stateId: string, flow: FlowResult): F
     }
   }
   for (const j of doc.junctions) add(j.id,[{junction:j.id}]);
-  const connectors = new Map<string,string[]>(), vented = new Set<string>();
+  const connectors = new Map<string,string[]>(), vented = new Set<string>(), joined = new Set<string>();
   for (const part of doc.parts) {
-    if (isUse(part)) continue;
     const type = partType(part,doc), builtin = builtInType(part.type,doc);
     if (type.endsPath || builtin === "tank" || builtin === "muffler") continue;
-    if (builtin === "off-page-connector" && part.connectorName) {
-      if (part.parentPort) vented.add(part.connectorName);
-      const ids = connectors.get(part.connectorName);
+    if (builtin === "off-page-connector") {
+      // A connector can be a port of a child drawing. The pipe of the parent then starts at the same place.
+      const outside = part.parentPort && linesAt(doc,{part:part.id,port:"port"}).some(l => drawingPrefix(l.id) !== drawingPrefix(part.id));
+      const name = part.connectorName ? connectorKey(part) : part.id;
+      if (outside) joined.add(name);
+      else if (part.parentPort) vented.add(name);
+      const ids = connectors.get(name);
       if (ids) ids.push(part.id);
-      else connectors.set(part.connectorName,[part.id]);
+      else connectors.set(name,[part.id]);
       continue;
     }
-    const position = positionOf(states,stateId,part,doc)?.position;
-    const current = type.positions?.find(p => p.id === position);
+    const current = type.positions?.find(p => p.id === positions[part.id]) ?? type.positions?.[0];
     if (current?.role === "stop") continue;
     for (const group of current?.paths ?? type.paths ?? [type.ports.map(p => p.name)]) {
       if (group.length > 1) add(part.id,group.map(port => ({part:part.id,port})),type.group === "valves" || builtin === "qd-coupling");
     }
   }
-  for (const [name,ids] of connectors) if (ids.length > 1 && !vented.has(name))
+  for (const [name,ids] of connectors) if ((ids.length > 1 || joined.has(name)) && !vented.has(name))
     add(ids[0]!,ids.map(part => ({part,port:"port"})));
 
   // Deleting the current path lets the other end of a pipe queue it again later.
