@@ -189,7 +189,7 @@ describe("step 4: the new part types in the edits of step 1", () => {
     for (const line of d.lines) expect(routeProblem(lineRoute(d, line)), line.id).toBeUndefined();
   };
 
-  it.each(["solenoid-valve", "check-valve", "relief-valve", "flow-meter", "filter"] as const)("puts a %s into a line", (type) => {
+  it.each(["solenoid-valve", "check-valve", "relief-valve", "pressure-reducing-valve", "flow-meter", "filter"] as const)("puts a %s into a line", (type) => {
     const next = insertPart(withPart(type), "new", "l1", [200, 0], fresh());
     expect(next).toBeDefined();
     const placed = findPart(next!, "new")!;

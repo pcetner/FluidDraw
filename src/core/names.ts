@@ -134,6 +134,7 @@ export const nameStyles: readonly NameStyle[] = [
     letters: {
       ...waterLetters,
       "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
+      "pressure-reducing-valve": "PRV",
       "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
     },
     notes: {},
@@ -159,6 +160,8 @@ export const nameStyles: readonly NameStyle[] = [
       "check-valve": "CK",
       // Clause 4.2 note 14 (a) and Table A.3.2: pressure safety valve, for a relief valve too.
       "relief-valve": "PSV",
+      // ANSI/ISA-5.1-2009 A.9.3(b) gives PCV for a self-actuated pressure control valve.
+      "pressure-reducing-valve": "PCV",
       // Table 4.1: P is pressure, T is temperature, I is indicate. A.13.3: PI and TI are the common usage. A.13.2 recommends PG and TG.
       "pressure-gauge": "PI", "temperature-gauge": "TI",
       // Table 4.1: F is flow, I is indicate. Table A.3.1 allows FI.
@@ -181,6 +184,7 @@ export const nameStyles: readonly NameStyle[] = [
     letters: {
       ...Object.fromEntries(waterParts.map(t => [t.type,"Z"])),
       "pump": "P", "tank": "Z", "ball-valve": "V", "solenoid-valve": "V", "check-valve": "V", "relief-valve": "V",
+      "pressure-reducing-valve": "V",
       "pressure-gauge": "Z", "temperature-gauge": "Z", "flow-meter": "Z", "filter": "Z",
     },
     notes: { "tank": ISO_OTHER, "pressure-gauge": ISO_OTHER, "temperature-gauge": ISO_OTHER, "flow-meter": ISO_OTHER, "filter": ISO_OTHER },

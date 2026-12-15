@@ -23,6 +23,7 @@ import { flowMeter } from "./part-types/flow-meter";
 import { pressureGauge, temperatureGauge } from "./part-types/gauges";
 import { pump } from "./part-types/pump";
 import { reliefValve } from "./part-types/relief-valve";
+import { pressureReducingValve } from "./part-types/pressure-reducing-valve";
 import { solenoidValve } from "./part-types/solenoid-valve";
 import { tank } from "./part-types/tank";
 
@@ -72,7 +73,7 @@ export const groupsOf = (doc?: TypeContext): readonly Group[] =>
 /** The part types, in the order of the parts library. */
 export const partTypes: readonly PartType[] = [
   pump, tank,
-  ballValve, solenoidValve, checkValve, reliefValve,
+  ballValve, solenoidValve, checkValve, reliefValve, pressureReducingValve,
   pressureGauge, temperatureGauge, flowMeter,
   ...instruments, filter, reverseOsmosisUnit, ...fittings,
 ];

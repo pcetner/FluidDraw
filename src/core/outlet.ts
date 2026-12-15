@@ -66,7 +66,7 @@ export function closedBoundary(file: Schematic, pump: Part, state: string): Part
       } else if ((type.group === "valves" || builtin === "qd-coupling") && type.positions?.some((p) => p.id === position && p.role === "stop")) {
         closed.add(part);
       } else if (type.ports.length > 1) {
-        if (builtin === "check-valve" && end.port !== "in") return [];
+        if ((builtin === "check-valve" || builtin === "pressure-reducing-valve") && end.port !== "in") return [];
         for (const port of sharedPorts(type, end.port)) {
           if (port === end.port) continue;
           const exits = leaving(file, {part: part.id, port});

@@ -17,6 +17,7 @@ export const classifications: Readonly<Record<string, Mapping>> = {
   filter: {kind: "equipment", cls: "LiquidFilter"},
   "ball-valve": fitting("BallValve"), "solenoid-valve": fitting("OperatedValve"),
   "check-valve": fitting("CheckValve"), "relief-valve": fitting("SafetyValveOrFitting"),
+  "pressure-reducing-valve": fitting("OperatedValve"),
   "pressure-gauge": instrument("OfflineMeasuringElement"), "temperature-gauge": instrument("OfflineMeasuringElement"),
   "conductivity-sensor": instrument("OfflineMeasuringElement"), "level-transmitter": instrument("Transmitter"),
   "pressure-transducer": instrument("Transmitter"), "flow-meter": fitting("FlowMeasuringElement"),

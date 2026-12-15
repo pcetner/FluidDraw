@@ -55,6 +55,31 @@ for (const [width,height] of [[800,600],[1440,900]]) {
   }
 
   if (width === 1440) {
+    test("Find the regulator, drop it into a water pipe, slide it and heal the pipe", async t => {
+      const pipe = {id:"main",from:{part:"left",port:"in"},to:{part:"right",port:"in"},fluid:"water"};
+      const {page,drag} = await sheet(t,[
+        {id:"left",type:"pipe-cap",at:[-180,0],angle:180},{id:"right",type:"pipe-cap",at:[180,0]}],[pipe]);
+      const tile = page.getByRole("group",{name:"Valves"}).getByRole("button",{name:"Add a pressure reducing valve"});
+      for (const query of ["PRV","pressure regulator","regulator","reducing"]) {
+        await page.locator("#library-search").fill(query);
+        await tile.waitFor();
+      }
+      const start = await tile.boundingBox();
+      await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+      await page.mouse.down();
+      await page.mouse.move(...await page.evaluate(() => window.fluiddraw.toScreen([0,0])),{steps:12});
+      await page.mouse.up();
+      const drawing = () => page.evaluate(() => window.fluiddraw.document());
+      const placed = await drawing(), valve = placed.parts.find(p => p.type === "pressure-reducing-valve");
+      assert.deepEqual(placed.lines.map(l => [l.from,l.to]),[
+        [pipe.from,{part:valve.id,port:"in"}],[{part:valve.id,port:"out"},pipe.to]]);
+      await drag([0,0],[50,0]);
+      assert.deepEqual((await drawing()).parts.find(p => p.id === valve.id).at,[50,0]);
+      await page.keyboard.press("Delete");
+      const {lines} = await drawing();
+      assert.deepEqual(lines.map(l => [l.id,l.from,l.to,l.fluid]),[["main",pipe.from,pipe.to,"water"]]);
+    });
+
     test("Drop a reverse osmosis tile on a pipe, slide it and delete it", async t => {
       const pipe = {id:"main",from:{part:"left",port:"in"},to:{part:"right",port:"in"},fluid:"water"};
       const {page,drag,side} = await sheet(t,[

@@ -166,11 +166,8 @@ export type Shape = ShapeBase & (
 /** A page or a document that shows or describes a symbol. A document that is not on the web has no address. */
 export interface Source { readonly title: string; readonly url?: string }
 
-/**
- * How far a symbol is checked. No symbol is checked against a published
- * standard yet. "own design" is a FluidDraw symbol, which follows no standard.
- */
-export type SymbolStatus = "not checked against the standard" | "own design";
+/** The source comparison for this drawing and edition. */
+export type SymbolStatus = "not checked against the standard" | "compared with ISA-5.1-2009" | "own design";
 
 /** The symbol of a part type in one style. */
 export interface PartSymbol {

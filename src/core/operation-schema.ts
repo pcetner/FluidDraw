@@ -1,5 +1,6 @@
 import { tankSchema } from "./part-geometry";
 import { textPositions } from "./notes";
+import { partTypes } from "./parts";
 import { ANGLES } from "./geometry";
 import { FILE_ID, MAX_COORDINATE, MAX_TITLE } from "./file";
 import { COLOR, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_NAME } from "./names";
@@ -56,7 +57,8 @@ function nullableText(text: Schema<string>) {
 const lineFields = {...fields(LINE_FIELDS), fluid: optional(nullableText(string))};
 const partFields = fields(HOSE_FIELDS);
 const settings = {mirrored:optional(boolean), tank: optional(tankSchema), symbolSize: optional(choice(["normal","small","smallest"])), connectorName: optional(string)};
-const part = {...settings, type: string, angle: optional(angle), name: optional(partName)};
+const partTypeId = defined("partType", textField({examples: partTypes.map(t => t.type)}));
+const part = {...settings, type: partTypeId, angle: optional(angle), name: optional(partName)};
 /** Reuse fields in open operation alternatives and in closed nested records. */
 function commonFields(name: string, fields: Record<string, Schema<unknown>>) {
   editDefinitions[name] = {$anchor: name, properties: object(fields).json.properties};

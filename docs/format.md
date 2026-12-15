@@ -35,6 +35,7 @@ Use `{"op":"layout"}` in an edit to tidy all parts and junctions. Use `{"op":"la
 | solenoid-valve | in, out | closed, open |
 | check-valve | in, out | none |
 | relief-valve | in, out | closed, open |
+| pressure-reducing-valve | in, out | none |
 | pressure-gauge | process | none |
 | temperature-gauge | process | none |
 | flow-meter | in, out | none |
@@ -52,6 +53,8 @@ Use `{"op":"layout"}` in an edit to tidy all parts and junctions. Use `{"op":"la
 | qd-coupling | in, out | connected, disconnected |
 
 ### Water system parts and notes
+
+The pressure reducing valve (`PRV`, or `PCV` in ISA naming) regulates pressure at `out`. Fluid enters at `in`. The valve adjusts itself and has no selectable position.
 
 The reverse osmosis unit fits in a pipe through `RO in` (feed) and `RO out` (permeate). All four ports share one fluid setting. Connect or cap `Reject` and `Flush` to clear their open-port warnings.
 

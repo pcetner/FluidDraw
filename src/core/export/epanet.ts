@@ -13,7 +13,7 @@ export interface SimulationOptions {state?: string; system?: string; units?: Uni
 const scale: Readonly<Record<string, number>> = {mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8, DN: 1, NPS: 25.4};
 const plain = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").trim();
 const number = (n: number) => String(Number(n.toPrecision(12)));
-const valves = new Set(["ball-valve", "solenoid-valve", "relief-valve", "qd-coupling"]);
+const valves = new Set(["ball-valve", "solenoid-valve", "relief-valve", "pressure-reducing-valve", "qd-coupling"]);
 const pipeParts = new Set(["flexible-hose", "check-valve"]);
 const hasLink = (type: string) => type === "pump" || valves.has(type) || pipeParts.has(type);
 
@@ -125,6 +125,7 @@ export function epanet(file: Schematic, options: SimulationOptions = {}) {
     for (const port of partPorts(p, doc)) ports.set(portKey(p.id, port.name), port.at);
   }
   let count = 0, looseEnds = 0;
+  let hasThrottleValve = false;
   for (const l of selected.lines) {
     looseEnds += Number("point" in l.from) + Number("point" in l.to);
     const a = endNode(l.from, l.id, "from"), b = endNode(l.to, l.id, "to");
@@ -155,6 +156,15 @@ export function epanet(file: Schematic, options: SimulationOptions = {}) {
     } else if (valves.has(type)) {
       const comments: string[] = [];
       const diameter = dimension(first?.size ?? second?.size ?? p.size, "size", "valve", comments);
+      if (type === "pressure-reducing-valve") {
+        const setting = metric ? "1 m of head" : "1 psi";
+        comments.push("placeholder outlet pressure " + setting + " and minor loss 0");
+        notes.push(name + " uses a placeholder outlet pressure of " + setting + " and zero minor loss.");
+        sections.VALVES.push(linkRow(id, [a, b, diameter, "PRV", "1", "0"], name, comments));
+        // A fixed OPEN or CLOSED status would disable pressure regulation.
+        continue;
+      }
+      hasThrottleValve = true;
       comments.push("placeholder throttle setting 0 and minor loss 0");
       sections.VALVES.push(linkRow(id, [a, b, diameter, "TCV", "0", "0"], name, comments));
     } else {
@@ -172,7 +182,7 @@ export function epanet(file: Schematic, options: SimulationOptions = {}) {
   if (sections.PIPES.length) notes.push("Pipes have no roughness or minor loss data. The file uses a Hazen-Williams coefficient of 100 and zero minor loss.");
   if (nodes.size) notes.push("Nodes have no elevation. The file uses 0 " + lengthUnit + ". Junction demand is set to zero.");
   if (sections.PUMPS.length) notes.push("Pumps have no pump curve. Each placeholder curve supplies 1 " + lengthUnit + " of head at 1 " + flowUnit + ".");
-  if (sections.VALVES.length) notes.push("Valves and couplings use throttle valves fixed open or closed. The file uses zero loss and omits automatic pressure control.");
+  if (hasThrottleValve) notes.push("Throttle valves represent ball valves, solenoid valves, relief valves and couplings. Their selected positions are fixed and their loss is zero.");
   if (sections.TANKS.length) notes.push("Tanks have no storage dimensions. In " + lengthUnit + ", initial level is 1, minimum level is 0, maximum level is 2, and diameter is 1. Minimum volume is zero.");
   else notes.push("The selected system has no tank or reservoir. Add a water supply before running the simulation.");
   if (file.states.length > 1) notes.push("The file uses only the " + state.name + " state.");

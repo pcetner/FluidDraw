@@ -22,7 +22,7 @@ const inside = (type: PartType, p: Vec): boolean => {
 describe("step 4: the list of part types, styles and groups", () => {
   it("has the built-in part types, each once", () => {
     expect(partTypes.map((type) => type.type)).toEqual([
-      "pump", "tank", "ball-valve", "solenoid-valve", "check-valve", "relief-valve",
+      "pump", "tank", "ball-valve", "solenoid-valve", "check-valve", "relief-valve", "pressure-reducing-valve",
       "pressure-gauge", "temperature-gauge", "flow-meter", "conductivity-sensor", "flow-sensor", "level-transmitter", "pressure-transducer",
       "filter", "reverse-osmosis-unit", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "hose-reel", "qd-coupling",
     ]);
@@ -130,11 +130,11 @@ describe("step 4: the ports and the positions of each part type", () => {
     expect(of("relief-valve")).toEqual([["closed", "stop", undefined], ["open", "go", undefined]]);
     // A solenoid valve has a normal position.
     expect(of("solenoid-valve")).toEqual([["closed", "stop", "NC"], ["open", "go", "NO"]]);
-    for (const id of ["check-valve", "filter", "flow-meter", "temperature-gauge", "tank"] as const) expect(of(id)).toEqual([]);
+    for (const id of ["check-valve", "pressure-reducing-valve", "filter", "flow-meter", "temperature-gauge", "tank"] as const) expect(of(id)).toEqual([]);
   });
 
   it("gives the parts that go into a line two ports in one line, and the gauges one port", () => {
-    for (const id of ["ball-valve", "solenoid-valve", "check-valve", "relief-valve", "flow-meter", "filter", "pump"] as const) {
+    for (const id of ["ball-valve", "solenoid-valve", "check-valve", "relief-valve", "pressure-reducing-valve", "flow-meter", "filter", "pump"] as const) {
       const ports = partType(id).ports;
       expect(ports.map((port) => port.at)).toEqual([[-20, 0], [20, 0]]);
       expect(ports.map((port) => port.direction)).toEqual([[-1, 0], [1, 0]]);
@@ -147,6 +147,20 @@ describe("step 4: the ports and the positions of each part type", () => {
 });
 
 describe("step 4: the symbol of each part type in each style", () => {
+  it.each(STYLE_IDS)("connects the regulator sensing line to the outlet stub in %s, including after a mirror", style => {
+    for (const mirrored of [false, true]) {
+      const type = partType({type: "pressure-reducing-valve", mirrored});
+      const outlet = type.ports.find(port => port.name === "out")!;
+      // The sensing line leaves the actuator and meets the horizontal pipe outside the valve body.
+      const taps = type.symbols[style].shapes.flatMap(shape =>
+        shape.kind === "polyline" && shape.points.some(([, y]) => y !== 0)
+          ? shape.points.filter(([x, y]) => y === 0 && Math.abs(x) > 10) : []);
+      expect(taps).toHaveLength(1);
+      expect(Math.sign(taps[0]![0])).toBe(outlet.direction[0]);
+      expect(Math.abs(taps[0]![0])).toBeLessThan(Math.abs(outlet.at[0]));
+    }
+  });
+
   it.each(cases)("%s in %s: every shape is inside the body", (_id, style, type) => {
     const { shapes } = symbolOf(type, style);
     expect(shapes.length).toBeGreaterThan(0);
@@ -200,8 +214,8 @@ describe("step 4: the symbol of each part type in each style", () => {
       expect(drawn.uses).toBeUndefined();
       return;
     }
-    // No symbol of a standard style claims that it follows the standard.
-    expect(drawn.status).toBe("not checked against the standard");
+    expect(drawn.status).toBe(type.type === "pressure-reducing-valve" && style === "isa"
+      ? "compared with ISA-5.1-2009" : "not checked against the standard");
     if (type.type === "reverse-osmosis-unit") {
       expect(drawn.sources).toEqual([]);
       expect(drawn.note).toContain("general rectangle");

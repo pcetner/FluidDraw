@@ -13,7 +13,7 @@ import { largeDrawing, layoutCases, quality, resultFor, withoutPositions } from 
 const limits: Record<string,[number,number]> = {
   "cooling-loop":[0,0], "drain-mode":[0,1], "filter-skid":[0,4], "heat-exchanger":[0,6], "library-parts":[1,10],
   "pump-loop-bypass":[0,6], "parallel-filters":[0,4], "stacked-tanks":[0,1], "separate-systems":[0,0],
-  "off-page":[0,0], "single-part":[0,0], "random-7":[1,7], "random-41":[1,11], "random-1808":[0,12],
+  "off-page":[0,0], "single-part":[0,0], "random-7":[0,3], "random-41":[3,10], "random-1808":[0,9],
 };
 
 function contents(doc: Document) {

@@ -28,7 +28,7 @@ import { overlaps, throughBodies } from "./clear";
 import { add, connect, cross, edited, load, port } from "./access-fixtures";
 
 it.each([
-  ["reducer","Reducer"], ["flexible-hose","Flexible hose"], ["pipe-cap","Pipe cap"], ["hose-reel","Hose reel"],
+  ["pressure-reducing-valve","Pressure reducing valve"], ["reducer","Reducer"], ["flexible-hose","Flexible hose"], ["pipe-cap","Pipe cap"], ["hose-reel","Hose reel"],
   ["off-page-connector","Off-page connector"], ["qd-coupling","Quick-disconnect coupling"], ["flow-sensor","Flow sensor"],
   ["level-transmitter","Level transmitter"], ["conductivity-sensor","Conductivity sensor"],
   ["pressure-transducer","Pressure transducer"], ["my-reducer","Reducer"], ["red","Pipe cap"],
@@ -163,6 +163,7 @@ it("documents the complete part table and the flow rules for connectors and coup
 it("publishes the tank, note and line fields with the same operation boundaries as the tool", () => {
   const validate = new Ajv2020({strict:false}).compile({...operationsInput,$defs:editDefinitions});
   for (const operation of [
+    add("pressure-reducing-valve",0),connect("p1","out","p2","in"),
     add("reverse-osmosis-unit",0),connect("p1","RO out","p2","RO in"),
     {...add("tank",0),tank:defaultTank}, {op:"configure_part",part:"p1",tank:defaultTank},
     {op:"put_note",note:{id:"n1",kind:"text",at:[0,0],text:"Skid A",layer:"back"}},
@@ -181,6 +182,9 @@ it("reopens the complete water library and checks the stacked tanks and both red
   expect(throughBodies(water.doc)).toEqual([]);
   expect(load(write(water))).toEqual(water);
   const {doc} = water;
+  const regulator = doc.parts.find(p => p.type === "pressure-reducing-valve")!;
+  expect(doc.lines.some(l => l.fluid === "water" && "part" in l.to && l.to.part === regulator.id && l.to.port === "in")).toBe(true);
+  expect(doc.lines.some(l => l.fluid === "water" && "part" in l.from && l.from.part === regulator.id && l.from.port === "out")).toBe(true);
   expect(lineRoute(doc,doc.lines[1]!)).toEqual([[0,-70],[0,-60]]);
   expect(doc.lines.filter(l => [l.from,l.to].some(e => "part" in e && e.part === "p7")).map(l => l.size?.[0]?.value)).toEqual(["2 in","1 in"]);
   expect(doc.parts.find(p => p.type === "hose-reel")!.at).toEqual(portPosition(doc.parts.find(p => p.type === "hose-reel")!,"in",doc));
@@ -222,7 +226,7 @@ it.each([["conductivity-sensor","CE",1],["flow-sensor","FE",2],["level-transmitt
     expect(partType(id,load(write(file)).doc).symbols.custom.shapes).toHaveLength(shapes(id).length+1);
   });
 
-it.each(["flow-sensor","flexible-hose","reducer","hose-reel","qd-coupling"])("%s inserts, slides, mirrors, turns and checks the route on deletion", type => {
+it.each(["pressure-reducing-valve","flow-sensor","flexible-hose","reducer","hose-reel","qd-coupling"])("%s inserts, slides, mirrors, turns and checks the route on deletion", type => {
   let file = edited([add(type,0,60),{op:"connect",from:{point:[-150,0]},to:{point:[150,0]},size:"1 in"},
     {op:"insert_part",part:"p1",line:"l1",at:[0,0]}]);
   expect(file.doc.lines).toHaveLength(2);

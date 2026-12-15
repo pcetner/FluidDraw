@@ -138,6 +138,23 @@ it("maps each built-in and preserves escaped names, types and part values", () =
   checkInp(exportDrawing(file, "epanet").text);
 });
 
+it("exports a self-regulating valve from in to out in either unit system", () => {
+  const file = load(JSON.stringify({format:"fluiddraw",version:1,parts:[
+    {id:"v",type:"pressure-reducing-valve",at:[0,0],mirrored:true,angle:90}],lines:[
+    {id:"down",from:{point:[0,-100]},to:{part:"v",port:"out"},fluid:"water"},
+    {id:"up",from:{part:"v",port:"in"},to:{point:[0,100]},fluid:"water"},
+  ]}));
+  expect(exportDrawing(file, "dexpi").text).toContain('type="Plant/Piping.OperatedValve"');
+  for (const [units, setting] of [["US", "1 psi"], ["metric", "1 m of head"]] as const) {
+    const {text, notes} = exportDrawing(file, "epanet", {units});
+    const data = checkInp(text), pipes = data.get("[PIPES]")!;
+    const [valve] = data.get("[VALVES]")!;
+    expect(valve!.slice(1)).toEqual([pipes[1]![1], pipes[0]![2], units === "US" ? "1" : "25", "PRV", "1", "0"]);
+    expect(data.get("[STATUS]")).toEqual([]);
+    expect(notes).toContain("WPRV-001 uses a placeholder outlet pressure of " + setting + " and zero minor loss.");
+  }
+});
+
 it("writes part details and marked line values into both XML forms", () => {
   const file = drawings.find(([n]) => n.includes("drain-mode"))![1];
   for (const format of ["dexpi", "proteus"] as const) {

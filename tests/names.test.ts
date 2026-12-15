@@ -91,7 +91,7 @@ describe("step 5: the suggested name", () => {
 
   it("has the default letters of the FluidDraw style for every part type", () => {
     expect(Object.fromEntries(partTypes.map((type) => [type.type, lettersOf(DEFAULT_NAMING, type.type)]))).toEqual({
-      "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
+      "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV", "pressure-reducing-valve": "PRV",
       "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL", "reverse-osmosis-unit": "RO",
       "conductivity-sensor": "CE", "flow-sensor": "FE", "level-transmitter": "LT", "pressure-transducer": "PT", "flexible-hose": "FH", "pipe-cap": "PC", "reducer": "RD", "off-page-connector": "OP", "hose-reel": "HR", "qd-coupling": "QD",
     });
@@ -106,6 +106,7 @@ describe("step 5: the suggested name", () => {
     expect(exampleName(NAMES, "flow-meter")).toBe("WFM-001");
     expect(exampleName(naming({ style: "isa" }), "pressure-gauge")).toBe("PI-001");
     expect(exampleName(naming({ style: "isa", area: 2 }), "relief-valve")).toBe("PSV-201");
+    expect(exampleName(naming({ style: "isa", area: 2 }), "pressure-reducing-valve")).toBe("PCV-201");
     expect(exampleName(naming({ style: "iso", area: 1 }), "ball-valve")).toBe("1V1");
     expect(suggestedName("V", naming({ style: "iso" }).naming, 12)).toBe("0V12");
   });

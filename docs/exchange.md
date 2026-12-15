@@ -22,6 +22,7 @@ Class names below apply to both XML formats. `PipingNode` represents a process p
 | Solenoid valve | OperatedValve | Throttle control valve, fixed open or closed |
 | Check valve | CheckValve | Pipe with a check valve from inlet to outlet |
 | Relief valve | SafetyValveOrFitting | Throttle control valve, fixed in the selected position. Pressure does not open it. |
+| Pressure reducing valve | OperatedValve | Active pressure reducing valve (PRV) from inlet to outlet |
 | Pressure gauge | OfflineMeasuringElement | Junction at the process port |
 | Temperature gauge | OfflineMeasuringElement | Junction at the process port |
 | Flow meter | FlowMeasuringElement | Junction joining the two ports |
@@ -42,6 +43,8 @@ Class names below apply to both XML formats. `PipingNode` represents a process p
 Each general item gets a sentence naming the part. For example, “The hose reel WHR-001 was exported as a general item.” A flexible hose has a published `Hose` class. A pipe cap has no direct class in these specifications. A blind flange would imply a particular method of attachment.
 
 ## DEXPI data and graphics
+
+DEXPI 2.0.1 lists no class specific to a pressure reducing regulator. FluidDraw uses `OperatedValve` because the diaphragm actuator operates the valve. The FluidDraw type identifies its pressure reducing function. [DEXPI piping classes](https://dexpi.org/specification/2.0.1/html/models/Plant/Piping/package-index.html)
 
 | Drawing data | XML mapping |
 | --- | --- |
@@ -71,7 +74,7 @@ The first selected line with a length sets the unit system. If no line has a len
 | Length, elevation, tank dimensions and pump head | Feet | Meters |
 | Pipe and valve inside diameter | Inches | Millimeters |
 
-Every drawn water line becomes a pipe between simulation nodes. A link for a hose, check valve or throttle valve uses its inlet line size, then its outlet line size, then its own size. A pipe whose ends reduce to the same node is omitted and listed. Link and node identifiers use short letters and numbers within EPANET's 31-character limit. Comments carry the drawing names. Coordinates locate nodes on the map. Manually placed bends appear in `[VERTICES]`.
+Every drawn water line becomes a pipe between simulation nodes. A hose, valve or coupling uses its inlet line size, then its outlet line size, then its own size. A pipe whose ends reduce to the same node is omitted and listed. Link and node identifiers use short letters and numbers within EPANET's 31-character limit. Comments carry the drawing names. Coordinates locate nodes on the map. Manually placed bends appear in `[VERTICES]`.
 
 ### Simulation placeholders
 
@@ -86,7 +89,8 @@ The file and result list identify assumed values. Missing, zero or unusable pipe
 | Pipe roughness | Hazen-Williams coefficient of 100 |
 | Pipe or valve minor loss | 0 |
 | Pump curve | One design point at 1 unit of flow and 1 unit of head. EPANET constructs a curve from that point. |
-| Valve loss setting | Throttle coefficient of 0. The selected state fixes its status. |
+| Throttle valve loss setting | Throttle coefficient of 0. The selected state fixes its status. |
+| Pressure reducing valve outlet setting | 1 psi in a US file or 1 m of pressure head in a metric file. The valve regulates automatically. |
 | Tank dimensions | Initial level 1, minimum 0, maximum 2 and diameter 1 in the file's length unit. Minimum volume is 0. |
 
 Replace the placeholders with measured or design data before using simulation results. A system with no tank or reservoir needs a water supply before EPANET can solve it. The exporter reports that condition. It does not add a water supply.

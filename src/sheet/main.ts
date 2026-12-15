@@ -79,8 +79,8 @@ function figures(type: PartType, style: StyleId): HTMLElement {
 /** The status, the note and the sources of one symbol. */
 function about(drawn: PartSymbol): HTMLElement {
   const box = element("div", "about");
-  const checked = drawn.status === "own design";
-  box.append(element("p", checked ? "status" : "status unchecked", checked ? "FluidDraw design" : "Not checked against the standard"));
+  const label = drawn.status === "own design" ? "FluidDraw design" : drawn.status[0]!.toUpperCase() + drawn.status.slice(1);
+  box.append(element("p", drawn.status === "not checked against the standard" ? "status unchecked" : "status", label));
   if (drawn.uses) {
     const name = styles.find((style) => style.id === drawn.uses)?.name ?? drawn.uses;
     box.append(element("p", "", `The same drawing as in the ${name} style.`));

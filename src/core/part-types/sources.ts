@@ -1,7 +1,5 @@
-// The pages and documents that the symbols were compared with. FluidDraw was
-// compared with the text of ISA-5.1, without its drawings, and with no copy of
-// ISO 1219. So every symbol has the status "not checked against the standard". No picture from these pages is in FluidDraw: every symbol is
-// drawn again from simple shapes.
+// Sources for the symbol notes. Each part records the edition or guide checked.
+// FluidDraw draws each symbol from simple shapes.
 
 import type { Source } from "../model";
 
@@ -21,6 +19,10 @@ export const hansaFlex: Source = {
 export const tubesInternational: Source = {
   title: "Tubes International: Hydraulic symbols",
   url: "https://www.tubes-international.com/technical-information/hydraulic-symbols/",
+};
+export const schmitter: Source = {
+  title: "Schmitter Hydraulik: Hydraulic components, ISO 1219 symbols, page 17",
+  url: "https://schmitter-hydraulik.de/wp-content/uploads/2026/01/HydraulicComponents_012016_en.pdf#page=17",
 };
 export const machineDesign: Source = {
   title: "Machine Design: What's the difference between hydraulic circuit symbols?",
@@ -49,6 +51,14 @@ export const fluidPower = {
 
 /** Only the text was at hand. The shapes in its tables were missing. */
 export const isaText: Source = { title: "ANSI/ISA-5.1-2009, the text only, without the drawings" };
+export const isaRegulator: Source = {
+  title: "ANSI/ISA-5.1-2009, Table 5.4.3, item 11, external pressure tap",
+  url: "https://learncontrolsystems.com/ISA_Standard_5-1_2009.pdf#page=53",
+};
+export const isaRegulatorTag: Source = {
+  title: "ISA-5.1-1984 (R1992), section 6.6, self-contained pressure reducing regulator tagged PCV",
+  url: "https://catedras.facet.unt.edu.ar/iidpr/wp-content/uploads/sites/86/2016/08/Tema-1-Anexo-Normas-de-Documentacion.pdf#page=35",
+};
 export const projectMaterialsCommon: Source = {
   title: "Projectmaterials: Common P&ID symbols",
   url: "https://blog.projectmaterials.com/quick-answers/epc/common-pid-symbols/",
