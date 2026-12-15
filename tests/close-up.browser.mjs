@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { settledView } from "./settled.mjs";
 
 let browser, server, url;
 before(async () => {
@@ -98,7 +99,7 @@ test("keep the zoom of a very wide drawing with animation off and paste at the v
   await page.getByRole("button",{name:"Collapse Bank"}).click();
   await page.getByRole("button",{name:"Open Bank"}).waitFor();
   assert.equal(await page.evaluate(() => document.querySelector("#sheet").getAnimations().length),0);
-  await page.keyboard.press("f");
+  await page.keyboard.press("f"); await settledView(page);
   const last = await page.locator('[data-part-id="last"]').boundingBox();
   await page.mouse.click(last.x+last.width/2,last.y+last.height/2);
   await page.keyboard.press("Control+c");
