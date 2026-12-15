@@ -30,6 +30,8 @@ export interface NoticeOptions {
   readonly ms?: number;
   /** True for a message about a risk to the work of the user. */
   readonly warn?: boolean;
+  /** Runs once when the message goes away. */
+  readonly closed?: () => void;
 }
 export interface Chrome {
   /** Show a message with its own line. Several can show at the same time. */
@@ -107,7 +109,7 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     node.append(element("span", "", text));
     const ms = options.ms ?? NOTICE_MS;
     let closing = 0;
-    const close = (): void => { window.clearTimeout(closing); node.remove(); };
+    const close = (): void => { window.clearTimeout(closing); if (node.isConnected) { node.remove(); options.closed?.(); } };
     for (const action of actions) {
       const b = button("btn", action.label);
       b.addEventListener("click", () => { close(); action.run(); });

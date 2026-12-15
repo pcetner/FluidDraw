@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schematic } from "../src/core/file";
 import { newSchematic, read, write } from "../src/core/file";
 import type { Host } from "../src/editor/drawings";
-import { Drawings, ago, cleanTitle, downloadState, fileName } from "../src/editor/drawings";
+import { Drawings, ago, cleanTitle, fileName } from "../src/editor/drawings";
 import type { Entry, MemoryStore } from "../src/editor/store";
 import { memoryStore } from "../src/editor/store";
 import { part } from "./helpers";
@@ -559,17 +559,15 @@ describe("step 2: the list of drawings", () => {
     await t.drawings.start();
     t.draw();
     await settle();
-    expect(downloadState(t.drawings.rows()[0]!)).toEqual({ text: "not downloaded yet", warn: true });
+    expect(t.drawings.rows()[0]!.downloaded).toBeNull();
     const file = await t.drawings.file();
     expect(file).toEqual({ id: "d1", name: "Untitled.fluid.json", text: stored(store, "d1").text });
     await t.drawings.downloaded(file!.id, file!.text);
     expect(stored(store, "d1")).toMatchObject({ downloaded: Date.now(), count: 3 });
     expect(stored(store, "d1").text).toBe(file!.text);
-    expect(downloadState(t.drawings.rows()[0]!)).toEqual({ text: "downloaded", warn: false });
     await settle(60_000);
     t.draw();
     await settle();
-    expect(downloadState(t.drawings.rows()[0]!)).toEqual({ text: "changed after the last download", warn: true });
     expect(stored(store, "d1").downloaded).toBeLessThan(stored(store, "d1").modified);
   });
 

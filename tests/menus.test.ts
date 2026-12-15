@@ -7,7 +7,7 @@ import { addLine, moveSegment } from "../src/core/edit";
 import { partTypes } from "../src/core/parts";
 import { App } from "../src/editor/app";
 import { newPart } from "../src/editor/drag-parts";
-import { rowNote } from "../src/editor/drawings";
+import { rowHistory, rowNote } from "../src/editor/drawings";
 import { findTypes } from "../src/editor/library";
 import type { Entry, Item } from "../src/editor/menu-model";
 import { contextMenu, items, mainMenu, selectFor, stateMenu, targetOf } from "../src/editor/menu-model";
@@ -399,12 +399,12 @@ describe("the parts library and the list of drawings", () => {
     expect(findTypes("zzz")).toEqual([]);
   });
 
-  it("says when a drawing changed and when it was downloaded, and warns if a download is due", () => {
+  it("gives the last change and the last download in the help text, and a line only for a drawing that cannot be opened", () => {
     const now = 1_000_000_000_000, minute = 60_000;
     const row = { id: "a", title: "A", open: false, readable: true };
-    expect(rowNote({ ...row, modified: now - 2 * minute, downloaded: null }, now)).toMatchObject({ text: "Changed 2 min ago. Never downloaded.", warn: true });
-    expect(rowNote({ ...row, modified: now - 2 * minute, downloaded: now - 90 * minute }, now)).toMatchObject({ text: "Changed 2 min ago. Last download 1 h ago.", warn: true });
-    expect(rowNote({ ...row, modified: now - 90 * minute, downloaded: now - 5 * minute }, now)).toMatchObject({ text: "Changed 1 h ago. Downloaded 5 min ago.", warn: false });
-    expect(rowNote({ ...row, modified: null, downloaded: null, readable: false }, now)).toMatchObject({ text: "Cannot be opened.", warn: true });
+    expect(rowHistory({ ...row, modified: now - 2 * minute, downloaded: null }, now)).toBe("Changed 2 min ago. Not downloaded.");
+    expect(rowNote({ ...row, modified: now, downloaded: null })).toBeNull();
+    expect(rowHistory({ ...row, modified: now - 90 * minute, downloaded: now - 5 * minute }, now)).toBe("Changed 1 h ago. Downloaded 5 min ago.");
+    expect(rowNote({ ...row, modified: null, downloaded: null, readable: false })).toMatchObject({ text: "Cannot be opened." });
   });
 });

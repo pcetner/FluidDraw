@@ -11,8 +11,8 @@ import { disarm, fit } from "./actions";
 import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
 import { button, byId, element } from "./dom";
-import type { Row } from "./drawings";
-import { Drawings, cleanTitle, rowNote } from "./drawings";
+import type { Removed, Row } from "./drawings";
+import { Drawings, cleanTitle, isEmpty, rowHistory, rowNote } from "./drawings";
 import type { GestureRunner } from "./gesture";
 import { iconButton } from "./icons";
 import type { Menu } from "./overlay-ui";
@@ -144,25 +144,37 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     field.select();
   }
 
+  let deleted: { readonly list: readonly Removed[]; readonly notice: Notice } | null = null;
   async function remove(row: Row): Promise<void> {
     if (row.open) { runner.cancel(); app.cancelPending(); }
     const removed = await drawings.remove(row.id);
     if (!removed) return;
-    chrome.notice(`Deleted "${removed.title}".`, { ms: UNDO_DELETE_MS, action: { label: "Undo", run: () => { void removed.undo(); } } });
+    // Several deletions share one message, and its button puts all of them back.
+    const before = deleted, list = [...before?.list ?? [], removed];
+    before?.notice.close();
+    const group = { list, notice: chrome.notice(list.length === 1 ? `Deleted "${removed.title}".` : `Deleted ${list.length} drawings.`, {
+      ms: UNDO_DELETE_MS, closed: () => { if (deleted === group) deleted = null; },
+      action: { label: "Undo", run: () => { for (const each of [...list].reverse()) void each.undo(); } },
+    }) };
+    deleted = group;
   }
 
-  function rowNode(row: Row, now: number): HTMLElement {
+  function rowNode(row: Row, now: number, only: boolean): HTMLElement {
     const item = element("div", `drawing${row.open ? " on" : ""}`);
     item.dataset.row = row.id;
     const open = button("open", "", row.open ? "This drawing is open" : row.readable ? "Open this drawing" : "This drawing cannot be opened. You can download its stored text.");
     open.setAttribute("role", "menuitem");
     open.dataset.key = `${row.id} open`;
     if (row.open) open.setAttribute("aria-current", "true");
-    const note = rowNote(row, now);
-    const second = element("small", note.warn ? "warn" : "", note.text);
-    second.title = note.help;
-    if (note.warn) second.prepend(element("i", "warn-dot"));
-    open.append(element("span", "name", row.title), second);
+    open.title += " " + rowHistory(row, now);
+    open.append(element("span", "name", row.title));
+    const note = rowNote(row);
+    if (note) {
+      const second = element("small", "warn", note.text);
+      second.title = note.help;
+      second.prepend(element("i", "warn-dot"));
+      open.append(second);
+    }
     open.addEventListener("click", () => {
       menu?.close(true);
       if (!row.open) void drawings.open(row.id);
@@ -191,6 +203,12 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
       });
     }
     action("trash", "Delete", "Delete this drawing. You can undo it for a few seconds.", () => { void remove(row); });
+    // Without this, the page replaces an empty drawing with another empty drawing.
+    if (only && isEmpty(app.file())) {
+      const last = actions.lastElementChild as HTMLButtonElement;
+      last.disabled = true;
+      last.title = "This is the only drawing, and it is empty.";
+    }
     item.append(open, actions);
     return item;
   }
@@ -198,7 +216,8 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
   function fillDrawings(node: HTMLElement): void {
     const now = Date.now();
     const list = element("div", "drawing-list");
-    list.append(...drawings.rows().map((row) => rowNode(row, now)));
+    const rows = drawings.rows();
+    list.append(...rows.map((row) => rowNode(row, now, rows.length === 1)));
     const add = menuLine("New drawing", { icon: "plus" });
     add.addEventListener("click", () => { menu?.close(true); newDrawing(); });
     const open = menuLine("Open file", { icon: "open", keys: keyText("open") });

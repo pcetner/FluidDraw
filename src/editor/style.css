@@ -96,7 +96,7 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 .drawing small.warn{color:var(--ink-2)}
 .drawing small .warn-dot{margin-right:6px;vertical-align:1px}
 /* the actions of a row show over the right end of its title, when the pointer or the focus is in the row.
-   The second line stays free, because it can warn that the drawing was never downloaded. */
+   The second line stays free, because it can say that the drawing cannot be opened. */
 .drawing .acts{position:absolute;right:3px;top:3px;display:flex;border-radius:6px;background:var(--raise);
                box-shadow:-10px 0 8px -2px var(--raise);opacity:0;pointer-events:none}
 .drawing:hover .acts,.drawing:focus-within .acts{opacity:1;pointer-events:auto}

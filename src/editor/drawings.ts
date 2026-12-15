@@ -125,27 +125,17 @@ export function ago(now: number, then: number): string {
   return `on ${new Date(then).toISOString().slice(0, 10)}`;
 }
 
-/** What the list says about the download of a drawing. `warn` is true if a download is due. */
-export function downloadState(row: Row): { readonly text: string; readonly warn: boolean } {
-  if (row.downloaded === null) return { text: "not downloaded yet", warn: true };
-  if (row.modified !== null && row.modified > row.downloaded) return { text: "changed after the last download", warn: true };
-  return { text: "downloaded", warn: false };
+/** What the list says under a drawing that needs attention. */
+export interface RowNote { readonly text: string; readonly help: string }
+
+export function rowNote(row: Row): RowNote | null {
+  return row.readable ? null : { text: "Cannot be opened.", help: "The stored text of this drawing has problems. You can download the text." };
 }
 
-/** The second line of a drawing in the list: its last change and its last download. `warn` is true if a download is due. */
-export interface RowNote { readonly text: string; readonly warn: boolean; readonly help: string }
-
-export function rowNote(row: Row, now: number): RowNote {
-  if (!row.readable) return { text: "Cannot be opened.", warn: true, help: "The stored text of this drawing has problems. You can download the text." };
-  const changed = row.modified !== null ? `Changed ${ago(now, row.modified)}. ` : "";
-  if (row.downloaded === null) {
-    return { text: `${changed}Never downloaded.`, warn: true, help: "This drawing is in this browser only. Download it to keep it as a file." };
-  }
-  const when = ago(now, row.downloaded);
-  if (downloadState(row).warn) {
-    return { text: `${changed}Last download ${when}.`, warn: true, help: "This drawing changed after its last download. Download it to keep the changes as a file." };
-  }
-  return { text: `${changed}Downloaded ${when}.`, warn: false, help: "The downloaded file has the last change." };
+/** When the drawing changed and when it was downloaded, for the help text of its row. */
+export function rowHistory(row: Row, now: number): string {
+  const changed = row.modified !== null ? `Changed ${ago(now, row.modified)}.` : "";
+  return `${changed} ${row.downloaded === null ? "Not downloaded." : `Downloaded ${ago(now, row.downloaded)}.`}`.trim();
 }
 
 const randomId = (): string =>
@@ -162,7 +152,7 @@ function hash(text: string): string {
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
-const isEmpty = (file: Schematic): boolean =>
+export const isEmpty = (file: Schematic): boolean =>
   file.doc.parts.length + file.doc.junctions.length + file.doc.lines.length + (file.doc.notes?.length ?? 0) + file.revisions.length === 0;
 
 export class Drawings {
