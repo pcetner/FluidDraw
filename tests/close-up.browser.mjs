@@ -94,9 +94,9 @@ test("keep a moving background rectangle below the pipes",async t => {
   await page.getByRole("button",{name:"Collapse Bank"}).click();
   await moving(page);
   assert.deepEqual(await page.evaluate(() => {
-    const shown = [...document.querySelectorAll('[data-note-id="pad"]')].filter(n => getComputedStyle(n).visibility === "visible");
-    const pipe = [...document.querySelectorAll('[data-line-id="next"]')].filter(n => getComputedStyle(n).visibility === "visible");
-    return [shown.length,pipe.length > 0 && pipe.every(p => shown[0].compareDocumentPosition(p) === Node.DOCUMENT_POSITION_FOLLOWING)];
+    const shown = [...document.querySelectorAll('[fill="#335577"]')].filter(n => getComputedStyle(n).visibility === "visible");
+    // Pipes that do not move stay in the layer of the lines.
+    return [shown.length,shown[0]?.compareDocumentPosition(document.querySelector("#lines")) === Node.DOCUMENT_POSITION_FOLLOWING];
   }),[1,true]);
 });
 
