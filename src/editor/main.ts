@@ -73,7 +73,7 @@ app.draw(() => {
   app.labels = render(layers, {
     state,childFocus:app.childFocus,replay:app.levelReplay,
     levels:levelsIn(states,state),setLevels:state === states[0]!.id ? undefined : findState(states,state)?.levels,
-    revision: review,
+    revision: review, states: review ? undefined : states,
     doc: shown?.doc ?? app.shown, style: shown?.style ?? app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
     hover: review ? null : app.hover, hoverSection:app.hoverSection, found: app.found, overlay: app.overlay, view: app.view,
     position: (part) => isSectionBox(part) ? sectionPosition(part.id) : shownPosition(states, state, part, shown?.doc ?? app.shown),

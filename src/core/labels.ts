@@ -84,7 +84,7 @@ export function sideBox(body: Rect, side: LabelSide, width: number, height: numb
 }
 
 /** What a text must keep clear of, with what each thing costs when the text covers it. */
-interface Obstacle { readonly box: Rect; readonly cost: number; readonly part?: string; readonly index?: number }
+interface Obstacle { readonly box: Rect; readonly cost: number; readonly part?: string; readonly index?: number; readonly mark?: boolean }
 // No side is clear: a text over a line or a port can still be read, and a text over a symbol or over another text cannot.
 const BODY_COST = 8, TEXT_COST = 8, LINE_COST = 3, PORT_COST = 2;
 
@@ -313,13 +313,14 @@ function noteText(doc: Document) {
   return rows;
 }
 
-export interface CoveredName { part: string; covers: "part" | "pipe" | "port" | "text" }
+export interface CoveredName { part: string; covers: "part" | "pipe" | "port" | "text" | "mark" }
 
 /** Check the final boxes, including capacities. A narrow clearance alone
  * does not mean a name actually covers the pipe or its port. */
-export function coveredNames(doc: Document, labels: readonly Label[], style: StyleId = "custom"): CoveredName[] {
+export function coveredNames(doc: Document, labels: readonly Label[], style: StyleId = "custom", marks: readonly Rect[] = []): CoveredName[] {
   const barriers = gridOf(obstacles(doc,style)), texts = noteText(doc);
   for (const [index,label] of labels.entries()) texts.add({box:label.box,cost:TEXT_COST,index});
+  for (const box of marks) texts.add({box,cost:TEXT_COST,mark:true});
   const result: CoveredName[] = [];
   for (const [index,{part,kind,box}] of labels.entries()) {
     if (kind !== "name") continue;
@@ -329,7 +330,7 @@ export function coveredNames(doc: Document, labels: readonly Label[], style: Sty
     for (const hit of hits) {
       if (hit.index === index) continue;
       if ((hit.cost === LINE_COST || hit.cost === PORT_COST) && !rectsOverlap(box,grow(hit.box,-CLEAR))) continue;
-      const covers = hit.part !== undefined ? "part" : hit.cost === LINE_COST ? "pipe" : hit.cost === PORT_COST ? "port" : "text";
+      const covers = hit.mark ? "mark" : hit.part !== undefined ? "part" : hit.cost === LINE_COST ? "pipe" : hit.cost === PORT_COST ? "port" : "text";
       result.push({part,covers});
       break;
     }
@@ -339,11 +340,12 @@ export function coveredNames(doc: Document, labels: readonly Label[], style: Sty
 
 /** Place names first in document order. A second pass can free a place by
  * moving its blocking names, without starting a chain of further moves. */
-export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: LabelMemory = new Map(), fixed?: readonly Obstacle[]): Label[] {
+export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: LabelMemory = new Map(), fixed?: readonly Obstacle[], marks: readonly Rect[] = []): Label[] {
   if (wanted.length === 0) { memory.clear(); return []; }
   const barriers = gridOf(fixed ?? obstacles(doc)), texts = new BoxGrid();
   const freeNotes = doc.notes?.filter(n => !layoutGroups(doc).owned.has(n.id)) ?? [];
-  const rows = doc.notes?.length ? noteText(doc) : undefined;
+  const rows = doc.notes?.length || marks.length ? noteText(doc) : undefined;
+  for (const box of marks) rows!.add({box,cost:TEXT_COST});
   const places = new Map<string,ReturnType<typeof extraPlaces>>();
   const placed: Label[] = [], items: Obstacle[] = [];
   const retry = new Map<number,Candidate[]>();

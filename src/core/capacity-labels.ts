@@ -91,12 +91,12 @@ function outline(n: DrawingNote): Rect[] {
 
 /** Names and state changes get their usual placement before capacity labels. */
 export function drawingLabels(doc: Document, wanted: Wanted[], style: StyleId, size: number,
-  choice: DisplayChoice = "as typed", memory?: LabelMemory, measure = drawingTextWidth): Label[] {
+  choice: DisplayChoice = "as typed", memory?: LabelMemory, measure = drawingTextWidth, marks: readonly Rect[] = []): Label[] {
   const tanks = doc.parts.filter(p => p.tank?.capacity && p.tank.showCapacity && builtInType(p.type,doc) === "tank");
   if (!tanks.length && !wanted.length) return placeLabels(doc,wanted,memory);
-  const fixed = obstacles(doc,style), labels = placeLabels(doc,wanted,memory,fixed);
+  const fixed = obstacles(doc,style), labels = placeLabels(doc,wanted,memory,fixed,marks);
   if (!tanks.length) return labels;
-  const text = labels.map(l => grow(l.box,3));
+  const text = [...labels.map(l => grow(l.box,3)),...marks];
   for (const n of doc.notes ?? []) {
     if (n.layer === "front" && n.fill !== "none") text.push(noteBounds(n));
     if (n.kind === "line") text.push(grow(noteBounds(n),2+n.weight/2));

@@ -23,6 +23,7 @@ import { shapeAttributes, pointList, upright } from "./symbol-svg";
 import { levelEntry, levelsIn, positionOf } from "./states";
 import { tankInterior, liquidColor } from "./tank-level-geometry";
 import { endLevel } from "./levels";
+import { MARK_R, markPlace, stateMarks } from "./state-marks";
 import type { Level } from "./levels";
 import { stateRef } from "./references";
 import { linesAt, looseEnds } from "./connect";
@@ -164,12 +165,12 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
       shapes.push(element("rect",{x:b.x0-4,y:b.y0-4,width:b.x1-b.x0+8,height:b.y1-b.y0+8,fill:"none",stroke:color("sand"),"stroke-width":3}));
     }
     nodes.push(element("g", {"data-part-path":path,transform: `translate(${part.at.join(" ")}) rotate(${part.angle})`, stroke: color("ink"), "stroke-width": 1.8}, shapes.join("")));
-    if ((placed?.set || levelEntry(state.levels,part.id) !== undefined || info && info.section.members.some(id => Object.hasOwn(state.set,id) || levelEntry(state.levels,id) !== undefined)) && state !== file.states[0]) marks.push(dot([b.x1+3, b.y0-3], 3, color("ink-2"), color("paper"), 1.5));
+    if ((placed?.set || levelEntry(state.levels,part.id) !== undefined || info && info.section.members.some(id => Object.hasOwn(state.set,id) || levelEntry(state.levels,id) !== undefined)) && state !== file.states[0]) marks.push(dot(markPlace(doc,part), MARK_R, color("ink-2"), color("paper"), 1.5));
   }
-  const labels = drawingLabels(doc,wanted,file.style,size,units);
+  const places = stateMarks(doc,file.states), labels = drawingLabels(doc,wanted,file.style,size,units,undefined,undefined,places);
   const rates = !inside && (state.flows || file.states[0]?.flows)
     ? flowRates(file,state.id,flow ?? flowOf(file,state.id)) : undefined;
-  const pipes = rates ? flowLabels(doc,rates.entered,labels,size,units,undefined,file.style).map(l => ({...l,kind:"rate",y:(l.box.y0+l.box.y1)/2})) : [];
+  const pipes = rates ? flowLabels(doc,rates.entered,labels,size,units,undefined,file.style,places).map(l => ({...l,kind:"rate",y:(l.box.y0+l.box.y1)/2})) : [];
   const rows = labels.flatMap(l => labelRows(l).map(row => ({...row,box:l.box,kind:l.kind})));
   for (const {text, box, kind, y} of [...rows,...pipes]) {
     points.push([box.x0, box.y0], [box.x1, box.y1]);

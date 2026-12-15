@@ -45,9 +45,9 @@ function place(pieces: readonly Straight[], width: number, height: number, block
 }
 
 export function flowLabels(doc: Document, entered: Readonly<Record<string,string>>, labels: readonly Label[],
-  size: number, choice: DisplayChoice, measure = drawingTextWidth, style: StyleId = "custom"): FlowLabel[] {
+  size: number, choice: DisplayChoice, measure = drawingTextWidth, style: StyleId = "custom", marks: readonly Rect[] = []): FlowLabel[] {
   if (!Object.keys(entered).length) return [];
-  const blocked = [...obstacles(doc,style).map(o => o.box),...labels.map(l => grow(l.box,3))];
+  const blocked = [...obstacles(doc,style).map(o => o.box),...labels.map(l => grow(l.box,3)),...marks];
   // The routing obstacles follow the centerlines. Include the raised bridges at crossings.
   for (const line of doc.lines) {
     const {straights} = drawnLine(doc,line);

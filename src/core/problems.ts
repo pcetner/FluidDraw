@@ -11,6 +11,7 @@ import { coveredNames, nameSize, wantedNames, type CoveredName } from "./labels"
 import { drawingLabels } from "./capacity-labels";
 import { drawingTextWidth } from "./notes";
 import { fold } from "./section";
+import { stateMarks } from "./state-marks";
 import { partType } from "./parts";
 import { flowRateOf, positionOf } from "./states";
 import { flowOf } from "./flow";
@@ -64,14 +65,14 @@ export function problems(file: Schematic): Problem[] {
 }
 
 // The export uses a fixed size. Reuse the check across state and view changes.
-const checked = new WeakMap<Schematic["doc"],{names: ReadonlyMap<string,string>; style: Schematic["style"]; hits: CoveredName[]}>();
+const checked = new WeakMap<Schematic["doc"],{names: ReadonlyMap<string,string>; style: Schematic["style"]; states: Schematic["states"]; hits: CoveredName[]}>();
 function nameProblems(file: Schematic) {
   const doc = fold(file.doc), names = partNames(file.doc,file), saved = checked.get(doc);
-  if (saved?.names === names && saved.style === file.style) return saved.hits;
-  const size = nameSize(1);
+  if (saved?.names === names && saved.style === file.style && saved.states === file.states) return saved.hits;
+  const size = nameSize(1), marks = stateMarks(doc,file.states);
   const wanted = wantedNames(doc,names,size,drawingTextWidth).filter(w => !isUse(w.part));
-  const hits = wanted.length ? coveredNames(doc,drawingLabels(doc,wanted,file.style,size),file.style) : [];
-  checked.set(doc,{names,style:file.style,hits});
+  const hits = wanted.length ? coveredNames(doc,drawingLabels(doc,wanted,file.style,size,undefined,undefined,undefined,marks),file.style,marks) : [];
+  checked.set(doc,{names,style:file.style,states:file.states,hits});
   return hits;
 }
 
@@ -180,8 +181,8 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
   if (!geometry) return result;
   for (const {part,covers} of nameProblems(file)) {
     const info = partInfo(file,findPart(doc,part)!);
-    const what = covers === "text" ? "other text" : "a "+covers;
-    const move = covers === "part" ? "one of the parts" : covers === "port" ? "the part" : "the part or the "+covers;
+    const what = covers === "text" ? "other text" : covers === "mark" ? "the dot of a part that a state changes" : "a "+covers;
+    const move = covers === "part" || covers === "mark" ? "one of the parts" : covers === "port" ? "the part" : "the part or the "+covers;
     report("covered-name",[info],`The name of ${info.name} covers ${what}. Move ${move} to make room.`);
   }
   const atm = atmospherePsia(doc.atmosphericPressure);

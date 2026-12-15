@@ -4,12 +4,13 @@ import { flowLabels, type FlowLabel } from "../core/flow-labels";
 // Draws the document. A drag preview is a document too, so the preview and
 // the committed drawing use this one function.
 
-import { sectionLayout, sectionSource, isSectionBox, visibleFootprint } from "../core/section";
+import { portName, sectionLayout, sectionSource, isSectionBox, visibleFootprint } from "../core/section";
 import { boxDrawing, openOutline } from "../core/section-drawing";
 import type { PortWays } from "../core/section-ports";
 import { isUse } from "../core/child";
 import { tankInterior, liquidColor } from "../core/tank-level-geometry";
 import type { State } from "../core/states";
+import { MARK_R, markPlace, markStep, stateMarks } from "../core/state-marks";
 import { TankMotion } from "./tank-motion";
 import { childDetails, joinedEndMarks, palette, tankLevelSvg } from "../core/svg";
 import { drawNote, noteHandles } from "../core/notes";
@@ -61,6 +62,8 @@ export interface Scene {
   state?: string;
   levels?: State["levels"];
   setLevels?: State["levels"];
+  /** The states of the drawing. Names keep clear of the dots that these states show. */
+  states?: readonly State[] | undefined;
   replay?: number;
   childFocus?: string;
   revision?: RevisionComparison | null;
@@ -101,7 +104,7 @@ export function fluidColour(fluid: Fluid | undefined): string | null {
 
 // Sizes in screen pixels. They stay the same at every zoom.
 const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10, FALSE_R = 9;
-const SET_MARK_R = 3, SET_MARK_GAP = 3, DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6, FOUND_GAP = 4;
+const DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6, FOUND_GAP = 4;
 
 /** What the last frame leaves for the next one. */
 interface Memory {
@@ -403,8 +406,8 @@ export function render(layers: Layers, scene: Scene): Label[] {
   if (scene.position && !scene.revision) {
     for (const part of doc.parts) {
       if (!scene.position(part)?.set && levelEntry(scene.setLevels,part.id) === undefined) continue;
-      const b = partBounds(part, doc);
-      marks.push(pen.draw("circle", { cx: b.x1 + SET_MARK_GAP * px, cy: b.y0 - SET_MARK_GAP * px, r: SET_MARK_R * px, class: "set-mark" }));
+      const [cx,cy] = markPlace(doc,part,px);
+      marks.push(pen.draw("circle", { cx, cy, r: MARK_R * px, class: "set-mark" }));
     }
   }
   // A thin outline around each selected part.
@@ -430,14 +433,14 @@ export function render(layers: Layers, scene: Scene): Label[] {
   const nameFont = nameSize(view.scale,labelFactor()), changeFont = DIFFER_FONT * px;
   const differing = new Set(differences?.map((d) => d.part.id));
   // The names keep their places while the drawing and the zoom stay the same.
-  const key = [doc,scene.names,scene.style,nameFont,scene.differences ? {} : null];
+  const key = [doc,scene.names,scene.style,nameFont,scene.differences ? {} : null,scene.states,scene.states && markStep(px)];
   let labels = memory.labels?.key.every((v,i) => v === key[i]) ? memory.labels.list : undefined;
   if (!labels) {
     const wanted: Wanted[] = wantedNames(doc, scene.names, nameFont, (text, size) => textWidth(text, size, 400)).filter(w=>!isUse(w.part));
     for (const difference of differences ?? []) {
       wanted.push({ part: difference.part, kind: "change", text: difference.change, width: textWidth(difference.change, changeFont, 600), height: changeFont * LINE_HEIGHT });
     }
-    labels = drawingLabels(doc,wanted,scene.style,nameFont,undefined,memory.sides,textWidth);
+    labels = drawingLabels(doc,wanted,scene.style,nameFont,undefined,memory.sides,textWidth,scene.states && stateMarks(doc,scene.states,markStep(px)));
     memory.labels = {key,list:labels};
   }
   // A mark around each match of Find and its name. The match that the arrow keys chose has a stronger mark.
@@ -463,7 +466,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   if (scene.rates) {
     const units = rateUnits();
     if (memory.rates?.labels !== labels || memory.rates.rates !== scene.rates || memory.rates.units !== units)
-      memory.rates = {labels,rates:scene.rates,units,list:flowLabels(doc,scene.rates.entered,labels,nameFont,units,textWidth,scene.style)};
+      memory.rates = {labels,rates:scene.rates,units,list:flowLabels(doc,scene.rates.entered,labels,nameFont,units,textWidth,scene.style,scene.states && stateMarks(doc,scene.states,markStep(px)))};
     for (const {line,text,box} of memory.rates.list) {
       marks.push(pen.draw("text",{
         x:(box.x0+box.x1)/2,y:(box.y0+box.y1)/2,dy:"0.36em","text-anchor":"middle",
@@ -515,9 +518,10 @@ export function render(layers: Layers, scene: Scene): Label[] {
   if (hovered && partType(hovered,doc).ports.some((port,_i,all) => port.displayName || all.length > 2)) {
     const size = 10 * px;
     const ports = partType(hovered,doc).ports;
+    const section = isSectionBox(hovered) ? sectionSource(doc)?.sections?.find(s => s.id === hovered.id) : undefined;
     for (const [i,{text,box}] of portLabels(doc,hovered,labels,size,textWidth,scene.style).entries()) {
       // A collapsed section already has the names of its named ports in its box.
-      if (isSectionBox(hovered) && text !== ports[i]!.name) continue;
+      if (section && portName(section,ports[i]!.name)) continue;
       const node = svg("text",{class:"name-label hover port-name",x:(box.x0+box.x1)/2,y:(box.y0+box.y1)/2,
         dy:"0.36em","text-anchor":"middle","font-size":size,"stroke-width":3*px});
       node.textContent = text;
