@@ -527,5 +527,5 @@ export function deleteItems(doc: Document, sel: Selection, onJoin?: (join: LineJ
     }),
   };
   const result = cleanUpJunctions(relax(next, [...loosened, ...healed]), touched, onJoin);
-  return sectionSource(doc) ? result : cleanSections(result);
+  return sectionSource(doc) ? result : cleanSections(result,doc);
 }

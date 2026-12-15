@@ -59,6 +59,9 @@ const RETURN_ROOM = 6;
 /** The length of line that leaves a port straight, which a text keeps free. */
 const PORT_REACH = 10;
 
+/** A name in a crowded row moves from its center by this distance at most. */
+const APART = 18;
+
 /** An estimate of the width of a text, for a page that cannot measure it. */
 export const estimateWidth = (text: string, size: number): number => text.length * size * 0.64;
 
@@ -358,6 +361,7 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
   const placed: Label[] = [], items: Obstacle[] = [];
   const retry = new Map<number,Candidate[]>();
   const alternatives = new Map<number,Candidate[]>();
+  const ranks: number[] = [];
   const keys = wanted.map(w => memoryKey(w.part.id,w.kind));
   const previous = memory.size ? keys.map(key => memory.get(key)) : [];
   memory.clear();
@@ -464,6 +468,7 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
     const {part,kind,text} = wanted[i]!, {side,box,rank,lines} = candidate;
     memory.set(keys[i]!,rank<ORDER[kind].length ? side : rank);
     placed[i] = {part:part.id,kind,text,side,box,...(lines && {lines})};
+    ranks[i] = rank;
     items[i] = {box:grow(box,CLEAR),cost:TEXT_COST,index:i};
     texts.add(items[i]!);
   }
@@ -498,6 +503,37 @@ export function placeLabels(doc: Document, wanted: readonly Wanted[], memory: La
       }
     }
     if (items[i] === original) texts.add(original);
+  }
+  // Parts can be too close for centered names in one row. Move the names apart by a small distance.
+  const centered = (k: number, side: LabelSide) => wanted[k]!.kind === "name" && ranks[k]! < ORDER.name.length && placed[k]!.side === side;
+  for (let i=0;i<wanted.length;i++) {
+    const want = wanted[i]!;
+    if (want.kind !== "name" || ranks[i]! < ORDER.name.length && !texts.hit(placed[i]!.box,{moving:[items[i]!]})) continue;
+    for (const side of ["above","below"] as const) {
+      if (want.part.namePosition && want.part.namePosition !== side) continue;
+      const box = sideBox(partBounds(want.part,doc),side,want.width,want.height), hits: Obstacle[] = [];
+      texts.hit(grow(box,CLEAR),{hits,moving:[items[i]!]});
+      if (!hits.length || hits.length > 2 || !hits.every(h => centered(h.index!,side))) continue;
+      // The direction of each neighbor, and the missing space between it and this name.
+      const near = hits.map(h => {
+        const b = placed[h.index!]!.box, apart = (b.x0+b.x1-box.x0-box.x1)/2;
+        return {k:h.index!,way:Math.sign(apart),need:(b.x1-b.x0+box.x1-box.x0)/2+2*CLEAR-Math.abs(apart)};
+      });
+      const [a,b] = near;
+      if (near.some(n => !n.way) || b && a!.way === b.way) continue;
+      // First share the move, then try each name at its center.
+      const own = b ? [0,-b.way*b.need,-a!.way*a!.need] : [-a!.way*a!.need/2,-a!.way*a!.need,0];
+      const row = own.map(x => [{k:i,x},...near.map(n => ({k:n.k,x:n.way*Math.max(0,n.need+n.way*x)}))].map(({k,x}) => ({k,x,side,
+        rank:k === i ? ORDER.name.indexOf(side) : ranks[k]!,box:shiftBox(k === i ? box : placed[k]!.box,[x,0])}))).find(row => row.every(p => {
+        const found: Obstacle[] = [], part = wanted[p.k]!.part;
+        barriers.hit(p.box,{hits:found});
+        return Math.abs(p.x) <= APART && found.every(h => ownFreePort(doc,part,h)) && !texts.hit(p.box,{moving:[items[i]!,...hits]})
+          && !rows?.hit(p.box) && !freeNotes.some(n => noteCoversName(n,p.box));
+      }));
+      if (!row) continue;
+      for (const p of row) { texts.remove(items[p.k]!); put(p.k,p); }
+      break;
+    }
   }
   return placed;
 }

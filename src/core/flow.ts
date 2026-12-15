@@ -27,6 +27,8 @@ interface Tap { reading: Reading; sign: number }
 interface Link {
   id: string;
   kind: "line" | "pump" | "valve";
+  /** A narrow path. The pressure behind it stays low. */
+  narrow?: boolean;
   taps: Tap[];
 }
 interface Branch extends Link { from: string; to: string }
@@ -148,6 +150,12 @@ function network(file: Schematic, state: string) {
       continue;
     }
     if (builtin === "muffler") fixed.set(key(ports[0]!),0);
+    if (builtin === "reverse-osmosis-unit") {
+      // Water only leaves through these two ports. Each is throttled, so units can share one drain pipe.
+      for (const port of ["Reject","Flush"]) branches.push({id:part.id+" "+port,kind:"valve",narrow:true,from:key("RO in"),to:key(port),taps:[]});
+      groups.join(key("RO in"),key("RO out"));
+      continue;
+    }
     for (const path of posPaths ?? type.paths ?? [ports.length ? sharedPorts(type,ports[0]!) : []]) {
       if (path.length<2) continue;
       const first = key(path[0]!);
@@ -189,7 +197,7 @@ function network(file: Schematic, state: string) {
     }
     const measures = branch.kind==="line" ? taps.get(branch.id) ?? [] : branch.taps;
     for (const t of measures) ports.add(t.reading);
-    edges.push({id:branch.id,kind:branch.kind,taps:measures,a:node(branch.from),b:node(branch.to),
+    edges.push({id:branch.id,kind:branch.kind,narrow:branch.narrow,taps:measures,a:node(branch.from),b:node(branch.to),
       weight:weight(branch.id),g:1,active:true,mask:0});
   }
   return {circuits,readings};
@@ -251,7 +259,7 @@ function solve(c: Circuit, rise: number, previous?: number[]): number[] {
 
 function sample(c: Circuit, variation: number, rise: number): boolean {
   for (const e of c.edges) {
-    e.g = variation===0 ? 1 : variation===1 ? e.weight : 1/e.weight;
+    e.g = (variation===0 ? 1 : variation===1 ? e.weight : 1/e.weight)*(e.narrow ? .01 : 1);
     e.active=true;
   }
   let head: number[] | undefined;
