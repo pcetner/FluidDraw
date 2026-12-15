@@ -100,7 +100,14 @@ export function instanceType(base: PartType, part: Instance, original = base): P
         && JSON.stringify(s) === JSON.stringify(original.symbols.custom.shapes[1])))
         .map(s => fitShape(s,base.bounds,body));
     };
-  } else if (builtin === "ball-valve" && part.symbolSize && part.symbolSize !== "normal") {
+  } else if (builtin === "pressure-gauge" && part.symbolSize === "small") {
+    // Scale about the process port so an attached pipe stays in place.
+    const scale = 0.6, stem = ports[0]!.at[1];
+    const shrink = ([x,y]: Vec): Vec => [x*scale, stem + (y-stem)*scale];
+    const [x0,y0] = shrink([bounds.x0,bounds.y0]), [x1,y1] = shrink([bounds.x1,bounds.y1]);
+    bounds = {x0,y0,x1,y1};
+    draw = style => base.symbols[style].shapes.map(s => transformShape(s,shrink,scale));
+  } else if ((builtin === "ball-valve" || builtin === "automated-ball-valve") && part.symbolSize && part.symbolSize !== "normal") {
     const k = part.symbolSize === "small" ? 0.7 : 0.45;
     draw = style => [line([-20,0],[-20*k,0]), line([20*k,0],[20,0]),
       ...base.symbols[style].shapes.map(s => transformShape(s,([x,y]) => [x*k,y*k],k))];

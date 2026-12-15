@@ -191,7 +191,7 @@ export function installSide(app: App, host: SideHost): void {
       normal.append(seg("Normal position", model.normal.map((choice) => ({
         id: choice.id ?? "", label: choice.label, current: choice.current, help: `Normal position: ${choice.label}`,
       })), (id) => setNormalPosition(app, currentParts(), id === "" ? null : id), "normal"));
-      normal.append(element("p", "note", "The position of the hardware with no signal and no power. It is the same in every state."));
+      normal.append(element("p", "note", "The position of the hardware with no signal and no power. It is the same in every system state."));
       out.push(normal);
     }
     return out;
@@ -361,7 +361,7 @@ export function installSide(app: App, host: SideHost): void {
     const title = count === 0 ? "No part changes" : `${count} ${count === 1 ? "part changes" : "parts change"}`;
     const scroll = element("div", "scroll");
     side.append(head(title, `${model.from.name} to ${model.to.name}`, "Stop the comparison (Esc)", () => { endCompare(app); }), scroll);
-    if (count === 0) { scroll.append(section(element("p", "second", "The two states are the same."))); return; }
+    if (count === 0) { scroll.append(section(element("p", "second", "The two system states are the same."))); return; }
     scroll.append(section(rows(...model.differences.map((difference) => {
       const node = button("", "", "Show this part in the middle of the drawing and select it");
       const id = difference.part.id;

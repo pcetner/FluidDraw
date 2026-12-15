@@ -137,7 +137,7 @@ export const nameStyles: readonly NameStyle[] = [
     letters: {
       ...waterLetters,
       "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
-      "pressure-reducing-valve": "PRV",
+      "pressure-reducing-valve": "PRV", "automated-ball-valve": "ABV", "last-chance-filter": "LCF",
       "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
     },
     notes: {},
@@ -154,11 +154,11 @@ export const nameStyles: readonly NameStyle[] = [
     letters: {
       ...waterLetters,
       // Not instruments, so ISA-5.1 has no letters for them. P, TK and F are common equipment letters.
-      "pump": "P", "tank": "TK", "filter": "F",
+      "pump": "P", "tank": "TK", "filter": "F", "last-chance-filter": "LCF",
       // Table 4.1: H is hand, V is valve. Table A.3.2 allows HV. Clause 3.1.21: a hand block valve is not a control valve, so a tag is the choice of the user.
       "ball-valve": "HV",
       // Table 4.1: X is unclassified, V is valve. Table A.3.2 allows XV. Clause 4.2 note 25 and A.13.4 give Y to a solenoid valve that pilots another valve, with the letter of its loop, such as FY.
-      "solenoid-valve": "XV",
+      "solenoid-valve": "XV", "automated-ball-valve": "XV",
       // Clause 3.1.21 leaves a self-actuated check valve out of the control valves. ISA-5.1 has no letters for it.
       "check-valve": "CK",
       // Clause 4.2 note 14 (a) and Table A.3.2: pressure safety valve, for a relief valve too.
@@ -170,7 +170,7 @@ export const nameStyles: readonly NameStyle[] = [
       // Table 4.1: F is flow, I is indicate. Table A.3.1 allows FI.
       "flow-meter": "FI",
     },
-    notes: { ...Object.fromEntries([...fittings,reverseOsmosisUnit,instruments[0]!].map(t => [t.type,NOT_ISA])), "pump": NOT_ISA, "tank": NOT_ISA, "filter": NOT_ISA, "check-valve": NOT_ISA },
+    notes: { ...Object.fromEntries([...fittings,reverseOsmosisUnit,instruments[0]!].map(t => [t.type,NOT_ISA])), "pump": NOT_ISA, "tank": NOT_ISA, "filter": NOT_ISA, "last-chance-filter": NOT_ISA, "check-valve": NOT_ISA },
     form: hyphenForm,
   },
   {
@@ -187,10 +187,10 @@ export const nameStyles: readonly NameStyle[] = [
     letters: {
       ...Object.fromEntries(waterParts.map(t => [t.type,"Z"])),
       "pump": "P", "tank": "Z", "ball-valve": "V", "solenoid-valve": "V", "check-valve": "V", "relief-valve": "V",
-      "pressure-reducing-valve": "V",
+      "pressure-reducing-valve": "V", "automated-ball-valve": "V", "last-chance-filter": "Z",
       "pressure-gauge": "Z", "temperature-gauge": "Z", "flow-meter": "Z", "filter": "Z",
     },
-    notes: { "tank": ISO_OTHER, "pressure-gauge": ISO_OTHER, "temperature-gauge": ISO_OTHER, "flow-meter": ISO_OTHER, "filter": ISO_OTHER },
+    notes: { "tank": ISO_OTHER, "pressure-gauge": ISO_OTHER, "temperature-gauge": ISO_OTHER, "flow-meter": ISO_OTHER, "filter": ISO_OTHER, "last-chance-filter": ISO_OTHER },
     form: (prefix, area, number) => `${area}${prefix}${number}`,
   },
 ];

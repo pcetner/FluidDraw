@@ -133,9 +133,13 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
     else box.append(element("p","note","Give another off-page connector the same name to join the paths."));
   } else if (builtin === "reverse-osmosis-unit") {
     box.append(element("h4","","Ports"),element("p","note",
-      "Feed enters through RO in. Permeate leaves through RO out. In the original orientation, Reject is at the bottom left and Flush is at the bottom right."));
-  } else if (builtin === "ball-valve") {
-    box.append(select("Symbol size",[["normal","Normal"],["small","Small"],["smallest","Smallest"]],part.symbolSize ?? "normal",symbolSize => save({symbolSize})));
+      "Water enters at Feed. Treated water leaves at Product. Reject and Flush have separate connections."));
+  } else if (builtin === "last-chance-filter") {
+    box.append(element("h4","","Ports"),element("p","note","Flow passes from in to out. Connect gauges to the two top ports as needed."));
+  } else if (builtin === "ball-valve" || builtin === "automated-ball-valve" || builtin === "pressure-gauge") {
+    const sizes: [NonNullable<Part["symbolSize"]>,string][] = [["normal","Normal"],["small","Small"]];
+    if (builtin !== "pressure-gauge") sizes.push(["smallest","Smallest"]);
+    box.append(select("Symbol size",sizes,part.symbolSize ?? "normal",symbolSize => save({symbolSize})));
   } else if (builtin === "tank") {
     const tank = () => current()?.tank ?? legacyTank;
     const t = part.tank ?? legacyTank;

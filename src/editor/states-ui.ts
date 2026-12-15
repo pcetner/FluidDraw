@@ -80,11 +80,12 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
   const normal = element("div", "states-row"), comparing = element("div", "states-row");
   const tabList = element("div", "tabs");
   tabList.setAttribute("role", "tablist");
-  tabList.setAttribute("aria-label", "The states of the drawing");
-  const addButton = iconButton("plus", "Add a state. Every part follows the first state until you change it there.");
-  addButton.setAttribute("aria-label", "Add a state");
-  const compareButton = button("tab", "Compare", "Compare two states: see which parts change");
-  normal.append(tabList, addButton, element("i", "bar"), compareButton);
+  const label = element("span", "second", "System state");
+  label.id = "system-state-label";
+  tabList.setAttribute("aria-labelledby", label.id);
+  const addButton = iconButton("plus", "Add a system state");
+  const compareButton = button("tab", "Compare", "Compare two system states");
+  normal.append(label, tabList, addButton, element("i", "bar"), compareButton);
 
   const fromSelect = element("select", "field"), toSelect = element("select", "field");
   fromSelect.title = "The first state of the comparison";
@@ -219,7 +220,7 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
     startRename(added.id, added.drawing);
   });
   compareButton.addEventListener("click", () => {
-    if (!startCompare(app)) app.message("There is only one state. Add a second state with the plus button, then compare the two.");
+    if (!startCompare(app)) app.message("Add a second system state with the plus button to compare two system states.");
   });
   // The wheel moves a long row of tabs sideways.
   tabList.addEventListener("wheel", (e) => {
@@ -239,6 +240,9 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
 
   function drawBar(): void {
     if (app.revisionCompare) { normal.hidden = true; comparing.hidden = true; return; }
+    const caption = app.childPath.length ? "State of the child" : "System state";
+    if (label.textContent !== caption) label.textContent = caption;
+    bar.setAttribute("aria-label", caption);
     const model = comparison(app);
     // The button that had the focus must not keep it when its row goes away.
     const row = model ? normal : comparing;

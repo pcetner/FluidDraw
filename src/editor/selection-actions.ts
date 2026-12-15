@@ -61,7 +61,7 @@ export function connectedParts(doc: Document, names: Names, partId: string): Lin
               found.add(other.id);
               links.push({
                 part: other, label: partLabel(doc, names, other), type: partType(other.type, doc).name,
-                fluid: findFluid(names.fluids, line.fluid ?? partFluid(doc, other)) ?? null, port: port.name,
+                fluid: findFluid(names.fluids, line.fluid ?? partFluid(doc, other)) ?? null, port: port.displayName ?? port.name,
               });
             }
           } else if (isJunctionEnd(end) && !seenJunctions.has(end.junction)) {
@@ -101,7 +101,8 @@ export interface EndInfo {
 function endInfo(doc: Document, names: Names, which: "from" | "to", end: End): EndInfo {
   if (isPortEnd(end)) {
     const part = findPart(doc, end.part);
-    const port=part && isUse(part) ? parentPorts(part[childLink].copy.doc).find(p=>p.id===end.port)?.name : undefined;
+    const port=part && (isUse(part) ? parentPorts(part[childLink].copy.doc).find(p=>p.id===end.port)?.name
+      : partType(part,doc).ports.find(p=>p.name===end.port)?.displayName);
     return { which, text: part ? partLabel(doc, names, part) : "A part that is gone", detail: `Port ${port ?? end.port}`, part: part?.id ?? null, loose: false };
   }
   if (isJunctionEnd(end)) {

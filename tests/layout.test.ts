@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { EscStep } from "../src/editor/layout";
 import {
-  EDGE, ESC_ORDER, LIBRARY_WIDTH, SIDE_WIDTH, TOP_BAR, ZOOM_STEP, centreView, clearOf, escStep, fitRoom, fitView, freeCentre, placeMenu,
+  EDGE, ESC_ORDER, SIDE_WIDTH, TOP_BAR, ZOOM_STEP, centreView, clearOf, escStep, fitRoom, fitView, freeCentre, libraryWidth, placeMenu,
   zoomStep, zoomText,
 } from "../src/editor/layout";
 import { toScreen } from "../src/editor/view";
@@ -15,7 +15,7 @@ describe("the room that Fit leaves", () => {
   it("keeps the drawing clear of the top bar, the library, the properties panel and the states bar", () => {
     const room = fitRoom(wide);
     expect(room.top).toBeGreaterThan(TOP_BAR);
-    expect(room.left).toBeGreaterThan(EDGE + LIBRARY_WIDTH);
+    expect(room.left).toBeGreaterThan(EDGE + libraryWidth(wide.width));
     expect(room.right).toBeGreaterThan(EDGE + SIDE_WIDTH);
     expect(room.bottom).toBeGreaterThanOrEqual(10 + 42 + 10);
   });

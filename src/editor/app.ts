@@ -30,7 +30,7 @@ import { savedDisplay } from "./value-actions";
 /** Marks drawn over the document while the pointer hovers or drags. */
 export interface Overlay {
   readonly guides: readonly { readonly from: Vec; readonly to: Vec }[];
-  readonly portDots: readonly { readonly at: Vec; readonly hot: boolean }[];
+  readonly portDots: readonly { readonly at: Vec; readonly hot: boolean; readonly label?: string }[];
   /** Ports, junctions or loose ends that the gesture will connect to. */
   readonly targets: readonly Vec[];
   /** Lines that the gesture will connect to. */

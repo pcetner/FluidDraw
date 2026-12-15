@@ -22,8 +22,6 @@ const fittingReferences = {
     note:"The concentric reducer stencil tapers symmetrically. DEXPI specifies different nominal sizes at the two ends."},
   "off-page-connector":{sources:[waterSources.offPage,waterSources.connector],
     note:"The flowchart stencil uses a five-sided off-page arrow. DEXPI describes the pipe continuation and its reference. FluidDraw pairs the arrows by name."},
-  "hose-reel":{sources:[waterSources.drum,waterSources.reel],
-    note:"The equipment drawings show a drum and a swivel inlet. The two circles and hose show the route through the reel."},
   "qd-coupling":{sources:[waterSources.fittings,hydraulicsOnline],
     note:"The fitting stencil draws two coupling halves. Page 5 of the hydraulic chart distinguishes a coupling that closes when separated. FluidDraw shows the two positions with a gap and a color change."},
 } satisfies Record<string,Comparison>;
@@ -50,7 +48,9 @@ export const instruments = [
 ];
 
 const roSymbol: PartSymbol = {
-  shapes: [box(-40, -20, 40, 20, "panel"), line([6, 20], [32, -20]), text([-15, 0], "RO", 20)],
+  shapes: [box(-40, -30, 80, 30, "panel"), line([11, 23], [28, 4]), text([20, -14], "RO", 18),
+    text([-24, -3], "Feed", 10), text([57, -3], "Product", 10),
+    text([-7, 13], "Reject", 10), text([42, 13], "Flush", 10)],
   status: "own design", sources: [],
   note: "FluidDraw uses a general rectangle for the unit. The diagonal line represents the membrane.",
 };
@@ -58,12 +58,13 @@ const roStandard: PartSymbol = { ...roSymbol, uses: "custom", status: "not check
 
 export const reverseOsmosisUnit: PartType = {
   type: "reverse-osmosis-unit", name: "Reverse osmosis unit", letters: "RO", group: "treatment",
-  bounds: { x0: -40, y0: -20, x1: 40, y1: 20 },
+  // Keep the original inlet and its upstream clearance when opening an older drawing.
+  bounds: { x0: -40, y0: -30, x1: 80, y1: 30 },
   ports: [
-    { name: "RO in", at: [-40, 0], direction: [-1, 0] },
-    { name: "RO out", at: [40, 0], direction: [1, 0] },
-    { name: "Reject", at: [-30, 20], direction: [0, 1] },
-    { name: "Flush", at: [30, 20], direction: [0, 1] },
+    { name: "RO in", displayName: "Feed", at: [-40, 0], direction: [-1, 0] },
+    { name: "RO out", displayName: "Product", at: [80, 0], direction: [1, 0] },
+    { name: "Reject", at: [-10, 30], direction: [0, 1] },
+    { name: "Flush", at: [50, 30], direction: [0, 1] },
   ],
   symbols: { custom: roSymbol, isa: roStandard, iso1219: roStandard },
 };
@@ -72,6 +73,23 @@ function fitting(type: keyof typeof fittingReferences, name: string, letters: st
   return { type, name, letters, group: "fittings", ports: inlinePorts,
     bounds: { x0: -20, y0: -12, x1: 20, y1: 12 }, symbols: symbols(shapes,standard,fittingReferences[type]), ...extra };
 }
+
+const reelSymbol: PartSymbol = {
+  shapes: [line([-13, 14], [13, 14]), line([-10, 13], [-8, 6]), line([10, 13], [8, 6]),
+    box(-9, -9, 9, 6, "panel"), line([-9, -4], [9, -4]), line([-9, 1], [9, 1]),
+    box(-12, -13, -9, 8, "ink"), box(9, -13, 12, 8, "ink"), line([12, -8], [17, 0], [20, 0])],
+  status: "own design", sources: [],
+  note: "FluidDraw shows the hose wraps between two flanges on a stand. The hose leaves the reel on the right.",
+};
+const reelReference: PartSymbol = { ...reelSymbol, uses: "custom", status: "not checked against the standard",
+  sources: [waterSources.drum, waterSources.reel],
+  note: "The sources show reel equipment. FluidDraw uses its own side view in this style." };
+const hoseReel: PartType = {
+  type: "hose-reel", name: "Hose reel", letters: "HR", group: "fittings",
+  bounds: { x0: -14, y0: -16, x1: 20, y1: 14 },
+  ports: [{name:"in",at:[0,0],direction:[-1,0]},inlinePorts[1]],
+  symbols: { custom: reelSymbol, isa: reelReference, iso1219: reelReference },
+};
 
 export const fittings = [
   fitting("flexible-hose", "Flexible hose", "FH", [{ kind: "path", start: [-20, 0], fill: "none",
@@ -86,12 +104,7 @@ export const fittings = [
     polygon("panel", [-30, -12], [18, -12], [30, 0], [18, 12], [-30, 12]), text([-4, 0], "Link", 10)],
     [line([-30,0],[-24,0]),polygon("panel",[-24,-10],[18,-10],[28,0],[18,10],[-24,10]),text([-3,0],"Link",10)], {
     bounds: { x0: -30, y0: -12, x1: 30, y1: 12 }, ports: [{ name: "port", at: [-30, 0], direction: [-1, 0] }] }),
-  fitting("hose-reel", "Hose reel", "HR", [circle([0, 0], 14, "panel"), circle([0, 0], 5, "none"),
-    line([-14, 0], [0, 0]), { kind: "path", start: [0, -14], fill: "none",
-      steps: [{ to: [11, -2], radius: 18, clockwise: true }, { to: [20, 0], radius: 10, clockwise: false }] }],
-    [circle([0,0],14,"panel"),circle([0,0],10,"none"),circle([0,0],3,"panel"),line([-14,0],[0,0]),line([0,-14],[12,-14],[20,0])], {
-    bounds: { x0: -14, y0: -16, x1: 20, y1: 14 },
-    ports: [{name:"in",at:[0,0],direction:[-1,0]},inlinePorts[1]] }),
+  hoseReel,
   fitting("qd-coupling", "Quick-disconnect coupling", "QD", [
     line([-20, 0], [-12, 0]), line([12, 0], [20, 0]),
     ...only(["connected"], box(-12, -6, 0, 6, "body"), box(0, -6, 12, 6, "body")),

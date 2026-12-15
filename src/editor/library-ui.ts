@@ -89,7 +89,7 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
     const name = own && partTypes.some(t => t.name.toLowerCase() === type.name.toLowerCase()) ? type.name + " (own)" : type.name;
     const node = button("tile", "", `${name}. Drag it onto the drawing. Or click it, then click the drawing.`);
     if (!own && type.type === "pressure-transducer") node.title += " It measures gauge pressure relative to the surrounding air.";
-    node.setAttribute("aria-label", `Add a ${name.toLowerCase()}`);
+    node.setAttribute("aria-label", `Add ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name.toLowerCase()}`);
     node.setAttribute("aria-pressed", "false");
     const picture = svg("svg", { viewBox: viewBox(frameOf(type)), "aria-hidden": "true" });
     node.append(picture, element("span", "", name));

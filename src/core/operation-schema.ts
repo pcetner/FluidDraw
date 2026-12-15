@@ -56,7 +56,9 @@ function nullableText(text: Schema<string>) {
 }
 const lineFields = {...fields(LINE_FIELDS), fluid: optional(nullableText(string))};
 const partFields = fields(HOSE_FIELDS);
-const settings = {mirrored:optional(boolean), tank: optional(tankSchema), symbolSize: optional(choice(["normal","small","smallest"])), connectorName: optional(string)};
+const sizes = choice(["normal","small","smallest"]);
+const symbolSize = optional({...sizes, json:{...sizes.json, description:"Pressure gauges accept normal and small. Ball valves also accept smallest."}});
+const settings = {mirrored:optional(boolean), tank: optional(tankSchema), symbolSize, connectorName: optional(string)};
 const partTypeId = defined("partType", textField({examples: partTypes.map(t => t.type)}));
 const part = {...settings, type: partTypeId, angle: optional(angle), name: optional(partName)};
 /** Reuse fields in open operation alternatives and in closed nested records. */
@@ -149,6 +151,8 @@ const specs = {
   restore_symbol: op("restore_symbol", symbolKey),
   add_part: {
     json: {...sharedOperation("add_part", {type: part.type, angle: part.angle, name: part.name}, settings, partSettings).json,
+      dependentSchemas:{symbolSize:{properties:{type:{enum:["ball-valve","automated-ball-valve","pressure-gauge"]}},
+        if:{properties:{type:{const:"pressure-gauge"}}},then:{properties:{symbolSize:{enum:["normal","small"]}}}}},
       oneOf:[{properties:{at:at.json},not:{required:["from"]}},
         {required:["from"],properties:object(link).json.properties,oneOf:[
           {properties:{from:portEnd.json}}, {properties:{from:tee.json,side:side.json},required:["side"]},

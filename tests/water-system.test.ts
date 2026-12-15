@@ -162,14 +162,18 @@ it("documents the complete part table and the flow rules for connectors and coup
 });
 it("publishes the tank, note and line fields with the same operation boundaries as the tool", () => {
   const validate = new Ajv2020({strict:false}).compile({...operationsInput,$defs:editDefinitions});
+  expect(editDefinitions.partType).toMatchObject({examples:expect.arrayContaining(["last-chance-filter","automated-ball-valve"])});
   for (const operation of [
     add("pressure-reducing-valve",0),connect("p1","out","p2","in"),
+    {...add("automated-ball-valve",0),symbolSize:"small"},add("last-chance-filter",60),connect("p1","b","p2","in"),
     add("reverse-osmosis-unit",0),connect("p1","RO out","p2","RO in"),
+    {...add("pressure-gauge",0),symbolSize:"small"}, {op:"configure_part",part:"p1",symbolSize:"small"},
     {...add("tank",0),tank:defaultTank}, {op:"configure_part",part:"p1",tank:defaultTank},
     {op:"put_note",note:{id:"n1",kind:"text",at:[0,0],text:"Skid A",layer:"back"}},
     {op:"connect",from:{point:[0,0]},to:{point:[20,0]},size:"1 in"},
   ]) expect(validate([operation]),JSON.stringify(validate.errors)).toBe(true);
   for (const operation of [
+    {...add("pressure-gauge",0),symbolSize:"smallest"}, {...add("filter",0),symbolSize:"small"},
     {op:"configure_part",part:"p1",size:"1 in"}, {op:"set_part",part:"p1",tank:defaultTank},
     {op:"put_note",note:{id:"n1",kind:"ellipse",port:"in",at:[0,0]}},
     {op:"connect",from:{point:[0,0]},to:{point:[20,0]},symbolSize:"small"},
@@ -189,6 +193,44 @@ it("reopens the complete water library and checks the stacked tanks and both red
   expect(doc.lines.filter(l => [l.from,l.to].some(e => "part" in e && e.part === "p7")).map(l => l.size?.[0]?.value)).toEqual(["2 in","1 in"]);
   expect(doc.parts.find(p => p.type === "hose-reel")!.at).toEqual(portPosition(doc.parts.find(p => p.type === "hose-reel")!,"in",doc));
   for (const style of styles) expect(renderSvg({...water,style:style.id})).toContain("Skid A");
+});
+
+it("draws the hose reel without circles and keeps both pipe endpoints", () => {
+  const reel = partType("hose-reel");
+  expect(reel.ports.map(p => [p.name,p.at,p.direction])).toEqual([["in",[0,0],[-1,0]],["out",[20,0],[1,0]]]);
+  for (const {id} of styles) expect(reel.symbols[id].shapes.some(s => s.kind === "circle")).toBe(false);
+});
+
+it("reads the connections from an 80 by 40 reverse osmosis unit without warnings", () => {
+  // This is the version 1 layout. The file stores port names and hand-routed bends.
+  const ports = ["RO in","RO out","Reject","Flush"];
+  const caps = [[-60,0,180],[120,-20,0],[-30,100,90],[30,100,90]];
+  const lines = ports.map((name,i) => ({id:"l"+i,from:port("ro",name),to:port("c"+i,"in"),fluid:"water",
+    ...(i === 1 && {bends:[[90,0],[90,-20]]})}));
+  const saved = JSON.stringify({format:"fluiddraw",version:1,parts:[{id:"ro",type:"reverse-osmosis-unit",at:[0,0]},
+    ...caps.map(([x,y,angle],i) => ({id:"c"+i,type:"pipe-cap",at:[x,y],angle}))],lines});
+  const result = read(saved);
+  if (!result.ok) throw new Error(result.problems.join(" "));
+  expect(result.message).toBeUndefined();
+  expect(problems(result.file)).toEqual([]);
+  expect(result.file.doc.lines.map(l => [l.from,l.to])).toEqual(lines.map(l => [l.from,l.to]));
+  expect(result.file.doc.lines[1]!.bends).toEqual([[90,0],[90,-20]]);
+  expect(throughBodies(result.file.doc)).toEqual([]);
+});
+
+it("saves a small pressure gauge and scales every style around its connected port", () => {
+  const file = edited([add("pressure-gauge",0),{op:"connect",from:port("p1","process"),to:{point:[0,90]}},
+    {op:"configure_part",part:"p1",symbolSize:"small"}]);
+  const saved = load(write(file)), gauge = saved.doc.parts[0]!;
+  const normal = partType("pressure-gauge"), small = partType(gauge,saved.doc);
+  expect(gauge.symbolSize).toBe("small");
+  expect(small.ports).toEqual(normal.ports);
+  expect(lineRoute(saved.doc,saved.doc.lines[0]!)).toEqual([[0,20],[0,90]]);
+  expect((small.bounds.y1-small.bounds.y0)/(normal.bounds.y1-normal.bounds.y0)).toBeCloseTo(0.6);
+  for (const {id} of styles) expect(small.symbols[id].shapes).toContainEqual(
+    expect.objectContaining({kind:"circle",centre:[0,8],radius:14*0.6}));
+  expect(operations(file,[{op:"configure_part",part:"p1",symbolSize:"smallest"}]).ok).toBe(false);
+  expect(read(write(file).replace('"symbolSize": "small"','"symbolSize": "smallest"')).ok).toBe(false);
 });
 
 it("joins all four reverse osmosis lines and warns for each open branch", () => {
@@ -213,7 +255,7 @@ it("keeps the port positions and pipe connections when a turned and mirrored RO 
   const saved = load(write(turned));
   expect(saved.doc).toEqual(turned.doc);
   expect(partPorts(saved.doc.parts[0]!,saved.doc).map(p => [p.name,p.at])).toEqual([
-    ["RO in",[0,40]],["RO out",[0,-40]],["Reject",[-20,30]],["Flush",[-20,-30]]]);
+    ["RO in",[-20,40]],["RO out",[-20,-80]],["Reject",[-50,10]],["Flush",[-50,-50]]]);
 });
 
 it.each([["conductivity-sensor","CE",1],["flow-sensor","FE",2],["level-transmitter","LT",1],["pressure-transducer","PT",1]] as const)(
@@ -226,7 +268,7 @@ it.each([["conductivity-sensor","CE",1],["flow-sensor","FE",2],["level-transmitt
     expect(partType(id,load(write(file)).doc).symbols.custom.shapes).toHaveLength(shapes(id).length+1);
   });
 
-it.each(["pressure-reducing-valve","flow-sensor","flexible-hose","reducer","hose-reel","qd-coupling"])("%s inserts, slides, mirrors, turns and checks the route on deletion", type => {
+it.each(["last-chance-filter","automated-ball-valve","pressure-reducing-valve","flow-sensor","flexible-hose","reducer","hose-reel","qd-coupling"])("%s inserts, slides, mirrors, turns and checks the route on deletion", type => {
   let file = edited([add(type,0,60),{op:"connect",from:{point:[-150,0]},to:{point:[150,0]},size:"1 in"},
     {op:"insert_part",part:"p1",line:"l1",at:[0,0]}]);
   expect(file.doc.lines).toHaveLength(2);

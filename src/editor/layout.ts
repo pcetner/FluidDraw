@@ -27,8 +27,9 @@ export interface Bars {
 // The sizes of style.css.
 export const TOP_BAR = 44;
 export const EDGE = 10;
-export const LIBRARY_WIDTH = 212;
-export const NARROW_LIBRARY_WIDTH = 74;
+/** The width of the left panel: 18.5 percent of the window, with a lower and an upper limit. */
+export const libraryWidth = (window: number): number => Math.max(212, Math.min(window*0.185, 320));
+export const NARROW_LIBRARY_WIDTH = 88;
 export const SIDE_WIDTH = 278;
 /** Under this width the library has one column and the states bar sits above the zoom buttons. */
 export const SMALL = 760;
@@ -46,7 +47,7 @@ export function fitRoom(bars: Bars): Room {
   if (bars.hidden) return { left: 40, top: 40, right: 40, bottom: 40 };
   const small = bars.width < SMALL;
   return {
-    left: bars.library ? EDGE + (small ? NARROW_LIBRARY_WIDTH : LIBRARY_WIDTH) + GAP : 26,
+    left: bars.library ? EDGE + (small ? NARROW_LIBRARY_WIDTH : libraryWidth(bars.width)) + GAP : 26,
     top: TOP_BAR + 16,
     right: bars.width < TIGHT && !bars.properties ? 20 : EDGE + SIDE_WIDTH + GAP + 2,
     bottom: small ? 112 : 66,

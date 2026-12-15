@@ -27,7 +27,7 @@
       <p>Drag a symbol from the left to start.</p>
       <div class="buttons">
         <button type="button" class="btn" id="empty-open" title="Open a FluidDraw file from this computer as a new drawing (Ctrl+O)">Open file</button>
-        <button type="button" class="btn" id="empty-sample" title="Open a small cooling loop with two states as a new drawing">Open the sample drawing</button>
+        <button type="button" class="btn" id="empty-sample" title="Open a small cooling loop with two system states as a new drawing">Open the sample drawing</button>
       </div>
     </div>
     <p id="drop-hint" aria-hidden="true">Drop the file to open it as a new drawing</p>
@@ -61,10 +61,9 @@
 
   <aside id="side" class="float" aria-label="Details" hidden></aside>
 
-  <nav id="states" class="float" aria-label="States"></nav>
+  <nav id="states" class="float" aria-label="System state"></nav>
 
-  <div id="view" class="float" role="group" aria-label="Display units and zoom">
-    <button type="button" class="text" id="display-units" aria-haspopup="menu" aria-expanded="false" title="Choose display units">Units as typed</button>
+  <div id="view" class="float" role="group" aria-label="Zoom">
     <button type="button" class="icon" id="zoom-out" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
     <button type="button" class="text" id="zoom-fit" title="Fit the drawing (F)">100%</button>
     <button type="button" class="icon" id="zoom-in" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>

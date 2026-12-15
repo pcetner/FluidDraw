@@ -136,6 +136,7 @@ export interface Rect { readonly x0: number; readonly y0: number; readonly x1: n
 
 export interface Port {
   readonly name: string;
+  readonly displayName?: string;
   /** Position relative to the part position, at angle 0. */
   readonly at: Vec;
   /** Unit vector that points away from the part, at angle 0. */

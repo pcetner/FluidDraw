@@ -7,7 +7,7 @@ import { declaration, xml } from "./xml";
 const rdl = "http://sandbox.dexpi.org/rdl/";
 const identifiers: Readonly<Record<string, number>> = {
   Pump: 327239, Tank: 445139, Nozzle: 415214, BallValve: 416654, OperatedValve: 11141590, CheckValve: 292229,
-  Hose: 302174, PipeReducer: 416294, PipeCoupling: 415664, PipeTee: 427724, Transmitter: 267929,
+  Strainer: 422504, Hose: 302174, PipeReducer: 416294, PipeCoupling: 415664, PipeTee: 427724, Transmitter: 267929,
   PipingNetworkSystem: 270359, PipingNetworkSegment: 267704,
 };
 const classified = (ID: string, cls: string) => ({ID, ComponentClass: cls, ComponentClassURI:

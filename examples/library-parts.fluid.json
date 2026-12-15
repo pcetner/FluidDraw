@@ -12,15 +12,19 @@
     {"id": "p7", "type": "reducer", "at": [200, 0]},
     {"id": "p8", "type": "flexible-hose", "at": [280, 0], "length": {"value": "12 ft", "marks": ["measured"]}},
     {"id": "p9", "type": "qd-coupling", "at": [370, 0]},
-    {"id": "p10", "type": "off-page-connector", "at": [630, 0], "connectorName": "To skid B"},
-    {"id": "p11", "type": "off-page-connector", "at": [630, 110], "connectorName": "To skid B"},
+    {"id": "p10", "type": "off-page-connector", "at": [730, 0], "connectorName": "To skid B"},
+    {"id": "p11", "type": "off-page-connector", "at": [610, 130], "connectorName": "To skid B"},
     {"id": "p12", "type": "hose-reel", "at": [320, 110], "angle": 180},
     {"id": "p13", "type": "ball-valve", "at": [200, 110], "angle": 180, "symbolSize": "smallest"},
     {"id": "p14", "type": "pipe-cap", "at": [90, 110], "angle": 180},
     {"id": "p15", "type": "reverse-osmosis-unit", "at": [490, 0]},
-    {"id": "p16", "type": "pipe-cap", "at": [460, 80], "angle": 90},
-    {"id": "p17", "type": "pipe-cap", "at": [520, 80], "angle": 90},
-    {"id": "p18", "type": "pressure-reducing-valve", "at": [420, 0]}
+    {"id": "p16", "type": "pipe-cap", "at": [480, 80], "angle": 90},
+    {"id": "p17", "type": "pipe-cap", "at": [540, 80], "angle": 90},
+    {"id": "p18", "type": "pressure-reducing-valve", "at": [420, 0]},
+    {"id": "p19", "type": "last-chance-filter", "at": [630, 0]},
+    {"id": "p20", "type": "automated-ball-valve", "at": [410, 110], "angle": 180, "normal": "open"},
+    {"id": "p21", "type": "pressure-gauge", "at": [610, -60]},
+    {"id": "p22", "type": "pressure-gauge", "at": [650, -60]}
   ],
   "lines": [
     {"id": "l1", "from": {"part": "p3", "port": "process"}, "to": {"part": "p1", "port": "level"}, "fluid": "water"},
@@ -32,17 +36,21 @@
     {"id": "l7", "from": {"part": "p7", "port": "out"}, "to": {"part": "p8", "port": "in"}, "fluid": "water", "size": "1 in"},
     {"id": "l8", "from": {"part": "p8", "port": "out"}, "to": {"part": "p9", "port": "in"}, "fluid": "water", "size": "1 in"},
     {"id": "l9", "from": {"part": "p9", "port": "out"}, "to": {"part": "p18", "port": "in"}, "fluid": "water", "size": "1 in"},
-    {"id": "l10", "from": {"part": "p11", "port": "port"}, "to": {"part": "p12", "port": "in"}, "fluid": "water", "size": "1 in"},
+    {"id": "l10", "from": {"part": "p11", "port": "port"}, "to": {"part": "p20", "port": "a"}, "fluid": "water", "size": "1 in"},
     {"id": "l11", "from": {"part": "p12", "port": "out"}, "to": {"part": "p13", "port": "a"}, "fluid": "water", "size": "1 in"},
     {"id": "l12", "from": {"part": "p13", "port": "b"}, "to": {"part": "p14", "port": "in"}, "fluid": "water", "size": "1 in"},
-    {"id": "l13", "from": {"part": "p15", "port": "RO out"}, "to": {"part": "p10", "port": "port"}, "fluid": "water", "size": "1 in"},
+    {"id": "l13", "from": {"part": "p15", "port": "RO out"}, "to": {"part": "p19", "port": "in"}, "fluid": "water", "size": "1 in"},
     {"id": "l14", "from": {"part": "p15", "port": "Reject"}, "to": {"part": "p16", "port": "in"}, "fluid": "water"},
     {"id": "l15", "from": {"part": "p15", "port": "Flush"}, "to": {"part": "p17", "port": "in"}, "fluid": "water"},
-    {"id": "l16", "from": {"part": "p18", "port": "out"}, "to": {"part": "p15", "port": "RO in"}, "fluid": "water", "size": "1 in"}
+    {"id": "l16", "from": {"part": "p18", "port": "out"}, "to": {"part": "p15", "port": "RO in"}, "fluid": "water", "size": "1 in"},
+    {"id": "l17", "from": {"part": "p19", "port": "out"}, "to": {"part": "p10", "port": "port"}, "fluid": "water", "size": "1 in"},
+    {"id": "l18", "from": {"part": "p20", "port": "b"}, "to": {"part": "p12", "port": "in"}, "fluid": "water", "size": "1 in"},
+    {"id": "l19", "from": {"part": "p19", "port": "inlet gauge"}, "to": {"part": "p21", "port": "process"}, "fluid": "water"},
+    {"id": "l20", "from": {"part": "p19", "port": "outlet gauge"}, "to": {"part": "p22", "port": "process"}, "fluid": "water"}
   ],
   "states": [
-    {"id": "s1", "name": "Default State", "set": {"p9": "connected", "p13": "open"}},
-    {"id": "s2", "name": "Hose removed", "set": {"p9": "disconnected"}}
+    {"id": "s1", "name": "Default State", "set": {"p9": "connected", "p13": "open", "p20": "open"}},
+    {"id": "s2", "name": "Hose removed", "set": {"p9": "disconnected", "p20": "closed"}}
   ],
   "drawingNotes": [
     {"id": "n1", "kind": "text", "at": [-130, -210], "width": 85, "height": 32, "text": "Skid A", "layer": "back"}

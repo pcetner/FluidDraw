@@ -17,6 +17,8 @@ import { instanceType } from "./part-geometry";
 import type { Instance } from "./part-geometry";
 import { instruments, fittings, reverseOsmosisUnit } from "./part-types/water-system";
 import type { TypeContext, TypeLibrary, GroupId, PartSymbol, PartType, PartTypeId, Position, StyleId } from "./model";
+import { automatedBallValve } from "./part-types/automated-ball-valve";
+import { lastChanceFilter } from "./part-types/last-chance-filter";
 import { ballValve } from "./part-types/ball-valve";
 import { checkValve } from "./part-types/check-valve";
 import { filter } from "./part-types/filter";
@@ -29,6 +31,8 @@ import { solenoidValve } from "./part-types/solenoid-valve";
 import { tank } from "./part-types/tank";
 
 const searchWords: Record<string, string> = {
+  "last-chance-filter": "wye strainer y strainer Y-strainer last chance",
+  "automated-ball-valve": "actuated valve automatic valve motor valve AV",
   "reverse-osmosis-unit": "membrane",
   "conductivity-sensor": "conductance water quality probe",
   "pressure-reducing-valve": "PRV PCV pressure regulator",
@@ -86,9 +90,9 @@ export const groupsOf = (doc?: TypeContext): readonly Group[] =>
 /** The part types, in the order of the parts library. */
 export const partTypes: readonly PartType[] = [
   pump, tank,
-  ballValve, solenoidValve, checkValve, reliefValve, pressureReducingValve,
+  ballValve, automatedBallValve, solenoidValve, checkValve, reliefValve, pressureReducingValve,
   pressureGauge, temperatureGauge, flowMeter,
-  ...instruments, filter, reverseOsmosisUnit, ...fittings,
+  ...instruments, filter, lastChanceFilter, reverseOsmosisUnit, ...fittings,
 ];
 
 const catalog = (list: readonly PartType[]) => ({ list, byId: new Map(list.map((t) => [t.type, t])) });

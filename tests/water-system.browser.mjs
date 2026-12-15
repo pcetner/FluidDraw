@@ -49,20 +49,121 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       const dir = process.env.FLUIDDRAW_REVIEW_DIR;
       if (!dir) return;
       await mkdir(dir,{recursive:true});
-      await page.screenshot({path:join(dir,name+"-"+width+".png")});
+      await page.locator("#toast").waitFor({state:"hidden",timeout:12000});
+      await page.mouse.move(0,0);
+      await page.screenshot({path:join(dir,name+"-"+width+".png"),animations:"disabled"});
     };
     return {page,click,drag,shot,side:page.locator("#side")};
   }
 
+  async function lightTheme(page) {
+    await page.locator("#brand").click();
+    await page.getByRole("menuitem",{name:"Light theme"}).click();
+  }
+
+  if (width === 800) test("Keep the system state label visible while the tabs scroll", async t => {
+    const states = Array.from({length:14},(_,i) => ({id:"s"+i,name:"Cleaning cycle "+(i+1),set:{}}));
+    const {page,shot} = await sheet(t,[tank],[],{states});
+    await page.waitForFunction(()=>window.fluiddraw.states().length===14);
+    const bar = page.getByRole("navigation",{name:"System state",exact:true});
+    const tabs = bar.getByRole("tablist",{name:"System state",exact:true});
+    const label = bar.getByText("System state",{exact:true});
+    const before = await label.boundingBox();
+    assert.ok(before && before.x >= 0 && before.y+before.height <= 600);
+    assert.equal(await bar.getByRole("button",{name:"Add a system state"}).getAttribute("title"),"Add a system state");
+    assert.equal(await bar.getByRole("button",{name:"Compare"}).getAttribute("title"),"Compare two system states");
+    await tabs.getByRole("tab").last().click();
+    assert.ok(await tabs.evaluate(el => el.scrollLeft > 0));
+    assert.deepEqual(await label.boundingBox(),before);
+    const labelRight = await label.evaluate(el => {const r=document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right;});
+    assert.ok(labelRight < (await tabs.boundingBox()).x);
+    for (const name of ["Add a system state","Compare"]) {
+      const rect = await bar.getByRole("button",{name}).boundingBox();
+      assert.ok(rect.x >= before.x+before.width && rect.x+rect.width <= 800);
+    }
+    await page.waitForFunction(()=>window.fluiddraw.stateId()==="s13");
+    await shot("system-state-dark");
+    await lightTheme(page);
+    await shot("system-state-light");
+    await bar.getByRole("button",{name:"Compare"}).click();
+    await bar.getByRole("button",{name:"Done"}).click();
+    await tabs.waitFor();
+  });
+
   if (width === 1440) {
-    test("Find the regulator, drop it into a water pipe, slide it and heal the pipe", async t => {
+    test("Read the reverse osmosis ports at every turn and reflection", async t => {
+      const units = [false,true].flatMap((mirrored,row) => [0,90,180,270].map((angle,col) => ({
+        type:"reverse-osmosis-unit",id:"ro"+row+col,angle,mirrored,name:angle+" degrees"+(mirrored?" mirrored":""),
+        at:[col*160,row*180]})));
+      const {page,shot} = await sheet(t,units);
+      await page.waitForFunction(()=>document.querySelectorAll("#parts .symbol text").length===40);
+      await page.evaluate(() => document.fonts.ready);
+      const issues = await page.locator("#parts .symbol").evaluateAll(symbols => symbols.flatMap(symbol => {
+        const body = symbol.querySelector("polygon").getBoundingClientRect();
+        const boxes = [symbol.querySelector("polyline").getBoundingClientRect()];
+        return [...symbol.querySelectorAll("text")].flatMap(node => {
+          const {a,b,c,d} = node.getScreenCTM(), box = node.getBoundingClientRect();
+          const clear = boxes.every(r => r.right < box.left || box.right < r.left || r.bottom < box.top || box.bottom < r.top);
+          boxes.push(box);
+          return clear && box.left>body.left && box.right<body.right && box.top>body.top && box.bottom<body.bottom
+            && a>0 && d>0 && Math.abs(b)<1e-6 && Math.abs(c)<1e-6 ? [] : [node.textContent+" at "+symbol.parentElement.getAttribute("transform")];
+        });
+      }));
+      assert.deepEqual(issues,[]);
+      for (const [x,name] of [[-40,"Feed"],[80,"Product"]]) {
+        await page.mouse.move(...await page.evaluate(x=>window.fluiddraw.toScreen([x,0]),x));
+        assert.equal(await page.locator("#marks .hot title").textContent(),name);
+      }
+      await page.mouse.move(0,0);
+      await shot("reverse-osmosis-dark");
+      await lightTheme(page);
+      await shot("reverse-osmosis-light");
+    });
+
+    test("Size pressure gauges on both sides of a filter and reopen the drawing", async t => {
+      const {page,click,side,shot} = await sheet(t,[
+        {id:"filter",type:"filter",at:[0,0]},
+        {id:"a",type:"pressure-gauge",name:"Inlet pressure",at:[-60,-50]},
+        {id:"b",type:"pressure-gauge",name:"Outlet pressure",at:[60,-50],symbolSize:"small"}],
+        [{id:"inlet",from:{point:[-150,0]},to:{junction:"left"}},
+         {id:"feed",from:{junction:"left"},to:{part:"filter",port:"in"}},
+         {id:"out",from:{part:"filter",port:"out"},to:{junction:"right"}},
+         {id:"outlet",from:{junction:"right"},to:{point:[150,0]}},
+         {id:"tapA",from:{junction:"left"},to:{part:"a",port:"process"}},
+         {id:"tapB",from:{junction:"right"},to:{part:"b",port:"process"}}],
+        {junctions:[{id:"left",at:[-60,0]},{id:"right",at:[60,0]}]});
+      await click([-60,-50]);
+      const size = side.getByLabel("Symbol size");
+      await size.waitFor();
+      assert.deepEqual(await size.locator("option").allTextContents(),["Normal","Small"]);
+      await size.selectOption("small");
+      await page.waitForFunction(()=>window.fluiddraw.document().parts.find(p=>p.id==="a").symbolSize==="small");
+      await page.waitForFunction(()=>document.querySelectorAll('#parts .symbol circle[r="8.4"]').length===2);
+      await shot("small-gauges-dark");
+      await lightTheme(page);
+      await shot("small-gauges-light");
+      await page.reload();
+      await page.waitForFunction(()=>window.fluiddraw?.document().parts.filter(p=>p.symbolSize==="small").length===2);
+    });
+
+    for (const [type,group,label,queries,inlet,outlet] of [
+      ["pressure-reducing-valve","Valves","Add a pressure reducing valve",["PRV","pressure regulator","regulator","reducing"],"in","out"],
+      ["automated-ball-valve","Valves","Add an automated ball valve",["ABV","actuated valve","automatic valve","motor valve","AV"],"a","b"],
+      ["last-chance-filter","Treatment","Add a last chance filter",["LCF","wye strainer","y strainer","Y-strainer","last chance"],"in","out"],
+    ]) test("Find "+type+", drop it into a water pipe, slide it and heal the pipe", async t => {
       const pipe = {id:"main",from:{part:"left",port:"in"},to:{part:"right",port:"in"},fluid:"water"};
       const {page,drag} = await sheet(t,[
         {id:"left",type:"pipe-cap",at:[-180,0],angle:180},{id:"right",type:"pipe-cap",at:[180,0]}],[pipe]);
-      const tile = page.getByRole("group",{name:"Valves"}).getByRole("button",{name:"Add a pressure reducing valve"});
-      for (const query of ["PRV","pressure regulator","regulator","reducing"]) {
+      const tile = page.getByRole("group",{name:group}).getByRole("button",{name:label});
+      for (const query of queries) {
         await page.locator("#library-search").fill(query);
         await tile.waitFor();
+      }
+      if (type === "last-chance-filter") assert.equal(await tile.locator("svg polyline.dash").count(),1);
+      if (type === "automated-ball-valve") {
+        assert.equal(await tile.locator("svg polygon").count(),3);
+        assert.equal(await tile.locator("svg polyline").count(),1);
+        assert.equal(await tile.locator("svg circle").count(),1);
       }
       const start = await tile.boundingBox();
       await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
@@ -70,11 +171,11 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       await page.mouse.move(...await page.evaluate(() => window.fluiddraw.toScreen([0,0])),{steps:12});
       await page.mouse.up();
       const drawing = () => page.evaluate(() => window.fluiddraw.document());
-      const placed = await drawing(), valve = placed.parts.find(p => p.type === "pressure-reducing-valve");
+      const placed = await drawing(), part = placed.parts.find(p => p.type === type);
       assert.deepEqual(placed.lines.map(l => [l.from,l.to]),[
-        [pipe.from,{part:valve.id,port:"in"}],[{part:valve.id,port:"out"},pipe.to]]);
+        [pipe.from,{part:part.id,port:inlet}],[{part:part.id,port:outlet},pipe.to]]);
       await drag([0,0],[50,0]);
-      assert.deepEqual((await drawing()).parts.find(p => p.id === valve.id).at,[50,0]);
+      assert.deepEqual((await drawing()).parts.find(p => p.id === part.id).at,[50,0]);
       await page.keyboard.press("Delete");
       const {lines} = await drawing();
       assert.deepEqual(lines.map(l => [l.id,l.from,l.to,l.fluid]),[["main",pipe.from,pipe.to,"water"]]);
@@ -89,20 +190,20 @@ for (const [width,height] of [[800,600],[1440,900]]) {
         await page.locator("#library-search").fill(query);
         await tile.waitFor();
       }
-      assert.equal(await tile.locator("svg text").textContent(),"RO");
+      assert.deepEqual(await tile.locator("svg text").allTextContents(),["RO","Feed","Product","Reject","Flush"]);
       assert.equal(await tile.locator("svg polygon, svg polyline").count(),2);
       const start = await tile.boundingBox();
       await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
       await page.mouse.down();
       await page.mouse.move(...await page.evaluate(() => window.fluiddraw.toScreen([0,0])),{steps:12});
       await page.mouse.up();
-      await side.getByText(/Feed enters through RO in/).waitFor();
+      await side.getByText(/Water enters at Feed/).waitFor();
       const drawing = () => page.evaluate(() => window.fluiddraw.document());
       const unit = (await drawing()).parts.find(p => p.type === "reverse-osmosis-unit");
       assert.deepEqual((await drawing()).lines.map(l => [l.from,l.to]),[
         [pipe.from,{part:unit.id,port:"RO in"}],[{part:unit.id,port:"RO out"},pipe.to]]);
       await drag([0,0],[50,0]);
-      assert.deepEqual((await drawing()).parts.find(p => p.id === unit.id).at,[50,0]);
+      assert.deepEqual((await drawing()).parts.find(p => p.id === unit.id).at,[unit.at[0]+50,unit.at[1]]);
       await page.keyboard.press("Delete");
       const healed = (await drawing()).lines;
       assert.equal(healed.length,1);
@@ -113,10 +214,10 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       await side.getByRole("button",{name:/Mirror the part/}).click();
       await page.waitForFunction(() => window.fluiddraw.document().parts.some(p => p.angle === 90 && p.mirrored));
       const letters = page.locator("#parts .selected text");
-      const upright = await letters.evaluate(node => {
+      const upright = await letters.evaluateAll(nodes => nodes.every(node => {
         const {a,b,c,d} = node.getScreenCTM();
         return a > 0 && d > 0 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6;
-      });
+      }));
       assert.ok(upright,"RO must read upright after a turn and mirror.");
     });
 
@@ -210,7 +311,9 @@ for (const [width,height] of [[800,600],[1440,900]]) {
 
     await side.getByRole("button",{name:"Close (Esc)"}).click();
     await side.waitFor({state:"hidden"});
-    const midpoint = await page.locator("#lines polyline.line").evaluate(node => {
+    // Read the line in one step, because a redraw can replace it.
+    const midpoint = await page.evaluate(() => {
+      const node = document.querySelector("#lines polyline.line");
       const point = node.getPointAtLength(node.getTotalLength()/2);
       return [point.x,point.y];
     });

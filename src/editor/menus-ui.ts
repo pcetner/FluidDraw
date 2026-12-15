@@ -21,7 +21,7 @@ import { freeCentre } from "./layout";
 import type { Target } from "./menu-model";
 import { SHORTCUTS, SYMBOL_SHORTCUTS, contextMenu, mainMenu, selectFor, targetOf } from "./menu-model";
 import { fillMenu, menuLine, openMenu, openWindow } from "./overlay-ui";
-import { chooseDisplay, copyTo, DISPLAY_CHOICES, endCopy } from "./value-actions";
+import { copyTo, endCopy } from "./value-actions";
 import { lineEnds, middleOf } from "./selection-actions";
 import type { StatesUi } from "./states-ui";
 import { openSettings } from "./settings-ui";
@@ -37,20 +37,6 @@ export interface MenusUi {
 }
 
 export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files: FilesUi, states: StatesUi): MenusUi {
-  const units = byId("display-units");
-  units.addEventListener("click", () => openMenu({
-    anchor: units, side: "above", width: 210, label: "Display units",
-    fill(node, menu) {
-      for (const choice of DISPLAY_CHOICES) {
-        const item = menuLine(choice.label);
-        item.setAttribute("role", "menuitemradio");
-        item.setAttribute("aria-checked", String(app.displayUnits === choice.id));
-        item.addEventListener("click", () => { chooseDisplay(app, choice.id); menu.close(true); });
-        node.append(item);
-      }
-      node.append(element("hr"), element("p", "note", "This choice changes only the display."));
-    },
-  }));
   const message = byId("copy-message"), done = byId("copy-done"), target = byId("copy-target");
   done.addEventListener("click", () => endCopy(app));
   target.addEventListener("click", () => openMenu({
@@ -71,7 +57,6 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
   }));
   let seen: App["copy"] = null;
   app.draw(() => {
-    units.textContent = app.displayUnits === "as typed" ? "Units as typed" : DISPLAY_CHOICES.find((c) => c.id === app.displayUnits)!.label;
     if (seen === app.copy) return;
     const starting = !seen, hadFocus = message.contains(document.activeElement);
     seen = app.copy;

@@ -24,8 +24,10 @@ export function readPartSettings(type: string | undefined, raw: Record<string, u
     checkTank(settings.tank);
   }
   if (symbolSize !== undefined) {
-    if (type !== "ball-valve" || (symbolSize !== "normal" && symbolSize !== "small" && symbolSize !== "smallest"))
-      throw new Error("Choose Normal, Small, or Smallest for a ball valve.");
+    if (type !== "ball-valve" && type !== "automated-ball-valve" && type !== "pressure-gauge")
+      throw new Error("Only ball valves and pressure gauges have a symbol size setting.");
+    if (symbolSize !== "normal" && symbolSize !== "small" && !(type !== "pressure-gauge" && symbolSize === "smallest"))
+      throw new Error(type === "pressure-gauge" ? "Choose Normal or Small for a pressure gauge." : "Choose Normal, Small, or Smallest for a ball valve.");
     settings.symbolSize = symbolSize;
   }
   if (connectorName !== undefined) {

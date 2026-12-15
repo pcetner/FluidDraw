@@ -18,7 +18,8 @@ before(async()=>{
   };
   const skid=saveRevision(load({title:"Filter skid",parts:[{id:"v",type:"ball-valve",name:"Skid valve",at:[0,0]}],
     lines:[{id:"in",from:{point:[-70,0],parentPort:{id:"entry",name:"Inlet"}},to:{part:"v",port:"a"},fluid:"water"}],
-    states:[{id:"s1",name:"Filtering",set:{v:"open"}},{id:"s2",name:"Isolated",set:{v:"closed"}}]}),{label:"3"});
+    states:[{id:"s1",name:"Filtering",set:{v:"open"}},{id:"s2",name:"Isolated",set:{v:"closed"}},
+      ...Array.from({length:9},(_,i)=>({id:"cycle"+i,name:"Cleaning cycle "+(i+1),set:{}}))]}),{label:"3"});
   source=write(skid);
   const root=load({title:"Water system",parts:[{id:"pump",type:"pump",name:"Feed pump",at:[-240,0]},
     {id:"near",type:"pressure-gauge",name:"Test gauge",at:[0,70]}]});
@@ -52,7 +53,7 @@ async function find(page,text) {
 }
 async function shot(page,name) {
   const dir=process.env.FLUIDDRAW_REVIEW_DIR;
-  if (dir) {await mkdir(dir,{recursive:true});await page.screenshot({path:join(dir,name+".png")});}
+  if (dir) {await mkdir(dir,{recursive:true});await page.screenshot({path:join(dir,name+".png"),animations:"disabled"});}
 }
 for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navigate and overwrite a child at "+width+" by "+height,async t=>{
   const context=await browser.newContext({viewport:{width,height}});t.after(()=>context.close());
@@ -140,6 +141,12 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navig
   await find(page,"Filter skid A");await side.getByRole("button",{name:"Open schematic",exact:true}).click();
   const path=page.getByRole("navigation",{name:"Schematic path"});
   await path.getByRole("button",{name:"Water system"}).waitFor();
+  const childTabs=page.getByRole("tablist",{name:"State of the child",exact:true});
+  await childTabs.waitFor();
+  const label=page.locator("#system-state-label"), beforeScroll=await label.boundingBox();
+  await childTabs.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+  assert.ok(await childTabs.evaluate(el=>el.scrollLeft>0));
+  assert.deepEqual(await label.boundingBox(),beforeScroll);
   await shot(page,"child-inside-"+width);
   const inlet=page.getByRole("button",{name:"Inlet, Feed pump",exact:true});
   assert.ok(await inlet.evaluate(node=>{
@@ -150,6 +157,7 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navig
     });
   }));
   await inlet.click();
+  await page.getByRole("tablist",{name:"System state",exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.fluiddraw.selection()),["pump"]);
   await find(page,"Filter skid A");await side.getByRole("button",{name:"Block",exact:true}).click();
   await shot(page,"child-block-"+width);
@@ -303,7 +311,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     await shot(page,"find-typed-"+width);
     // Find has the place of the parts library.
     const popup=await dialog.boundingBox(), top=await page.locator("#top").boundingBox();
-    assert.ok(popup.y>=top.y+top.height && popup.y<top.height+24 && popup.x===10 && popup.width===212 && popup.y+popup.height<=height);
+    assert.ok(popup.y>=top.y+top.height && popup.y<top.height+24 && popup.x===10 && Math.abs(popup.width-Math.max(212,width*0.185))<1 && popup.y+popup.height<=height);
     assert.equal(await page.locator("#library").isVisible(),false);
     assert.equal(await dialog.evaluate(n=>getComputedStyle(n.parentElement).backgroundColor),"rgba(0, 0, 0, 0)");
     // An arrow key moves in small steps, at the same zoom, to a place that nothing covers.

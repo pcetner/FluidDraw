@@ -1,3 +1,4 @@
+import { optionalGaugePort } from "./part-types/last-chance-filter";
 import { expanded } from "./child-path";
 import { hasChildren } from "./child-geometry";
 import { connectorPartners } from "./part-settings";
@@ -38,7 +39,7 @@ export function opposingCheck(file: Schematic, pump: Part): Part | undefined {
     if (builtin === "check-valve") return end.port === "out" ? part : undefined;
     const type = partType(part, file.doc);
     if (type.endsPath) return;
-    if (builtin && !["filter", "flow-meter", "ball-valve", "solenoid-valve", "flexible-hose", "reducer", "flow-sensor", "hose-reel", "qd-coupling"].includes(builtin)) return;
+    if (builtin && !["filter", "last-chance-filter", "flow-meter", "ball-valve", "automated-ball-valve", "solenoid-valve", "flexible-hose", "reducer", "flow-sensor", "hose-reel", "qd-coupling"].includes(builtin)) return;
     for (const port of sharedPorts(type, end.port)) {
       if (port !== end.port) route.push(...leaving(file, {part: part.id, port}));
     }
@@ -76,7 +77,7 @@ export function closedBoundary(file: Schematic, pump: Part, state: string): Part
         for (const port of sharedPorts(type, end.port)) {
           if (port === end.port) continue;
           const exits = leaving(file, {part: part.id, port});
-          if (!exits.length) return [];
+          if (!exits.length && !optionalGaugePort(builtin, port)) return [];
           onward.push(...exits);
         }
       }

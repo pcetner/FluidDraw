@@ -19,6 +19,7 @@ Class names below apply to both XML formats. `PipingNode` represents a process p
 | Pump | Pump | Directed pump with a head curve |
 | Tank | Tank | One storage node for all connected water ports. A tank being washed has a separate terminal junction at each port. |
 | Ball valve | BallValve | Throttle control valve, fixed open or closed |
+| Automated ball valve | BallValve | Throttle control valve, fixed open or closed |
 | Solenoid valve | OperatedValve | Throttle control valve, fixed open or closed |
 | Check valve | CheckValve | Pipe with a check valve from inlet to outlet |
 | Relief valve | SafetyValveOrFitting | Throttle control valve, fixed in the selected position. Pressure does not open it. |
@@ -31,6 +32,7 @@ Class names below apply to both XML formats. `PipingNode` represents a process p
 | Level transmitter | Transmitter | Junction at the process port |
 | Pressure transducer | Transmitter | Junction at the process port |
 | Filter | LiquidFilter | Junction joining the ports. Filter resistance is omitted. |
+| Last chance filter | Strainer | One junction for the flow and gauge ports. Strainer resistance is omitted. |
 | Reverse osmosis unit | PipeFitting (general) | Junction joining the ports. Membrane resistance and water recovery are omitted. |
 | Flexible hose | Hose | Pipe using the hose length |
 | Pipe cap | PipeFitting (general) | Terminal junction |
@@ -43,6 +45,8 @@ Class names below apply to both XML formats. `PipingNode` represents a process p
 Each general item gets a sentence naming the part. For example, “The hose reel WHR-001 was exported as a general item.” A flexible hose has a published `Hose` class. A pipe cap has no direct class in these specifications. A blind flange would imply a particular method of attachment.
 
 ## DEXPI data and graphics
+
+Both specifications publish `Strainer` as a pipe fitting. [DEXPI 2.0.1 Strainer](https://dexpi.org/specification/2.0.1/html/models/Plant/Piping/Strainer.html) · [DEXPI 1.4 Strainer](https://dexpi.org/static/pid_specification_1.4/reference/Piping/Strainer.html)
 
 DEXPI 2.0.1 lists no class specific to a pressure reducing regulator. FluidDraw uses `OperatedValve` because the diaphragm actuator operates the valve. The FluidDraw type identifies its pressure reducing function. [DEXPI piping classes](https://dexpi.org/specification/2.0.1/html/models/Plant/Piping/package-index.html)
 

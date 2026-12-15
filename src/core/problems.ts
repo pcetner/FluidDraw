@@ -1,3 +1,4 @@
+import { optionalGaugePort } from "./part-types/last-chance-filter";
 import { isUse } from "./child";
 import { childProblems } from "./child-problems";
 import { connectorPartners } from "./part-settings";
@@ -71,7 +72,9 @@ function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {
       if (builtin === "off-page-connector" && !paired && !part.parentPort)
         report("unpaired-connector", [info], part.connectorName ? `Connector "${part.connectorName}" has no partner with the same name.` : "Give this connector a name and a partner with the same name.");
       if (!paired && open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
-      else if (ports.length === 2 || builtin === "reverse-osmosis-unit") for (const port of open) report("open-port", [info], `Port ${port.name} on ${name} is open, so connect it if this path should continue.`);
+      else if (ports.length === 2 || builtin === "reverse-osmosis-unit" || builtin === "last-chance-filter") for (const port of open) {
+        if (!optionalGaugePort(builtin, port.name)) report("open-port", [info], `Port ${port.displayName ?? port.name} on ${name} is open, so connect it if this path should continue.`);
+      }
     }
     if (geometry) {
       const a = partBounds(part, doc);

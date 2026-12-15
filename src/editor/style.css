@@ -125,7 +125,8 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 #save-status[data-status="unsaved"]{color:var(--stop);font-weight:600}
 
 /* parts library */
-body{--library-width:212px;--side-width:278px;--message-left:calc(var(--library-width) + 20px)}
+/* The left panel follows the width of the window. layout.ts has the same sizes. */
+body{--panel-width:clamp(212px,18.5vw,320px);--library-width:var(--panel-width);--side-width:278px;--message-left:calc(var(--library-width) + 20px)}
 #library{left:10px;top:54px;width:var(--library-width);max-height:calc(100% - 64px - var(--problem-space,0px));display:flex;flex-direction:column;z-index:10}
 #library header{display:flex;gap:4px;padding:8px 6px 6px 8px;align-items:center}
 #library .scroll{overflow-y:auto;padding:0 8px 8px;flex:1}
@@ -140,7 +141,7 @@ body.bare .child-problems{display:none}
 .child-library .text,.child-results .text{display:block;width:100%;text-align:left;white-space:normal}
 /* Find stands in the place of the parts library while it is open. */
 .shade.find-shade{background:transparent;pointer-events:none;display:block;padding:0}
-.find-shade>.window{pointer-events:auto;position:absolute;left:10px;top:54px;width:212px;max-width:none;display:flex;flex-direction:column;
+.find-shade>.window{pointer-events:auto;position:absolute;left:10px;top:54px;width:var(--panel-width);max-width:none;display:flex;flex-direction:column;
   max-height:calc(100% - 64px - var(--problem-space,0px));animation:none}
 .find-shade>.window>header{padding:8px 6px 6px 12px}
 .find-shade>.window>.body{display:flex;flex-direction:column;min-height:0;padding:0 8px 8px}
@@ -164,11 +165,14 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 #library footer{padding:4px;border-top:1px solid var(--line)}
 .my-symbols summary{padding:8px 4px;cursor:pointer;color:var(--ink-2)}
 .my-symbols .note{grid-column:1/-1}
-.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
-.tile{display:flex;flex-direction:column;align-items:center;border-radius:7px;padding:5px 1px 6px;color:var(--ink-2);font-size:11px;line-height:1.2;
+/* Two columns in a narrow panel, and never more than three. */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(68px,30%),1fr));gap:4px}
+.tile{display:flex;flex-direction:column;align-items:center;border-radius:7px;padding:7px 2px 8px;color:var(--ink-2);font-size:12px;line-height:1.2;
       text-align:center;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .tile svg{width:46px;height:38px;color:var(--ink);overflow:visible;pointer-events:none}
 .tile span{pointer-events:none}
+/* Names of ports are too small to read in a tile. */
+.tile svg text[font-size="10"]{display:none}
 /* a symbol in a list has the same line width whatever its scale */
 .tile .symbol *,.style-preview .symbol *,.settings td .symbol *{stroke-width:1.6px;vector-effect:non-scaling-stroke}
 .tile:hover,.tile[aria-pressed=true]{background:var(--sand-soft);color:var(--ink)}
@@ -243,23 +247,23 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 .mark-form input{min-width:0}
 
 /* states bar */
-#states{left:50%;bottom:10px;transform:translateX(-50%);z-index:11;padding:4px;max-width:calc(100% - 466px)}
+#states{left:50%;bottom:10px;transform:translateX(-50%);z-index:11;padding:4px;max-width:calc(100% - 2*var(--library-width) - 42px)}
 .states-row{display:flex;align-items:center;gap:2px}
 #states .tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:2px;margin:-2px}
 .tab{height:32px;padding:0 13px;border-radius:7px;color:var(--ink-2);white-space:nowrap;display:flex;align-items:center;gap:6px;flex:none;
      max-width:220px;overflow:hidden;text-overflow:ellipsis}
+#states [role=tab]{display:block;max-width:min(220px,100%)}
 .tab:hover{color:var(--ink);background:var(--raise)}
 .tab.on{background:var(--sand-soft);color:var(--sand);font-weight:600}
 .tab.on+.icon{color:var(--sand)}
 .tab.on+.icon:hover,.tab.on+.icon[aria-expanded=true]{background:var(--sand-soft)}
 #states .bar{width:1px;height:20px;background:var(--line);margin:0 4px;flex:none}
 #states select.field{width:150px;border:0;background-color:var(--raise)}
-#states .second{padding:0 7px;white-space:nowrap}
+#states .second{flex:none;padding:0 7px;white-space:nowrap}
 #states .state-name{flex:none;width:150px;height:32px}
 
 /* zoom */
 #view{right:10px;bottom:10px;z-index:11;display:flex;padding:4px;align-items:center}
-#display-units{border-right:1px solid var(--line);border-radius:0}
 .menu [aria-checked=true]{background:var(--raise)}
 .keyboard-target:not(:focus){position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 .keyboard-target:focus{width:auto;max-width:130px}
@@ -416,7 +420,8 @@ body.bare #toasts{top:12px;left:10px}
   #save-status:not([data-status="unsaved"]){display:none}
 }
 @media (max-width:759px){
-  body{--library-width:74px}
+  body{--library-width:88px}
+  #library footer .text{white-space:normal;height:auto;min-height:28px;text-align:left;padding:4px}
   .find-shade>.window{max-height:calc(100% - 164px)}
   #library .tiles{grid-template-columns:1fr}
   #library header .field{display:none}

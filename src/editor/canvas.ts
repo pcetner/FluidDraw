@@ -10,6 +10,7 @@ import { builtInType, findLine } from "../core/model";
 import { resetRoute } from "../core/edit";
 import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap, segmentInRect } from "../core/geometry";
 import { lineRoute } from "../core/route";
+import { partType } from "../core/parts";
 import type { App, Overlay } from "./app";
 import { noOverlay } from "./app";
 import { connectGesture, lineToMove, looseEndGesture, reconnectGesture, refusals, segmentGesture } from "./drag-lines";
@@ -325,10 +326,11 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
     const reach = PORT_HINT_REACH / app.view.scale;
     const dots = app.copy ? [] : doc.parts
       .filter((part) => inRect(p.page, grow(partBounds(part, doc), reach)))
-      .flatMap((part) => partPorts(part, doc).map((port) => ({
-        at: port.at,
-        hot: hit.kind === "port" && hit.part === part.id && hit.port === port.name,
-      })));
+      .flatMap((part) => partPorts(part, doc).map((port) => {
+        const hot = hit.kind === "port" && hit.part === part.id && hit.port === port.name;
+        const label = hot ? partType(part,doc).ports.find(p => p.name === port.name)?.displayName ?? port.name : undefined;
+        return {at:port.at, hot, label};
+      }));
     const several = app.selection.size > 1;
     const cursor = app.copy ? (hit.kind === "line" || hit.kind === "loose" ? "copy" : "default")
       : hit.kind === "loose" || hit.kind === "port" ? "crosshair"

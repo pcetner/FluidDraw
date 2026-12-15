@@ -13,7 +13,7 @@ export interface SimulationOptions {state?: string; system?: string; units?: Uni
 const scale: Readonly<Record<string, number>> = {mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8, DN: 1, NPS: 25.4};
 const plain = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").trim();
 const number = (n: number) => String(Number(n.toPrecision(12)));
-const valves = new Set(["ball-valve", "solenoid-valve", "relief-valve", "pressure-reducing-valve", "qd-coupling"]);
+const valves = new Set(["ball-valve", "automated-ball-valve", "solenoid-valve", "relief-valve", "pressure-reducing-valve", "qd-coupling"]);
 const pipeParts = new Set(["flexible-hose", "check-valve"]);
 const hasLink = (type: string) => type === "pump" || valves.has(type) || pipeParts.has(type);
 

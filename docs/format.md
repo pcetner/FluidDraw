@@ -35,6 +35,7 @@ Use `{"op":"layout"}` to tidy the current drawing or add `"mode":"arrange"` to p
 | pump | in, out | running, stopped |
 | tank | top, bottom, left, right | none |
 | ball-valve | a, b | open, closed |
+| automated-ball-valve | a, b | open, closed |
 | solenoid-valve | in, out | closed, open |
 | check-valve | in, out | none |
 | relief-valve | in, out | closed, open |
@@ -47,6 +48,7 @@ Use `{"op":"layout"}` to tidy the current drawing or add `"mode":"arrange"` to p
 | level-transmitter | process | none |
 | pressure-transducer | process | none |
 | filter | in, out | none |
+| last-chance-filter | in, out, inlet gauge, outlet gauge | none |
 | reverse-osmosis-unit | RO in, RO out, Reject, Flush | none |
 | flexible-hose | in, out | none |
 | pipe-cap | in | none |
@@ -59,7 +61,11 @@ Use `{"op":"layout"}` to tidy the current drawing or add `"mode":"arrange"` to p
 
 The pressure reducing valve (`PRV`, or `PCV` in ISA naming) regulates pressure at `out`. Fluid enters at `in`. The valve adjusts itself and has no selectable position.
 
-The reverse osmosis unit fits in a pipe through `RO in` (feed) and `RO out` (permeate). All four ports share one fluid setting. Connect or cap `Reject` and `Flush` to clear their open-port warnings.
+The last chance filter fits in a pipe through `in` and `out`. All four ports share one fluid path. Either gauge port can stay open.
+
+The automated ball valve has the same symbol sizes and positions as the ball valve. Set `normal` to `open` for normally open (NO) or `closed` for normally closed (NC).
+
+The reverse osmosis unit fits in a pipe through `RO in` (labeled Feed) and `RO out` (labeled Product). All four ports share one fluid setting. Connect or cap `Reject` and `Flush` to clear their open-port warnings.
 
 Set the optional boolean `mirrored` to reflect a part across its local vertical axis before rotation. Text stays readable. The hose reel has an inlet at the hub and an outlet on its border.
 
@@ -69,7 +75,7 @@ The optional `capacity` is a volume such as `"5,000 gal"`, `"950 L"`, or `"8 m³
 
 Use `configure_part` with a part identifier and the new tank object. Resizing keeps the left and bottom edges in place on the drawing. The default side ports of a configurable tank are in the middle. Shrinking the tank moves ports to the new border and reports displaced ports. Stacked tanks can share a border. When two tanks dock, the connecting line is one grid step long. To preserve connections when renaming a port, include `renamedPorts` with the old name as key and the new name as value. Each surviving port needs a distinct name. Removing a port leaves the attached ends at its old coordinates.
 
-The optional `connectorName` joins off-page connectors with exactly the same nonempty name. This name is separate from the part tag. The optional ball valve `symbolSize` is `normal`, `small`, or `smallest`. The port spacing stays fixed. Both fields work with `add_part` and `configure_part`. A flexible hose accepts the same length values as a pipe through `set_part`. A reducer can join different pipe sizes. A disconnected quick-disconnect coupling stops flow. A pressure transducer reads gauge pressure relative to the surrounding air.
+The optional `connectorName` joins off-page connectors with exactly the same nonempty name. This name is separate from the part tag. The optional part field `symbolSize` accepts `normal`, `small`, or `smallest` for either ball valve and `normal` or `small` for a pressure gauge. The small gauge is 60 percent of its normal size. The ports stay in place when the size changes. Both fields work with `add_part` and `configure_part`. A flexible hose accepts the same length values as a pipe through `set_part`. A reducer can join different pipe sizes. A disconnected quick-disconnect coupling stops flow. A pressure transducer reads gauge pressure relative to the surrounding air.
 
 Each item in `drawingNotes` has its own identifier in the same space as parts and lines. Choose `text`, `rectangle`, `ellipse`, or `line` for the kind. The point `at` is the top left corner or the start of a line. Width and height are page units. For lines they are signed offsets to the end. Fill and stroke accept fixed hex colors and named theme colors. Use `none` for an empty fill or `ink` for the drawing line color. The theme names start with `tint-` for backgrounds or `line-` for strokes, followed by `gray`, `blue`, `teal`, `green`, `amber`, `red`, or `purple`. For example, `tint-blue` changes with the theme in the editor and in exported images. Weight and text size are positive page units. Set `dashed` to true for a dashed outline. Set `noOutline` to true to hide the outline of a text box, rectangle, or ellipse. To position text in a box, set `textPosition` to a vertical position (`top`, `middle`, or `bottom`) and a horizontal position (`left`, `middle`, or `right`), joined by a hyphen. For example, `bottom-right` places the last row near the lower right corner. Files without this field keep their original text layout. The default layer is `front` for text and `back` for rectangles, ellipses, and lines. Later notes in a layer draw over earlier ones. The edit operation `put_note` takes a note with id, kind, at and optional properties. It creates or updates that identifier. An explicit layer also sends the note to the back or front. Revisions store notes with the drawing fields.
 

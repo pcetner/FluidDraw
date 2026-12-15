@@ -291,9 +291,16 @@ export function render(layers: Layers, scene: Scene): Label[] {
     marks.push(svg("line", { x1: guide.from[0], y1: guide.from[1], x2: guide.to[0], y2: guide.to[1], class: "guide" }));
   }
   for (const dot of overlay.portDots) {
-    marks.push(svg("circle", {
+    const mark = svg("circle", {
       cx: dot.at[0], cy: dot.at[1], r: (dot.hot ? HOT_PORT_R : PORT_R) * px, class: classes("port-dot", dot.hot && "hot"),
-    }));
+    });
+    if (dot.hot && dot.label) {
+      const title = svg("title");
+      title.textContent = dot.label;
+      mark.append(title);
+      mark.setAttribute("pointer-events", "all");
+    }
+    marks.push(mark);
   }
   for (const at of overlay.targets) {
     marks.push(svg("circle", { cx: at[0], cy: at[1], r: TARGET_R * px, class: "target-ring" }));

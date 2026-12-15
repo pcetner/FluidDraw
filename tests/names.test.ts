@@ -91,7 +91,7 @@ describe("step 5: the suggested name", () => {
 
   it("has the default letters of the FluidDraw style for every part type", () => {
     expect(Object.fromEntries(partTypes.map((type) => [type.type, lettersOf(DEFAULT_NAMING, type.type)]))).toEqual({
-      "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV", "pressure-reducing-valve": "PRV",
+      "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV", "pressure-reducing-valve": "PRV", "last-chance-filter": "LCF", "automated-ball-valve": "ABV",
       "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL", "reverse-osmosis-unit": "RO",
       "conductivity-sensor": "CE", "flow-sensor": "FE", "level-transmitter": "LT", "pressure-transducer": "PT", "flexible-hose": "FH", "pipe-cap": "PC", "reducer": "RD", "off-page-connector": "OP", "hose-reel": "HR", "qd-coupling": "QD",
     });
@@ -107,6 +107,10 @@ describe("step 5: the suggested name", () => {
     expect(exampleName(naming({ style: "isa" }), "pressure-gauge")).toBe("PI-001");
     expect(exampleName(naming({ style: "isa", area: 2 }), "relief-valve")).toBe("PSV-201");
     expect(exampleName(naming({ style: "isa", area: 2 }), "pressure-reducing-valve")).toBe("PCV-201");
+    expect(exampleName(naming({ style: "isa" }), "automated-ball-valve")).toBe("XV-001");
+    expect(exampleName(naming({ style: "isa" }), "last-chance-filter")).toBe("LCF-001");
+    expect(exampleName(naming({ style: "iso" }), "automated-ball-valve")).toBe("0V1");
+    expect(exampleName(naming({ style: "iso" }), "last-chance-filter")).toBe("0Z1");
     expect(exampleName(naming({ style: "iso", area: 1 }), "ball-valve")).toBe("1V1");
     expect(suggestedName("V", naming({ style: "iso" }).naming, 12)).toBe("0V12");
   });
@@ -504,7 +508,7 @@ describe("step 5: the settings of the names", () => {
     expect(appNames(app)).toEqual(["P-001", "HV-001", "HV-002", "PI-001"]);
     expect(nameSettings(app).rows.filter((r) => r.note !== "").map((r) => [r.type.type, r.note])).toEqual([
       ["pump", "Not from ISA-5.1"], ["tank", "Not from ISA-5.1"], ["check-valve", "Not from ISA-5.1"],
-      ...["conductivity-sensor","filter","reverse-osmosis-unit","flexible-hose","pipe-cap","reducer","off-page-connector","hose-reel","qd-coupling"]
+      ...["conductivity-sensor","filter","last-chance-filter","reverse-osmosis-unit","flexible-hose","pipe-cap","reducer","off-page-connector","hose-reel","qd-coupling"]
         .map(type => [type,"Not from ISA-5.1"]),
     ]);
     expect(chooseNameStyle(app, "iso")).toMatchObject({ names: 4 });

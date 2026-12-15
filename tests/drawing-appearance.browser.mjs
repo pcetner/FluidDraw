@@ -65,8 +65,11 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Edit a tank and text 
   assert.equal(actual.parts[0].tank.doubleWall,true);
   assert.deepEqual(actual.lines[0].from,{part:"tank",port:"right"});
   assert.deepEqual(actual.parts[0].tank.ports.find(p => p.name === "right").place,2);
-  await page.locator("#display-units").click();
-  await page.getByRole("menuitemradio",{name:"Metric",exact:true}).click();
+  await page.locator("#brand").click();
+  await page.getByRole("menuitem",{name:"Drawing settings"}).click();
+  await page.getByRole("button",{name:"Units and values"}).click();
+  await page.getByRole("button",{name:"Metric",exact:true}).click();
+  await page.keyboard.press("Escape");
   await page.locator("#marks text").filter({hasText:"18.9 m³"}).waitFor();
   await side.getByText("The displayed capacity is 18.9 m³.").waitFor();
   await page.getByRole("button",{name:"Text box",exact:true}).click();
