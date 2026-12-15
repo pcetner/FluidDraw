@@ -138,7 +138,8 @@ body.bare .child-problems{display:none}
 .child-links [role=button]{pointer-events:auto;cursor:pointer;text-decoration:underline}
 .child-links [role=button]:hover,.child-links [role=button]:focus{fill:var(--sand)}
 .child-library .text,.child-results .text{display:block;width:100%;text-align:left;white-space:normal}
-.shade.find-shade{background:transparent;align-items:start;padding-top:54px}
+.shade.find-shade{background:transparent;pointer-events:none;align-items:start;padding-top:54px}
+.find-shade>*{pointer-events:auto}
 .find-results{max-height:min(28vh,270px);overflow:auto;margin-top:6px}
 .find-result{display:flex;gap:12px;width:100%;text-align:left;align-items:baseline;padding:5px 8px}
 .find-result>span,.find-result>small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

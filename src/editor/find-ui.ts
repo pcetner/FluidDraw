@@ -26,12 +26,18 @@ export function installFind(app: App, page: Page) {
     field.type = "search"; field.value = last; field.setAttribute("aria-label","Find parts");
     field.placeholder = "Search this schematic";
     let rows: FindResult[] = [], marked = 0;
+    // The drawing moves only after the person types or moves through the list.
+    let previewed = false;
+    // The person's own zoom with the wheel wins over the view of a preview.
+    let ownZoom = false, ownScale = view.scale;
     function restore() {
+      if (ownZoom) ownScale = app.view.scale;
+      const inChild = app.childPath.length > depth;
       leaveChild(app,page,depth);
       app.showState(state,false);
       app.select(selection,true);
       app.childFocus = focus;
-      app.view = view;
+      if (!ownZoom || inChild) app.view = view;
       app.revisionPanel = revisionPanel;
       app.compare = compare;
     }
@@ -48,32 +54,42 @@ export function installFind(app: App, page: Page) {
         app.showState(entry.id,!preview);
         return;
       }
+      const scale = ownZoom ? ownScale : undefined;
       focusPath(app,page,id);
       if (preview) {
         const at = app.childFocus ? partAtPath(file,id,state)?.at : middleOf(app.doc,entry.id);
         const room = page.room(true);
         if (at) {
-          app.view = centreView(app.view,at,page.size(),{...room,top:win.node.getBoundingClientRect().bottom + 8});
+          app.view = centreView(scale === undefined ? app.view : {...app.view,scale},at,page.size(),{...room,top:win.node.getBoundingClientRect().bottom + 8});
           app.keepSelectionView = true;
         }
       }
     }
-    function mark(i: number) {
+    function mark(i: number, preview = true) {
       list.children[marked]?.removeAttribute("aria-current");
       marked = i;
       const node = list.children[i];
       node?.setAttribute("aria-current","true");
       node?.scrollIntoView({block:"nearest"});
+      if (!preview) return;
       restore();
+      previewed = !!rows[i];
       if (rows[i]) show(rows[i]!,true);
     }
     function choose(i: number) {
       const row = rows[i];
-      if (row) { win.close(); show(row,false); }
+      if (!row) return;
+      if (!previewed) mark(i);
+      const shown = app.view;
+      win.close();
+      show(row,false);
+      app.view = shown;
+      app.keepSelectionView = true;
+      app.invalidate();
     }
-    function update() {
+    function update(preview: boolean) {
       last = field.value;
-      const result = findResults(file,state,last,parentPath);
+      const result = last.trim() ? findResults(file,state,last,parentPath) : {rows:[],count:0};
       rows = result.rows;
       list.replaceChildren(...rows.map(({entry,parent}, i) => {
         const label = parent ? parent + " / " + entry.name : entry.name;
@@ -84,18 +100,31 @@ export function installFind(app: App, page: Page) {
         return node;
       }));
       more.textContent = rows.length ? result.count > rows.length ?
-        (result.count - rows.length) + " more results. Type more to narrow the list." : "" : "No matches.";
+        (result.count - rows.length) + " more results. Type more to narrow the list." : ""
+        : last.trim() ? "No matches." : "Type a name, a type, or text from a note.";
       more.hidden = !more.textContent;
-      mark(0);
+      mark(0,preview);
     }
     const win = openWindow({title:"Find",width:460,body:[field,list,more],closed:() => {
       active = undefined;
+      window.removeEventListener("wheel",zoomed,true);
+      window.removeEventListener("pointerdown",pressed,true);
       restore();
       canvas.focus({preventScroll:true});
     }});
     win.node.parentElement!.classList.add("find-shade");
     active = field;
-    field.addEventListener("input",update);
+    field.addEventListener("input",() => update(true));
+    // The drawing stays free for the wheel. A press on it closes Find and keeps the result that is in view.
+    function zoomed(e: WheelEvent) {
+      if (e.ctrlKey || !(e.target instanceof Node && win.node.contains(e.target))) ownZoom = true;
+    }
+    function pressed(e: PointerEvent) {
+      if (e.target instanceof Node && win.node.contains(e.target)) return;
+      if (previewed) choose(marked); else win.close();
+    }
+    window.addEventListener("wheel",zoomed,{capture:true,passive:true});
+    window.addEventListener("pointerdown",pressed,true);
     win.node.addEventListener("keydown",e => {
       if (e.key === "Escape") win.close();
       else if (e.key === "Enter" && rows.length && (e.target === field || e.target instanceof Node && list.contains(e.target))) choose(marked);
@@ -105,7 +134,7 @@ export function installFind(app: App, page: Page) {
       } else return;
       e.preventDefault(); e.stopPropagation();
     },true);
-    update();
+    update(false);
     field.focus(); field.select();
   }
 

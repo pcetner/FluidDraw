@@ -38,8 +38,9 @@ function inside(area: Rect, width: number, height: number, blocked: Rect[]) {
   if (area.x1-area.x0 < width || area.y1-area.y0 < height) return;
   const nearby = blocked.filter(b => rectsOverlap(b,area));
   const center = (area.x0+area.x1-width)/2;
-  const ys = [(area.y0+area.y1-height)/2,area.y0,area.y1-height,...nearby.flatMap(b => [b.y1+1,b.y0-height-1])];
-  for (const y0 of ys) {
+  const middle = (area.y0+area.y1-height)/2;
+  const ys = [middle,area.y0,area.y1-height,...nearby.flatMap(b => [b.y1+1,b.y0-height-1])];
+  for (const y0 of ys.sort((a,b) => Math.abs(a-middle)-Math.abs(b-middle))) {
     const y1 = y0+height;
     if (y0 < area.y0 || y1 > area.y1) continue;
     const across = nearby.filter(b => b.y1 >= y0 && b.y0 <= y1);

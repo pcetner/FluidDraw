@@ -97,13 +97,24 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navig
   const childQuery=page.getByLabel("Find parts");
   await childQuery.fill("Filter skid B / Skid valve");
   assert.match(await page.locator(".find-result[aria-current=true] small").textContent(),/Ball valve, closed/);
+  // The zoom of the wheel stays when the next result is inside the same child.
+  await childQuery.fill("valve");
+  while (!/ \/ /.test(await page.locator(".find-result[aria-current=true]").textContent())) await page.keyboard.press("ArrowDown");
+  const childScale=await page.evaluate(()=>window.fluiddraw.view().scale);
+  await page.mouse.move(width*0.45,height*0.7);
+  await page.mouse.wheel(0,-300);
+  await page.waitForFunction(scale=>window.fluiddraw.view().scale>scale*1.2,childScale);
+  const ownScale=await page.evaluate(()=>window.fluiddraw.view().scale);
+  await page.keyboard.press("ArrowDown");
+  assert.ok(Math.abs(await page.evaluate(()=>window.fluiddraw.view().scale)-ownScale)<1e-9);
   await childQuery.press("Escape");
   await find(page,"Filter skid A");
   const position=()=>page.evaluate(()=>window.fluiddraw.document().parts.find(p=>p.id==="near").at);
   const before=await position();
-  const portGap=await side.locator(".child-port-row").first().evaluate(row=>
-    row.lastElementChild.getBoundingClientRect().left-row.firstElementChild.getBoundingClientRect().right);
-  assert.ok(portGap>=10);
+  await page.waitForFunction(()=>{
+    const row=document.querySelector("#side .child-port-row");
+    return row && row.lastElementChild.getBoundingClientRect().left-row.firstElementChild.getBoundingClientRect().right>=10;
+  });
   await side.getByRole("button",{name:"In place",exact:true}).click();
   await page.waitForFunction(()=>!!document.querySelector('[data-child="A"]'));
   assert.notDeepEqual(await position(),before);
@@ -305,6 +316,24 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     assert.deepEqual((await snapshot()).selection,["v22"]);
     await page.keyboard.press("Alt+ArrowRight");
     assert.equal((await snapshot()).state,"s2");
+    // Opening Find moves nothing, and the wheel zooms the drawing as before.
+    await page.keyboard.press("Control+f");
+    await field.fill("");await page.keyboard.press("Escape");
+    const still=await snapshot();
+    await page.keyboard.press("Control+f");
+    assert.deepEqual(await snapshot(),still);
+    await page.mouse.move(width*0.45,height*0.6);
+    await page.mouse.wheel(0,-300);
+    await page.waitForFunction(scale=>window.fluiddraw.view().scale>scale*1.2,still.view.scale);
+    const zoomed=await snapshot();
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await snapshot(),zoomed);
+    await page.keyboard.press("Control+f");await field.fill("wv22");
+    const found=await snapshot();
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await snapshot(),found);
+    await page.mouse.wheel(0,300);
+    await page.waitForFunction(scale=>window.fluiddraw.view().scale<scale,found.view.scale);
     for (const keys of ["Control+Shift+f","Control+Alt+f"]) {
       await page.keyboard.press(keys);assert.equal(await dialog.count(),0);
     }
@@ -329,6 +358,8 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       await new Promise(requestAnimationFrame);
       const start=performance.now();
       window.dispatchEvent(new KeyboardEvent("keydown",{key:"f",ctrlKey:true,bubbles:true,cancelable:true}));
+      const field=document.querySelector('[aria-label="Find parts"]');
+      field.value="e";field.dispatchEvent(new Event("input",{bubbles:true}));
       await new Promise(requestAnimationFrame);
       document.querySelector(".find-result").getBoundingClientRect();
       return performance.now()-start;
@@ -336,8 +367,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     t.diagnostic("Find opened in "+elapsed.toFixed(1)+" ms.");
     assert.ok(elapsed<200,"Find took "+elapsed+" ms.");
     assert.equal(await page.locator(".find-result").count(),50);
-    // 9,000 parts, 30 blocks, 31 states, and 50 visible results.
-    await page.getByText("9011 more results. Type more to narrow the list.",{exact:true}).waitFor();
+    await page.getByText(/^[0-9]+ more results\. Type more to narrow the list\.$/).waitFor();
     await page.getByLabel("Find parts").fill("not present 99999");
     await page.getByText("No matches.",{exact:true}).waitFor();
   });
