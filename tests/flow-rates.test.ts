@@ -16,7 +16,7 @@ import { renderSvg } from "../src/core/svg";
 import { litresPerSecond } from "../src/core/units";
 import { App } from "../src/editor/app";
 import { duplicateSection } from "../src/editor/clipboard";
-import { flowMessage, pageRates } from "../src/editor/flow-actions";
+import { pageRates, visibleFlow } from "../src/editor/flow-actions";
 import { cross, edited, load, port } from "./access-fixtures";
 
 const supply = {point:[0,0],use:"supply"}, drain = {point:[500,0],use:"drain"};
@@ -91,9 +91,9 @@ it("spreads backwards through a series, including a reversed pipe, and skips idl
   expect(rates(file,"rinse").rates).toEqual({a:rate,b:rate,c:rate});
   expect(rates(file,"off").rates).toEqual({});
   expect(problems(file).filter(p => p.kind === "no-flow")).toMatchObject([{state:"off",severity:"warning"}]);
-  expect(flowMessage(file,flowOf(file,"run"))).not.toContain("Select a pipe to enter");
-  const empty = edited([{...op,state:"run",rate:null}],file);
-  expect(flowMessage(empty,flowOf(empty,"run"))).toContain("Select a pipe to enter its flow rate.");
+  const shown = (stateId: string) => visibleFlow({childPath:[],stateId,file:() => file});
+  expect(shown("run")).toEqual(flowOf(file,"run"));
+  expect(shown("off")).toBeNull();
 });
 
 const junction = {junction:"j"};

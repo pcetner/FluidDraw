@@ -423,6 +423,7 @@ body[data-cursor="ew-resize"] *{cursor:ew-resize !important}
 /* flow: small beads move along each pipe that carries flow, and arrows show the direction */
 .flow-beads{fill:none;stroke:var(--ink);stroke-width:3.4;stroke-linecap:round;stroke-dasharray:0 24;animation:flow calc(1.2s * var(--animation-factor,1) / var(--flow-speed,1)) linear infinite;animation-delay:var(--flow-time)}
 .flow-arrow{fill:var(--wire);stroke:var(--paper);stroke-width:.8;stroke-linejoin:round}
+.flow-beads.back{animation-direction:reverse}
 @keyframes flow{to{stroke-dashoffset:-24}}
 :root[data-motion=off] .flow-beads{display:none}
 .junction{fill:var(--wire);stroke:var(--paper);stroke-width:1px;paint-order:stroke}

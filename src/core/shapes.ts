@@ -101,7 +101,7 @@ export function fillOf(shape: Shape, position: string | undefined): Fill | "text
   return (position !== undefined && shape.fillIn?.[position]) || shape.fill;
 }
 
-const stepTo = (step: Step): Vec => ("to" in step ? step.to : step);
+export const stepTo = (step: Step): Vec => ("to" in step ? step.to : step);
 
 /** The centre of the circle of an arc from `a` to `b`. */
 export function arcCentre(a: Vec, b: Vec, radius: number, clockwise: boolean): Vec {

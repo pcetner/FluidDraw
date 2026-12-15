@@ -35,11 +35,15 @@ const counts = page => page.evaluate(() => ["flow-arrow","flow-beads"].map(c => 
 
 test("the Flow button shows the pipes that carry flow in the open state", async t => {
   const page = await open(t), button = page.getByRole("button",{name:"Flow",exact:true});
-  assert.deepEqual(await counts(page),[0,0]);
-  await button.click();
+  const gray = () => page.locator("#lines .line").evaluateAll(l => l.map(n => n.style.getPropertyValue("--wire") === "var(--control)"));
+  // The flow is on from the start. Without any flow, no pipe is faint.
   await pressed(page,true);
-  await page.getByText("No pipe has flow in this state. One pipe end is not finished.").waitFor();
   assert.deepEqual(await counts(page),[0,0]);
+  assert.deepEqual(await gray(),[false,false,false]);
+  await button.click();
+  await pressed(page,false);
+  await button.click();
+  await page.getByText("No pipe has flow in this state.",{exact:true}).waitFor();
   await page.getByRole("tab",{name:"Drain",exact:true}).click();
   await page.locator(".flow-arrow").first().waitFor();
   const [arrows,beads] = await counts(page);
@@ -52,8 +56,7 @@ test("the Flow button shows the pipes that carry flow in the open state", async 
   const first = await offset();
   await page.waitForTimeout(150);
   assert.notEqual(await offset(),first);
-  const gray = await page.locator("#lines .line").evaluateAll(l => l.map(n => n.style.getPropertyValue("--wire") === "var(--control)"));
-  assert.deepEqual(gray,[false,false,true]);
+  assert.deepEqual(await gray(),[false,false,true]);
   assert.equal(await page.locator("#lines .line").last().evaluate(n=>getComputedStyle(n).strokeWidth),"1.5px");
   await page.getByRole("button",{name:"Compare",exact:true}).click();
   await page.locator(".differ-label").waitFor();
@@ -61,10 +64,13 @@ test("the Flow button shows the pipes that carry flow in the open state", async 
   await page.keyboard.press("Escape");
   await page.reload();
   await page.waitForFunction(() => window.fluiddraw?.document().parts.length === 3);
-  // The browser keeps the choice.
   await pressed(page,true);
   await page.locator("#canvas").focus();
   await page.keyboard.press("w");
+  await pressed(page,false);
+  // The browser keeps the choice.
+  await page.reload();
+  await page.waitForFunction(() => window.fluiddraw?.document().parts.length === 3);
   await pressed(page,false);
   assert.deepEqual(await counts(page),[0,0]);
 });
@@ -72,7 +78,6 @@ test("the Flow button shows the pipes that carry flow in the open state", async 
 test("without motion the arrows stay and the beads go away", async t => {
   const page = await open(t,1440,"reduce");
   await page.getByRole("tab",{name:"Drain",exact:true}).click();
-  await page.getByRole("button",{name:"Flow",exact:true}).click();
   await page.locator(".flow-arrow").first().waitFor();
   assert.equal(await page.locator(".flow-beads").first().isVisible(),false);
 });

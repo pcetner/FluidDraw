@@ -90,7 +90,7 @@ export class App {
   /** False while the drawing hides the names of the parts. It is a choice of the view, as the theme is: no undo step. */
   showNames = true;
   /** True while the drawing shows the flow in its pipes. It is a choice of the view too. */
-  showFlow = false;
+  showFlow = true;
   /** The names on the drawing as they were drawn last. A click on a name selects its part. */
   labels: readonly Label[] = [];
   /** The ID of the state on the screen. It is a view choice: not an undo step, and not in the file. */

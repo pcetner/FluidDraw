@@ -4,6 +4,7 @@ import { drawNote, drawingTextWidth } from "./notes";
 import { childLink } from "./model";
 import { flowOf, type FlowResult } from "./flow";
 import { flowRates } from "./flow-rates";
+import { partStreams } from "./part-flow";
 import { flowLabels } from "./flow-labels";
 import { drawnLine } from "./crossings";
 import { alongFlow, arrowSize, flowArrows, flowLine } from "./flow-marks";
@@ -147,6 +148,13 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     const info = isSectionBox(part) && sectionLayout(file.doc).sections.get(part.id);
     const shapes = info ? boxDrawing(file.doc,info,size,color).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))) : symbolElements(file, part, pos, color, turn(inside?.angle ?? 0,part.angle),
       value === undefined ? undefined : {value,path,liveState:inside?.moving ? state.id : undefined});
+    for (const {shape,reversed,straights,inlet,outlet} of partStreams(doc,part,flow?.parts[path],file.style,pos,turn(inside?.angle ?? 0,part.angle))) {
+      const stroke = wire([outlet,inlet].flatMap(port => linesAt(doc,{part:part.id,port})).find(l => l.fluid)?.fluid);
+      shapes.push(element(shape.kind, {...shapeAttributes(shape,0), fill: "none", stroke, "stroke-width": 2}));
+      if (inside?.moving) shapes.push(element(shape.kind, {...shapeAttributes(shape,0), class: reversed ? "flow-beads back" : "flow-beads"}));
+      for (const arrow of flowArrows(straights,"forward",arrowSize(inside?.scale ?? 1)))
+        shapes.push(element("polygon", {points: pointList(arrow), fill: stroke, stroke: color("paper"), "stroke-width": 0.8}));
+    }
     if (isUse(part)) shapes.push(childDetails(part,state.id,theme,{...inside,flow,units,sections,paper:color("paper"),path:path+"/",joined:joinedEndMarks(doc,part)}));
     if (inside?.selected===path) {
       const b=type.bounds;

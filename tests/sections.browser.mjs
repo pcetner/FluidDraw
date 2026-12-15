@@ -59,7 +59,6 @@ test("group, collapse, move and edit the filter bank in a three-state water syst
   await inputs.nth(1).fill("Feed"); await inputs.nth(1).blur();
   await inputs.nth(2).fill("Return"); await inputs.nth(2).blur();
   assert.deepEqual((await read()).sections[0].portNames,{l11:"Feed",l6:"Return"});
-  await page.getByRole("button",{name:"Flow",exact:true}).click();
   await page.locator(".flow-arrow").first().waitFor();
   await snapshots("open");
   const view = () => page.evaluate(() => window.fluiddraw.view());

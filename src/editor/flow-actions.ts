@@ -29,6 +29,12 @@ export function pageFlow(app: Pick<App, "childPath" | "stateId" | "file">): Flow
   return parent ? within(flowOf(parent.file, state), path.slice(first).map(p => p.use.id + "/").join("")) : flowOf(app.file(), state);
 }
 
+/** With no flow at all, every pipe would be faint. The page then draws the pipes as usual. */
+export function visibleFlow(app: Parameters<typeof pageFlow>[0]): FlowResult | null {
+  const flow = pageFlow(app);
+  return Object.values(flow.lines).some(d => d !== "none") ? flow : null;
+}
+
 export function rateUnits(): DisplayChoice {
   const {units} = options.get();
   return units === "last" ? "as typed" : units;
@@ -54,18 +60,4 @@ export function pageRates(file: Schematic, stateId: string) {
     byDrawing.set(doc,saved={states,rates});
   }
   return saved.rates.get(stateId);
-}
-
-/** What the page says when it starts to show the flow. */
-export function flowMessage(file: Schematic, flow: FlowResult): string {
-  const directions = Object.values(flow.lines);
-  const open = file.doc.lines.flatMap(l => [l.from, l.to]).filter(e => "point" in e && !e.use && !e.parentPort).length;
-  const text = directions.some(d => d !== "none")
-    ? ["Arrows show the flow in this state. Faint pipes have no flow."]
-    : ["No pipe has flow in this state."];
-  if (directions.includes("uncertain")) text.push("The flow in a dashed pipe is not certain.");
-  if (open) text.push(open === 1 ? "One pipe end is not finished. Select its pipe to mark the end as a supply or a drain."
-    : open + " pipe ends are not finished. Select each pipe to mark its end as a supply or a drain.");
-  if (!file.states.some(s => s.flows && Object.keys(s.flows).length)) text.push("Select a pipe to enter its flow rate.");
-  return text.join(" ");
 }

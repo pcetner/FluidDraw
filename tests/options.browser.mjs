@@ -56,7 +56,7 @@ test("General options work from the keyboard and survive a reload",async t => {
   await kb.press("Escape"); await page.reload(); await ready(page);
   assert.equal(await page.locator("html").getAttribute("data-theme"),"light");
   assert.equal(await page.locator("#grid circle").evaluate(e => getComputedStyle(e).visibility),"hidden");
-  assert.equal(await page.locator("#flow-button").getAttribute("aria-pressed"),"true");
+  assert.equal(await page.locator("#flow-button").getAttribute("aria-pressed"),"false");
   assert.equal(await page.locator(".name-label").count(),0);
   assert.equal(await page.locator("html").evaluate(e=>e.style.getPropertyValue("--animation-factor")),"0.5");
   win = await openOptions(page);
@@ -185,7 +185,6 @@ test("Animation speed controls the state outline, flow dots and zoom",async t =>
     states:[{id:"s1",name:"Idle",set:{v:"closed"}},{id:"s2",name:"Drain",set:{v:"open"}}]};
   await page.locator("#file-input").setInputFiles({name:"motion.fluid.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(file))});
   await page.waitForFunction(() => window.fluiddraw.document().parts.length===2);
-  await page.keyboard.press("w");
   for (const [speed,outline,flow] of [["normal","0.75s","1.2s"],["fast","0.375s","0.6s"],["off","",""]]) {
     const win = await openOptions(page);
     await choose(page,win,"Animation speed",speed[0]); await page.keyboard.press("Escape");

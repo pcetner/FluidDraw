@@ -11,7 +11,8 @@ export interface Options {
   grid: boolean;
   snap: boolean;
   names: boolean;
-  flow: boolean;
+  /** Earlier pages saved `flow`, also when the user had not chosen it. That value is not read. */
+  flowView: boolean;
   animation: "normal" | "fast" | "off";
   labels: "small" | "normal" | "large";
   units: "last" | "US" | "metric";
@@ -19,7 +20,7 @@ export interface Options {
   bindings: Bindings;
 }
 export const defaults: Options = {theme:"dark", lightAt:"07:00", darkAt:"19:00", grid:true, snap:true,
-  names:true, flow:false, animation:"normal", labels:"normal", units:"last", lastUnits:{}, bindings:{}};
+  names:true, flowView:true, animation:"normal", labels:"normal", units:"last", lastUnits:{}, bindings:{}};
 
 function object(value: unknown): Record<string,unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string,unknown> : {};
@@ -53,10 +54,10 @@ export function validateOptions(input: unknown, mac = isMac): Options {
     const unit = unitsFor(kind).find(u => u.id === units[kind]);
     if (unit) lastUnits[kind] = unit.id;
   }
-  const bool = (key: "grid"|"snap"|"flow"|"names") => typeof data[key] === "boolean" ? data[key] : defaults[key];
+  const bool = (key: "grid"|"snap"|"flowView"|"names") => typeof data[key] === "boolean" ? data[key] : defaults[key];
   return {theme:choice(data.theme,["dark","light","system","time"],defaults.theme),
     lightAt:hour(data.lightAt,defaults.lightAt), darkAt:hour(data.darkAt,defaults.darkAt),
-    grid:bool("grid"), snap:bool("snap"), names:bool("names"), flow:bool("flow"),
+    grid:bool("grid"), snap:bool("snap"), names:bool("names"), flowView:bool("flowView"),
     animation:choice(data.animation,["normal","fast","off"],defaults.animation),
     labels:choice(data.labels,["small","normal","large"],defaults.labels),
     units:choice(data.units,["last","US","metric"],defaults.units), lastUnits, bindings};
@@ -69,8 +70,7 @@ export function optionsStore(storage?: StoragePort) {
     const raw = stored = storage?.getItem(OPTIONS_KEY);
     if (raw != null) value = validateOptions(JSON.parse(raw));
     else if (storage) {
-      value = validateOptions({theme:storage.getItem("fluiddraw-theme"), names:storage.getItem("fluiddraw-names") !== "hidden",
-        flow:storage.getItem("fluiddraw-flow") === "shown"});
+      value = validateOptions({theme:storage.getItem("fluiddraw-theme"), names:storage.getItem("fluiddraw-names") !== "hidden"});
       stored = JSON.stringify(value);
       storage.setItem(OPTIONS_KEY,stored);
     }

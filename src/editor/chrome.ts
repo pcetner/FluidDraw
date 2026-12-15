@@ -13,7 +13,7 @@ import type { IconName } from "./icons";
 import { icon, iconButton } from "./icons";
 import { fitRoom, zoomText } from "./layout";
 import type { Size } from "./layout";
-import { flowMessage, pageFlow } from "./flow-actions";
+import { visibleFlow } from "./flow-actions";
 import { closeMenu, openWindow } from "./overlay-ui";
 
 const MESSAGE_MS = 2600;
@@ -133,7 +133,7 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
   const flowButton = byId<HTMLButtonElement>("flow-button");
   applyAppearance(() => {
     app.showNames = options.get().names;
-    app.showFlow = options.get().flow;
+    app.showFlow = options.get().flowView;
     for (const node of document.querySelectorAll<HTMLElement>("[data-shortcut]")) {
       const id = node.dataset.shortcut as CommandId;
       node.title = keyHint(id,node.dataset.tip ?? byCommand.get(id)!.name);
@@ -151,9 +151,10 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     flowNote.notice.close(); flowNote = undefined;
   });
   const toggleFlow = (): void => {
-    options.set({flow:!app.showFlow});
+    options.set({flowView:!app.showFlow});
     flowNote?.notice.close();
-    flowNote = app.showFlow ? {drawing:app.drawing,state:app.stateId,notice:notice(flowMessage(app.file(),pageFlow(app)))} : undefined;
+    flowNote = app.showFlow && !visibleFlow(app)
+      ? {drawing:app.drawing,state:app.stateId,notice:notice("No pipe has flow in this state.")} : undefined;
   };
   flowButton.addEventListener("click", toggleFlow);
 

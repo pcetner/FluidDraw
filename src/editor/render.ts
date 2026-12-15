@@ -24,6 +24,8 @@ import { drawnLine } from "../core/crossings";
 import type { FlowResult } from "../core/flow";
 import { alongFlow, arrowSize, flowArrows, flowLine } from "../core/flow-marks";
 import { findFluid, fluidColor } from "../core/names";
+import { partStreams } from "../core/part-flow";
+import { shapeAttributes } from "../core/symbol-svg";
 import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
 import type { RevisionComparison } from "./revision-actions";
@@ -129,6 +131,7 @@ interface PartNode {
   childKey?: string;
   tankKey?: string | undefined;
   content?: SVGGElement;
+  streams?: SVGGElement;
   angle: Angle;
   classes: string;
   transform: string;
@@ -150,6 +153,48 @@ function flowTime(speed = 1, motion = animationFactor()) {
   return duration ? `${-(performance.now() % duration)}ms` : "0ms";
 }
 
+/** The beads move faster where the known flow rate is higher. */
+function beadSpeed(scene: Scene, lines: readonly string[]): number {
+  const rate = lines.map(id => scene.rates?.rates[id]).find(r => r);
+  return rate ? .3 + 1.7 * (rate / scene.rates!.largest) : 1;
+}
+
+const flowArrow = (points: readonly Vec[]) => svg("polygon",{points:pointList(points),class:"flow-arrow"});
+
+function movingBeads(beads: SVGElement, speed: number, motion: number, back = false): SVGElement {
+  beads.setAttribute("class",back ? "flow-beads back" : "flow-beads");
+  beads.style.setProperty("--flow-speed",String(speed));
+  beads.style.setProperty("--flow-time",flowTime(speed,motion));
+  return beads;
+}
+
+/** The flow through a tank or a hose is in the group of the part, so it moves with the part. */
+function drawStreams(node: PartNode, scene: Scene, part: Part, position: string | undefined, motion: number): void {
+  const {doc} = scene, streams = partStreams(doc,part,scene.flow?.parts[part.id],scene.style,position);
+  if (!streams.length && !node.streams) return;
+  const size = arrowSize(scene.view.scale);
+  const drawn = streams.map(s => {
+    const lines = [s.outlet,s.inlet].flatMap(port => linesAt(doc,{part:part.id,port}));
+    const colour = fluidColour(findFluid(scene.fluids ?? [],lines.find(l => l.fluid)?.fluid));
+    return {...s,colour,speed:beadSpeed(scene,lines.map(l => l.id))};
+  });
+  const key = JSON.stringify([size,motion,drawn.map(s => [s.shape,s.reversed,s.colour,s.speed])]);
+  if (node.streams?.dataset.key === key) return;
+  node.streams?.remove();
+  if (!drawn.length) { delete node.streams; return; }
+  const group = node.streams = svg("g",{class:"part-flow","pointer-events":"none"});
+  group.dataset.key = key;
+  for (const {shape,reversed,straights,colour,speed} of drawn) {
+    const line = () => svg(shape.kind,shapeAttributes(shape,0)), wire = line();
+    wire.setAttribute("class","line");
+    wire.setAttribute("stroke-width","2");
+    const nodes = [wire,movingBeads(line(),speed,motion,reversed),...flowArrows(straights,"forward",size).map(flowArrow)];
+    if (colour) for (const el of nodes) el.style.setProperty("--wire",colour);
+    group.append(...nodes);
+  }
+  node.g.append(group);
+}
+
 interface LineNode { readonly key: string; readonly nodes: readonly SVGElement[]; classes: string }
 /** A pipe with its flow marks. The elements stay until the pipe, its flow, or its color changes. */
 function drawLine(known: Map<string, LineNode>, scene: Scene, line: Line, targets: ReadonlySet<string>, motion: number): readonly SVGElement[] {
@@ -158,19 +203,13 @@ function drawLine(known: Map<string, LineNode>, scene: Scene, line: Line, target
   const direction = scene.flow?.lines[line.id], quiet = "var(--control)";
   const colour = direction === "none" ? quiet : fluidColour(findFluid(scene.fluids ?? [],line.fluid));
   const size = direction ? arrowSize(scene.view.scale) : 0, points = pointList(route);
-  const rate = direction && scene.rates?.rates[line.id];
-  const speed = rate ? .3 + 1.7 * (rate / scene.rates!.largest) : 1;
+  const speed = direction ? beadSpeed(scene,[line.id]) : 1;
   const key = [points,direction,size,colour,line.fluid,speed,motion].join("|");
   let drawn = known.get(line.id);
   if (drawn?.key !== key) {
     const nodes: SVGElement[] = [svg("polyline",{points,"data-line-id":line.id,"stroke-width":2,...(line.fluid && {"data-fluid":line.fluid}),...flowLine(direction,quiet)})];
     const arrows = flowArrows(straights,direction,size);
-    if (arrows.length) {
-      const beads = svg("polyline",{points:pointList(alongFlow(route,direction)),class:"flow-beads"});
-      beads.style.setProperty("--flow-speed",String(speed));
-      beads.style.setProperty("--flow-time",flowTime(speed,motion));
-      nodes.push(beads,...arrows.map(arrow => svg("polygon",{points:pointList(arrow),class:"flow-arrow"})));
-    }
+    if (arrows.length) nodes.push(movingBeads(svg("polyline",{points:pointList(alongFlow(route,direction))}),speed,motion),...arrows.map(flowArrow));
     if (colour) for (const node of nodes) node.style.setProperty("--wire",colour);
     known.set(line.id,drawn={key,nodes,classes:""});
   }
@@ -186,7 +225,7 @@ const tankMotion = new WeakMap<SVGGElement,TankMotion>();
 const partNodes = new WeakMap<SVGGElement, Map<string, PartNode>>();
 
 function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<string>): void {
-  const { doc, style, selection, overlay } = scene;
+  const { doc, style, selection, overlay } = scene, motion = scene.flow ? animationFactor() : 1;
   let nodes = partNodes.get(layer);
   if (!nodes) { nodes = new Map(); partNodes.set(layer, nodes); }
   const order = doc.parts.map((part) => {
@@ -220,6 +259,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     if (transform !== node.transform) { node.g.setAttribute("transform", transform); node.transform = transform; }
     if (part.angle !== node.angle) { turnLetters(node.symbol, type, style, part.angle); node.angle = part.angle; }
     if (shown?.position !== node.position) { paint(node.symbol, type, style, shown?.position); node.position = shown?.position; }
+    drawStreams(node,scene,part,shown?.position,motion);
     if (isSectionBox(part)) {
       const source = sectionSource(doc)!, info = sectionLayout(source).sections.get(part.id)!;
       const size = nameSize(scene.view.scale,labelFactor());

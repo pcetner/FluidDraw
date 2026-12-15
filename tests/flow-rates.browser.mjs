@@ -44,13 +44,11 @@ test("a pipe's label, inherited rate and bead speed follow the open state",async
   }
   await enter("Default State","5 gpm");
   await shown("5 gpm");
-  assert.equal(await page.locator(".flow-beads").count(),0);
   await state("Wash");
   await page.getByText("Same as Default State",{exact:true}).waitFor();
   assert.equal(await field("Wash").inputValue(),"5");
   await enter("Wash","20");
   await shown("20 gpm");
-  await page.getByRole("button",{name:"Flow",exact:true}).click();
   await page.locator(".flow-beads").first().waitFor({state:"attached"});
   assert.equal(await page.locator(".flow-beads").first().evaluate(n => n.getAnimations().length),1);
   assert.deepEqual(await durations(),[.6,.6,1.2]);

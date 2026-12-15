@@ -167,7 +167,7 @@ export function openOptions() {
   select(appearance,"Animation speed","animation",[["normal","Normal"],["fast","Fast"],["off","Off"]]);
   appearance.append(element("p","note","Animations stop when your system requests reduced motion."));
   const drawing = section("Drawing");
-  for (const [key,label] of [["grid","Show the grid"],["snap","Snap to the grid"],["names","Show part names"],["flow","Show flow"]] as const) {
+  for (const [key,label] of [["grid","Show the grid"],["snap","Snap to the grid"],["names","Show part names"],["flowView","Show flow"]] as const) {
     const check = element("input"); check.type="checkbox"; check.checked=options.get()[key];
     check.onchange = () => options.set({[key]:check.checked}); field(drawing,label,check);
   }

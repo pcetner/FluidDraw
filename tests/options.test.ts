@@ -51,10 +51,10 @@ describe("command registry",() => {
 
 describe("page options",() => {
   it("migrates once, notifies subscribers and restores independent values",() => {
-    const data = new Map([["fluiddraw-theme","light"],["fluiddraw-flow","shown"],["fluiddraw-names","hidden"]]);
+    const data = new Map([["fluiddraw-theme","light"],["fluiddraw-names","hidden"]]);
     const storage = {getItem:(key:string) => data.get(key) ?? null,setItem:(k:string,v:string) => {data.set(k,v);}};
     const store = optionsStore(storage), fn = vi.fn(), stop = store.subscribe(fn);
-    expect(store.get()).toMatchObject({theme:"light",flow:true,names:false});
+    expect(store.get()).toMatchObject({theme:"light",flowView:true,names:false});
     const sheet = optionsStore(storage);
     data.set("fluiddraw-theme","dark");
     store.set({labels:"large",snap:false,bindings:{fit:["Q"]}}); stop();
@@ -65,11 +65,18 @@ describe("page options",() => {
     expect(optionsStore(storage).get()).toEqual({...store.get(),theme:"system"});
     data.set(OPTIONS_KEY,"{");
     expect(optionsStore(storage).get()).toEqual(defaults);
-    expect(() => optionsStore({getItem:()=>{throw Error();},setItem:()=>{throw Error();}}).set({flow:true})).not.toThrow();
+    expect(() => optionsStore({getItem:()=>{throw Error();},setItem:()=>{throw Error();}}).set({flowView:false})).not.toThrow();
+  });
+  it("shows the flow unless the user hides it, whatever an earlier page saved",() => {
+    const data = new Map([[OPTIONS_KEY,JSON.stringify({theme:"light",flow:false})]]);
+    const storage = {getItem:(key:string) => data.get(key) ?? null,setItem:(k:string,v:string) => {data.set(k,v);}};
+    expect(optionsStore(storage).get()).toMatchObject({theme:"light",flowView:true});
+    optionsStore(storage).set({flowView:false});
+    expect(optionsStore(storage).get().flowView).toBe(false);
   });
   it("falls back per invalid value and preserves valid conflicts resolved by the user",() => {
-    expect(validateOptions({theme:"pink",snap:0,flow:true,darkAt:"24:00",lightAt:"10:71",bindings:{fit:["?"],undo:["Ctrl+W"]}}))
-      .toEqual({...defaults,flow:true});
+    expect(validateOptions({theme:"pink",snap:0,flowView:false,darkAt:"24:00",lightAt:"10:71",bindings:{fit:["?"],undo:["Ctrl+W"]}}))
+      .toEqual({...defaults,flowView:false});
     expect(validateOptions({bindings:{fit:["?"],shortcuts:[]}}).bindings).toEqual({fit:["?"],shortcuts:[]});
     expect(validateOptions({lastUnits:{pressure:"gal",size:"mm"},animation:"invalid"}).lastUnits).toEqual({size:"mm"});
     options.set({units:"metric"}); expect(defaultUnit("capacity")).toBe("L");
