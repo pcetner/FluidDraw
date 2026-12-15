@@ -52,6 +52,7 @@ I read the `main` branch of ThermoDraw at version 1.1.0 and opened the published
 - A drag starts after 4 pixels of movement, so a click does not move a part.
 - A drag of a symbol along its line moves the symbol on the line. A drag of more than 40 pixels away from the line bends the line, and a return to less than 28 pixels straightens the line.
 - Dropping a part with two ends on a line inserts the part into the line.
+- When a part in a pipe is deleted, the pipe closes again if both sides carry the same fluid. The first line keeps its values, and a message names the values that were removed.
 - Loose line ends are red, and the user drags or clicks a red dot to connect the end.
 - Crossing lines do not connect.
 - The `[` and `]` keys turn the selected part. Escape cancels a drag. One drag is one undo step.

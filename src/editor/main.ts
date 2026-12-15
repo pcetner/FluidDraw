@@ -52,7 +52,7 @@ app.draw(() => {
   });
 });
 const chrome = installChrome(app, stage);
-const library = installLibrary(app, runner);
+const library = installLibrary(app, runner, chrome.notice);
 app.view = fitView(undefined, chrome.page.size(), chrome.page.room());
 const states = installStates(app, chrome);
 installSide(app, { page: chrome.page, tell: states.tell, notice: chrome.notice });

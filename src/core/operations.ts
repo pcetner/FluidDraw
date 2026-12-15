@@ -37,7 +37,7 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
   };
   switch (op.op) {
     case "add_type": return edited(addType(file, op.type));
-    case "change_type": return edited(changeType(file, op.type.id, op.type));
+    case "change_type": return edited(changeType(file, op.type.id, op.type, op.renamedPorts));
     case "delete_type": return edited(deleteType(file, op.type));
     case "set_symbol": return edited(setSymbol(file, op.type, op.style, op.shapes));
     case "restore_symbol": return edited(restoreSymbol(file, op.type, op.style));

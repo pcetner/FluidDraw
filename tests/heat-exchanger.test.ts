@@ -28,9 +28,13 @@ it("opens the exchanger, traces its two circuits and draws both states without c
 
 it("uses the declared fluid paths for problem detection and defaults to one path", () => {
   const {paths: _paths, ...unpartitioned} = doc.library!.types[0]!;
-  const joined = changeType(file, unpartitioned.id, unpartitioned).drawing;
+  expect(() => changeType(file,unpartitioned.id,unpartitioned)).toThrow(/WHX-001 has Water and Glycol mix/);
+  // Earlier files can already contain a mixed path. They still open and can be repaired.
+  const raw = JSON.parse(drawing);
+  delete raw.library.types[0].paths;
+  const joined = load(JSON.stringify(raw));
   expect(connectedLines(joined.doc, "l1")).toHaveLength(5);
   expect(problems(joined).map((p) => p.kind)).toContain("mixed-fluids");
-  const stopped = changeType(file, unpartitioned.id, {...unpartitioned, paths: [], endsPath: true}).drawing;
+  const stopped = changeType(joined, unpartitioned.id, {...unpartitioned, paths: [], endsPath: true}).drawing;
   expect(problems(stopped)).toEqual([]);
 });

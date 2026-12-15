@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import exchangerFile from "../examples/heat-exchanger.fluid.json?raw";
+import plan from "../docs/plan.md?raw";
+import format from "../docs/format.md?raw";
 import { linesAt } from "../src/core/connect";
 import { deleteItems, idSource, insertPart } from "../src/core/edit";
 import { newSchematic, write } from "../src/core/file";
@@ -13,6 +15,12 @@ import { deepFreeze, part } from "./helpers";
 import { random } from "./random-ops";
 
 const chosen = {parts:["p1"],lines:[],junctions:[]};
+
+it("documents what deleting a part in a pipe does to the pipe and its values",()=>{
+  const rule = "When a part in a pipe is deleted, the pipe closes again if both sides carry the same fluid. The first line keeps its values, and a message names the values that were removed.";
+  expect(plan).toContain(rule);
+  expect(format.split(/\r?\n/).find(line=>line.includes("`delete`"))).toContain(rule);
+});
 
 it("inserts through the operation with a connected branch, then heals the pipe and leaves the branch loose",()=>{
   const before=edited([{op:"add_type",type:valve},add(valve.id,0,100),add("pump",-200),

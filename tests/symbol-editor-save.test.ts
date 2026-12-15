@@ -1,25 +1,108 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import fileText from "../examples/heat-exchanger.fluid.json?raw";
 import { checkedWrite, newSchematic, write } from "../src/core/file";
-import { addType } from "../src/core/library";
+import { addType, changeType } from "../src/core/library";
+import { operations } from "../src/core/operations";
 import { connectedLines, partLabel } from "../src/core/names";
 import { partType, partTypes, styles } from "../src/core/parts";
 import { renderSvg } from "../src/core/svg";
 import type { OwnType, Vec } from "../src/core/model";
 import { App } from "../src/editor/app";
 import { newPart } from "../src/editor/drag-parts";
-import { copyIntoDrawing, keepSymbol, savedSymbols } from "../src/editor/my-symbols-actions";
+import { copyIntoDrawing, keepSymbol, removeSymbol, savedSymbols } from "../src/editor/my-symbols-actions";
 import { comparison, shownPosition } from "../src/editor/state-actions";
 import { memoryStore } from "../src/editor/store";
 import { Drawings } from "../src/editor/drawings";
 import { SymbolTools } from "../src/editor/symbol-tool-actions";
 import { changePosition, changeReport, connectInside, renamePort, saveDraft, startDraft, symbolChecks } from "../src/editor/symbol-type-actions";
 import {contextMenu, items} from "../src/editor/menu-model";
-import { load } from "./access-fixtures";
+import { edited, load } from "./access-fixtures";
 
 beforeAll(()=>vi.stubGlobal("requestAnimationFrame",()=>1));
 afterAll(()=>vi.unstubAllGlobals());
 const sample=load(fileText), exchanger=sample.doc.library!.types[0]!;
+
+const mixed = "WHX-001 has Water and Glycol mix on ports that the change connects. Set one fluid on these lines first, or keep the ports apart.";
+const combined = connectInside(exchanger,"water-in","glycol-in",true);
+
+it("refuses the same mixed path in Checks, Save, and change_type",() => {
+  const draft = startDraft(sample,"own",exchanger.id);
+  expect(symbolChecks(sample,draft,combined)).toContainEqual(expect.objectContaining({text:mixed,error:true}));
+  expect(() => saveDraft(sample,draft,combined)).toThrow(mixed);
+  expect(operations(sample,[{op:"change_type",type:combined}])).toMatchObject({ok:false,message:expect.stringContaining(mixed)});
+});
+
+it("fills the newly joined path and keeps the fluid on both sides of a split",() => {
+  const blank = edited([{op:"set_line",line:"l4",fluid:null}],sample);
+  const joined = edited([{op:"change_type",type:combined}],blank);
+  expect(joined.doc.lines.map(l=>l.fluid)).toEqual(Array(5).fill("water"));
+  const split = edited([{op:"change_type",type:exchanger}],joined);
+  const cooled = edited([{op:"set_line",line:"l5",fluid:"glycol"}],split);
+  expect(cooled.doc.lines.map(l=>l.fluid)).toEqual(sample.doc.lines.map(l=>l.fluid));
+});
+
+it("names the instance that joins different fluids when two exchangers share a pipe",()=>{
+  const first = {...sample.doc.parts[0]!,name:"First exchanger"};
+  const second = {...first,id:"p5",name:"Second exchanger",at:[200,0] as Vec};
+  const drawing = {...sample,doc:{...sample.doc,parts:[first,second],lines:[
+    {id:"l1",from:{point:[-150,0] as Vec},to:{part:first.id,port:"water-in"},fluid:"water",bends:[]},
+    {id:"l2",from:{part:first.id,port:"glycol-out"},to:{part:second.id,port:"water-in"},fluid:"water",bends:[]},
+    {id:"l3",from:{part:second.id,port:"glycol-out"},to:{point:[350,0] as Vec},fluid:"glycol",bends:[]}
+  ]}};
+  expect(()=>changeType(drawing,exchanger.id,combined)).toThrow(/Second exchanger has Water and Glycol mix/);
+});
+
+it("keeps pipe ends and port extensions through a swap in change_type",() => {
+  const first = exchanger.ports[0]!, second = exchanger.ports[1]!;
+  const original = {...exchanger,ports:[{...first,serial:42},...exchanger.ports.slice(1)]};
+  const installed = changeType(sample,exchanger.id,original).drawing;
+  const type = {...exchanger,ports:[{...first,name:second.name},{...second,name:first.name},...exchanger.ports.slice(2)]};
+  const renamedPorts = {[first.name]:second.name,[second.name]:first.name};
+  const swapped = edited([{op:"change_type",type,renamedPorts}],installed);
+  expect(swapped.doc.lines[0]?.to).toEqual({part:"p1",port:second.name});
+  expect(swapped.doc.lines[1]?.from).toEqual({part:"p1",port:first.name});
+  expect(swapped.doc.library!.types[0]!.ports[0]).toMatchObject({serial:42});
+  expect(swapped.doc.library!.types[0]!.ports[1]).not.toHaveProperty("serial");
+  for (const invalid of [{missing:first.name},{[first.name]:"missing"},{[first.name]:first.name,[second.name]:first.name}])
+    expect(operations(installed,[{op:"change_type",type,renamedPorts:invalid}]).ok).toBe(false);
+});
+
+it("warns how many lines lose a deleted port across installed parts",() => {
+  const another = {...sample.doc.parts[0]!,id:"p5",at:[200,150] as Vec};
+  const doc = {...sample.doc,parts:[...sample.doc.parts,another],lines:[...sample.doc.lines,
+    {id:"l6",from:{part:"p5",port:"water-in"},to:{point:[100,130] as Vec},bends:[]}]};
+  const drawing = {...sample,doc}, draft = startDraft(drawing,"own",exchanger.id), edit = new SymbolTools(draft);
+  edit.picked = {ports:[0],shapes:[]};
+  edit.remove();
+  expect(symbolChecks(drawing,draft,edit.type)).toContainEqual(expect.objectContaining({
+    error:false,text:"Saving disconnects 2 lines from port water-in."
+  }));
+});
+
+it("opens the effective letters, preserves an untouched override, and applies edited letters",() => {
+  const drawing = {...sample,naming:{...sample.naming,letters:{[exchanger.id]:"EX"}}};
+  const draft = startDraft(drawing,"own",exchanger.id);
+  expect(draft.initial.letters).toBe("EX");
+  expect(saveDraft(drawing,draft,draft.initial).drawing).toBe(drawing);
+  for (const letters of ["AX",exchanger.letters]) {
+    const saved = saveDraft(drawing,draft,{...draft.initial,letters}).drawing;
+    expect(partLabel(saved.doc,saved,saved.doc.parts[0]!)).toBe("W"+letters+"-001");
+    expect(startDraft(saved,"own",exchanger.id).initial.letters).toBe(letters);
+  }
+});
+
+it("keeps a replacement port separate from a deleted port with the same name",()=>{
+  const draft = startDraft(sample,"own",exchanger.id), edit = new SymbolTools(draft);
+  edit.picked = {ports:[0],shapes:[]};
+  edit.remove();
+  edit.choose("port");
+  edit.down([-40,-20],1); edit.up([-40,-20],1);
+  edit.change(renamePort(edit.type,edit.type.ports.length-1,"water-in"));
+  const save = ()=>saveDraft(sample,draft,edit.type,edit.renamedPorts);
+  expect(save().drawing.doc.lines[0]!.to).toEqual({point:[-40,-20]});
+  for (let i=0;i<3;i++) edit.undo();
+  expect(save().drawing).toBe(sample);
+});
 
 it("draws a new two-circuit symbol, saves once, places it, and reopens the portable file",() => {
   const app=new App(),draft=startDraft(app.drawing,"new"),edit=new SymbolTools(draft);
@@ -134,7 +217,7 @@ it("keeps browser copies independently, detects a failed write, and skips a dama
   await keepSymbol(store,exchanger);
   await keepSymbol(store,exchanger);
   expect(store.writes).toBe(1);
-  const other={...exchanger,name:"Changed exchanger"};
+  const other={...exchanger,letters:"EX"};
   await keepSymbol(store,other);
   store.records.set("broken",{id:"broken",count:1,type:{name:"Incomplete"}});
   expect(await savedSymbols(store)).toEqual({types:[other],damaged:1});
@@ -144,6 +227,39 @@ it("keeps browser copies independently, detects a failed write, and skips a dama
   const stale={...store,put:async()=>false};
   await expect(keepSymbol(stale,exchanger)).rejects.toThrow(/Another tab/);
   expect(copyIntoDrawing(newSchematic(),other).type).toEqual(other);
+});
+
+it.each(["bad",null,undefined,NaN,-1])("repairs a stored count of %s even with an identical definition",async count => {
+  const store = memoryStore();
+  store.records.set(exchanger.id,{id:exchanger.id,type:exchanger,count});
+  await keepSymbol(store,exchanger);
+  expect(store.records.get(exchanger.id)?.count).toBe(1);
+});
+
+it("keeps different names under separate identifiers and replaces the right copy on an update",async () => {
+  const store = memoryStore(), other = {...exchanger,name:"Chiller"};
+  await keepSymbol(store,exchanger);
+  await keepSymbol(store,other);
+  expect((await savedSymbols(store)).types.map(t=>t.name)).toEqual(["Chiller","Heat exchanger"]);
+  const message = await keepSymbol(store,{...other,letters:"CH"});
+  expect(message).toMatch(/replaced/i);
+  const saved = (await savedSymbols(store)).types;
+  expect(saved[0]).toMatchObject({name:"Chiller",letters:"CH"});
+  expect(saved[0]!.id).not.toBe(exchanger.id);
+  expect(saved.slice(1)).toEqual([exchanger]);
+});
+
+it("refuses a stale removal and preserves another tab's saved copy during Undo",async ()=>{
+  const store = memoryStore();
+  await keepSymbol(store,exchanger);
+  const updated = {...exchanger,letters:"XX"};
+  await keepSymbol(store,updated);
+  await expect(removeSymbol(store,exchanger)).rejects.toThrow(/Another tab/);
+  const undo = await removeSymbol(store,updated);
+  const replacement = {...exchanger,name:"Cooling loop"};
+  await keepSymbol(store,replacement);
+  await expect(undo()).rejects.toThrow(/identifier is in use/);
+  expect((await savedSymbols(store)).types).toEqual([replacement]);
 });
 
 it("finishes pending drawing autosave while the symbol is a draft, then autosaves the committed symbol",async () => {

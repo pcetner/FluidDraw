@@ -247,7 +247,9 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   /** Show the armed part under the pointer. */
   function showArmed(p: Pointer): void {
     if (!app.armed) return;
-    if (!armed || armed.part.doc !== app.doc || armed.part.type !== app.armed) armed = { part: newPart(app, app.armed), plan: null };
+    const type = typeof app.armed === "string" ? app.armed : app.armed.type;
+    const doc = typeof app.armed === "string" ? app.doc : app.armed.doc;
+    if (!armed || armed.part.doc !== doc || armed.part.type !== type) armed = { part: newPart(app,type,doc), plan: null };
     armed.plan = armed.part.plan(p.page, p.alt);
     app.show(armed.plan.preview, { ...armed.plan.overlay, ghosts: [armed.part.id] });
   }

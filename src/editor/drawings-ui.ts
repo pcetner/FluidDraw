@@ -375,7 +375,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     void drawings.flush();
   });
   window.addEventListener("focus", () => { void drawings.refresh(); });
-  window.addEventListener("beforeunload", (e) => { if (!drawings.canLeave()) e.preventDefault(); });
+  window.addEventListener("beforeunload", (e) => { if (!drawings.canLeave() || app.symbolHasChanges?.()) e.preventDefault(); });
   window.setInterval(draw, 30_000);   // "Changed 5 min ago" stays true
 
   let preferred: string | null = null;

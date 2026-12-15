@@ -8,6 +8,8 @@ import { allTypes, partType } from "../core/parts";
 import { openSymbol } from "./open-symbol-ui";
 import { disarm } from "./actions";
 import type { App } from "./app";
+import type { Chrome } from "./chrome";
+import { menuLine, openMenu } from "./overlay-ui";
 import { button, byId, element } from "./dom";
 import type { Plan } from "./drag-parts";
 import { newPart } from "./drag-parts";
@@ -33,7 +35,7 @@ export interface LibraryUi {
   toggle(): void;
 }
 
-export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
+export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["notice"]): LibraryUi {
   const panel = byId("library"), container = byId("tiles");
   const search = byId<HTMLInputElement>("library-search");
   const showButton = byId<HTMLButtonElement>("library-show");
@@ -123,9 +125,12 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
       app.cancelPending();
       try {
         const placement = prepare?.() ?? { type, doc: app.doc };
-        if (placement.doc !== app.doc) app.commit(placement.doc);
-        if (app.armed === placement.type.type) disarm(app);
-        else { app.armed = placement.type.type; app.invalidate(); }
+        const active = prepare ? app.armed && typeof app.armed !== "string" && app.armed.saved===type.type : app.armed===type.type;
+        if (active) disarm(app);
+        else {
+          app.armed = prepare ? { saved:type.type,type:placement.type.type,doc:placement.doc } : type.type;
+          app.invalidate();
+        }
         if (prepare && app.armed) app.message(`Click the drawing to place ${placement.type.name}.`);
       } catch (error) { app.message((error as Error).message); }
     });
@@ -140,14 +145,17 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
   mine.hidden = true;
   mine.append(element("summary","","My symbols"),saved);
   let generation = 0;
+  const savedTiles = new Map<string,HTMLButtonElement>();
+  const savedActive = (id: string) => !!app.armed && typeof app.armed !== "string" && app.armed.saved===id;
   async function loadSaved() {
     const request = ++generation;
     try {
-      const { savedSymbols, mySymbolsStore, copyIntoDrawing } = await import("./my-symbols-actions");
+      const { savedSymbols, mySymbolsStore, copyIntoDrawing, removeSymbol } = await import("./my-symbols-actions");
       const { types, damaged } = await savedSymbols(mySymbolsStore);
       if (request !== generation) return;
       mine.hidden = !types.length && !damaged;
       if (!mine.open) return;
+      savedTiles.clear();
       saved.replaceChildren();
       for (const own of types.filter(t => t.name.toLowerCase().includes(search.value.trim().toLowerCase()))) {
         const type = partType(own.id,{ library: { types:[own], symbols:[] } });
@@ -156,6 +164,33 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
           return { type:partType(copy.type.id,doc), doc };
         });
         tile.picture.replaceChildren(symbol(type,app.style));
+        savedTiles.set(own.id,tile.node);
+        tile.node.setAttribute("aria-pressed",String(savedActive(own.id)));
+        tile.node.setAttribute("aria-haspopup","menu");
+        tile.node.title += " Right-click or press Shift+F10 for more options.";
+        async function remove() {
+          try {
+            const undo = await removeSymbol(mySymbolsStore,own);
+            if (savedActive(own.id)) disarm(app);
+            await loadSaved();
+            notice(`Removed "${own.name}" from My symbols.`,{ms:15000,action:{label:"Undo",run:async ()=>{
+              try { await undo(); await loadSaved(); savedTiles.get(own.id)?.focus(); }
+              catch (error) { app.message((error as Error).message); }
+            }}});
+          } catch (error) { app.message((error as Error).message); }
+        }
+        const menu = (at?: Vec) => openMenu({anchor:at ?? tile.node,side:"below",width:220,label:own.name,quiet:!!at,
+          fill(node,menu) {
+            const item = menuLine("Remove from my symbols",{icon:"trash"});
+            item.addEventListener("click",()=>{ menu.close(); void remove(); });
+            node.append(item);
+          }
+        });
+        tile.node.addEventListener("contextmenu",e=>{ e.preventDefault(); menu([e.clientX,e.clientY]); });
+        tile.node.addEventListener("keydown",e=>{
+          if (e.key!=="ContextMenu" && !(e.shiftKey && e.key==="F10")) return;
+          e.preventDefault(); e.stopPropagation(); menu();
+        });
         saved.append(tile.node);
       }
       if (!saved.childElementCount && types.length) saved.append(element("p","note","No saved symbol matches."));
@@ -237,6 +272,7 @@ export function installLibrary(app: App, runner: GestureRunner): LibraryUi {
       for (const { type, picture } of tiles.values()) picture.replaceChildren(symbol(type, app.style));
     }
     for (const { type, node } of tiles.values()) node.setAttribute("aria-pressed", String(app.armed === type.type));
+    for (const [id,node] of savedTiles) node.setAttribute("aria-pressed",String(savedActive(id)));
   });
 
   return { toggle: () => keep(document.body.classList.contains("no-library")) };

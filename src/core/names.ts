@@ -274,7 +274,7 @@ function linesByEnd(doc: Document): Map<string, Line[]> {
 }
 
 /** The ports of a part type that share a fluid path with a port, with the port itself. */
-export function sharedPorts(type: PartType, port: string): readonly string[] {
+export function sharedPorts(type: Pick<PartType,"paths" | "ports">, port: string): readonly string[] {
   if (!type.paths) return type.ports.map((p) => p.name);
   return type.paths.find((path) => path.includes(port)) ?? [port];
 }

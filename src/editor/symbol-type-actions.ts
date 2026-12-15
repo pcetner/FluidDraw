@@ -1,6 +1,7 @@
 import type { Fill, OwnType, Port, Position, Shape, Vec } from "../core/model";
 import { allTypes, findStyle, partType } from "../core/parts";
-import { addType, changeType, duplicateType, setSymbol } from "../core/library";
+import { addType, changeType, duplicateType, FluidPathConflict, setSymbol } from "../core/library";
+import type { PortRenames } from "../core/library";
 import { equalData } from "../core/json";
 import { fillOf, isDrawn, outline } from "../core/shapes";
 import { shapeAttributes } from "../core/symbol-svg";
@@ -28,7 +29,8 @@ export function startDraft(d: Drawing, mode: EditMode, source?: string, idBase =
   if (mode === "own") {
     const own = d.doc.library?.types.find(t => t.id === source);
     if (!own) throw new Error("Choose a part type in this drawing.");
-    return { mode, initial: own };
+    const letters = lettersOf(d.naming,own.id,d.doc);
+    return { mode, initial: letters === own.letters ? own : {...own,letters} };
   }
   const type = partType(source!, d.doc), letters = lettersOf(d.naming, type.type, d.doc);
   if (mode === "copy") {
@@ -40,10 +42,24 @@ export function startDraft(d: Drawing, mode: EditMode, source?: string, idBase =
   return { mode, initial: { id: type.type, name, group, bounds, ports, paths, positions, endsPath, letters, shapes: type.symbols[d.style].shapes } };
 }
 
-export function saveDraft(d: Drawing, draft: Draft, t: OwnType) {
+export function saveDraft(d: Drawing, draft: Draft, t: OwnType, renamedPorts?: PortRenames):
+  {drawing: Drawing; changes: string[]; disconnected?: ReadonlyMap<string,ReadonlySet<string>>} {
   if (draft.mode === "symbol") return equalData(draft.initial.shapes, t.shapes) ? { drawing: d, changes: [] } :
     setSymbol(d, draft.initial.id, d.style, t.shapes);
-  if (draft.mode === "own") return changeType(d, draft.initial.id, t);
+  if (draft.mode === "own") {
+    const id = draft.initial.id;
+    let naming = d.naming;
+    if (Object.hasOwn(naming.letters,id)) {
+      if (t.letters === draft.initial.letters) {
+        const old = d.doc.library?.types.find(type=>type.id===id);
+        if (old) t = {...t,letters:old.letters};
+      } else {
+        const {[id]:_override,...letters} = naming.letters;
+        naming = {...naming,letters};
+      }
+    }
+    return changeType(d,id,t,renamedPorts,naming);
+  }
   return addType(d, t);
 }
 
@@ -160,7 +176,7 @@ function appearance(t: OwnType, p: Position): string {
   }));
 }
 
-export function symbolChecks(d: Drawing, draft: Draft, t: OwnType): Finding[] {
+export function symbolChecks(d: Drawing, draft: Draft, t: OwnType, renamedPorts?: PortRenames): Finding[] {
   const result: Finding[] = [];
   const issue = (text: string, cause: Cause, error = false) => result.push({ text, cause, error });
   if (!t.name.trim()) issue("Give the symbol a name.", { field: "Name" }, true);
@@ -206,10 +222,17 @@ export function symbolChecks(d: Drawing, draft: Draft, t: OwnType): Finding[] {
   }
   // The model alone decides whether Save is available. It also checks consequences for installed parts.
   try {
-    saveDraft(d, draft, t);
+    const saved = saveDraft(d, draft, t, renamedPorts);
+    if (saved.disconnected) {
+      for (const [port,lines] of saved.disconnected) {
+        issue(`Saving disconnects ${lines.size} ${lines.size===1?"line":"lines"} from port ${port}.`,{});
+      }
+    }
     return result.map(item => ({ ...item, error: false }));
   } catch (error) {
-    if (!result.some(item => item.error)) {
+    if (error instanceof FluidPathConflict) {
+      issue(error.message,{port:t.ports.findIndex(p=>p.name===error.port)},true);
+    } else if (!result.some(item => item.error)) {
       const raw = (error as Error).message;
       const port = raw.match(/\.ports\[(\d+)\]/), shape = raw.match(/\.shapes\[(\d+)\]/);
       const human = raw.replace(/the (?:changed|new) (?:type|symbol)\.shapes\[(\d+)\]/g, (_, n) => "shape " + (Number(n)+1))

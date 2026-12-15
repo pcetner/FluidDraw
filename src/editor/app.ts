@@ -78,11 +78,13 @@ export class App {
   hover: string | null = null;
   view: View = { scale: 1, x: 0, y: 0 };
   /** The part type that the next click on the page places. */
-  armed: PartTypeId | null = null;
+  armed: PartTypeId | { readonly saved: string; readonly type: PartTypeId; readonly doc: Document } | null = null;
   /** The connection that the first click on a dot started. The next click finishes it. */
   pending: Pending | null = null;
   /** True while a gesture runs. The empty-page hint hides. */
   busy = false;
+  /** Reads the current draft while the symbol editor is open. */
+  symbolHasChanges?: () => boolean;
   /** Gives the IDs of new items. It starts after the highest ID that the open drawing ever had. */
   ids: CountedIds = idSource(BLANK.lastId);
   /** The title of the open drawing. It is part of the file, and it is not an undo step. */
@@ -243,7 +245,7 @@ export class App {
   private adopt(): void {
     const { doc, states, style, fluids, naming } = this.history.present;
     this.doc = doc;
-    if (this.armed && !allTypes(doc).some((t) => t.type === this.armed)) this.armed = null;
+    if (this.armed && (typeof this.armed !== "string" || !allTypes(doc).some((t) => t.type === this.armed))) this.armed = null;
     this.states = states;
     this.style = style;
     this.fluids = fluids;

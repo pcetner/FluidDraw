@@ -92,7 +92,7 @@ export function symbolPanel(edit: SymbolTools, drawing: Drawing, refresh: (field
       } catch (error) {
         // Port paths are keyed by name. Keep their original membership while an ambiguous name is being typed.
         fieldError = {text:(error as Error).message,cause:{field:name,port:edit.selectedPort},error:true};
-        if (prior === edit.type) { edit.history.replace(before); prior = before; }
+        if (prior === edit.type) { edit.change(before,true); prior = before; }
         problem.textContent = fieldError.text + ` The port still uses the name "${beforeValue}".`;
         row.after(problem);
         control.setAttribute("aria-invalid","true");
@@ -100,8 +100,7 @@ export function symbolPanel(edit: SymbolTools, drawing: Drawing, refresh: (field
         return;
       }
       if (numeric) lastNumber = control.valueAsNumber;
-      if (prior && prior === edit.type) edit.history.replace(next);
-      else edit.change(next);
+      edit.change(next,prior === edit.type);
       prior = edit.type;
       refresh(false);
     });
@@ -154,7 +153,6 @@ export function symbolPanel(edit: SymbolTools, drawing: Drawing, refresh: (field
       field("Height",h,v => resizeBody(edit.type,(edit.type.bounds.x1-edit.type.bounds.x0)/10,+v),true));
     group.append(pair,check("The part ends a fluid path, like a tank.",!!t.endsPath,on => change({ ...edit.type,endsPath:on },false)),
       picture,check("Keep in my symbols",keep,on => { keep = on; }));
-    if (drawing.naming.letters[t.id]) group.append(element("p","note",`The name settings use “${drawing.naming.letters[t.id]}” for this type in this drawing.`));
     return group;
   }
   function shapeFields(s: Shape, i: number) {
@@ -380,7 +378,7 @@ export function symbolPanel(edit: SymbolTools, drawing: Drawing, refresh: (field
   }
   expanded.addEventListener("toggle",drawThemes);
   function renderPreview() {
-    const t = edit.type, letters = { ...drawing.naming.letters,[t.id]:drawing.naming.letters[t.id] ?? t.letters };
+    const t = edit.type, letters = { ...drawing.naming.letters,[t.id]:t.letters };
     example.textContent = exampleName({ ...drawing,naming:{ ...drawing.naming,letters } },t.id,drawing.doc);
     overview.replaceChildren(...(t.positions?.length ? t.positions : [undefined]).map(p=>realSize(p,0,p?.name ?? "")));
     drawThemes();

@@ -59,6 +59,10 @@ Supply a drawing path to `list_part_types` or run `fluiddraw types drawing.fluid
 
 Programs send `add_type` or `change_type` with a complete definition in `type`. To delete an unused type, send `delete_type` with its identifier in `type`. Use `set_symbol` with `type`, `style` and `shapes`, or `restore_symbol` with `type` and `style`. Moving a port moves its line ends. Removing a port leaves loose ends at its previous location. Parts in a removed position take the first remaining position in each state. The [heat exchanger example](../examples/heat-exchanger.fluid.json) contains a complete definition and two independent fluid circuits.
 
+For `change_type`, the optional `renamedPorts` object maps old port names to new names. For example, `"renamedPorts":{"A":"B","B":"A"}` swaps the names and keeps the lines attached to their original ports. Each new name can have only one original port. Other ports keep their lines if their names still match and are free. The operation refuses a change that joins different fluids. If only one joined circuit has a fluid, its fluid fills the joined path.
+
+Use `delete` with `id` to remove a part, line, or junction. When a part in a pipe is deleted, the pipe closes again if both sides carry the same fluid. The first line keeps its values, and a message names the values that were removed.
+
 ### States and values
 
 The first state is the default. Its set object maps **part identifiers** to positions. A missing default entry uses the first position of the type. Later states inherit missing entries from the default. A ball or solenoid valve can have a hardware normal position of open or closed. A check valve passes flow from in to out.

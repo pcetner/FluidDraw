@@ -1,18 +1,36 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 let server, browser, url;
+async function openDrawing(page) {
+  await page.goto(url);
+  await page.waitForFunction(()=>window.fluiddraw && !document.body.classList.contains("loading"));
+}
+
 before(async () => {
   server = await createServer({server:{host:"127.0.0.1",port:0},logLevel:"error"});
   await server.listen();
   url = server.resolvedUrls.local[0];
   browser = await chromium.launch({channel:process.env.FLUIDDRAW_BROWSER_CHANNEL});
+  const warmup = await browser.newPage();
+  try {
+    await openDrawing(warmup);
+    await warmup.locator("#new-symbol").click();
+    await warmup.getByRole("application",{name:"Symbol editing grid"}).waitFor();
+  } finally { await warmup.close(); }
 });
 after(async () => { await browser?.close(); await server?.close(); });
+
+test("Vite has prepared the drawing and symbol editor before the first scenario",async ()=>{
+  for (const path of ["/src/editor/main.ts","/src/editor/symbol-editor-ui.ts"]) {
+    const module = await server.environments.client.moduleGraph.getModuleByUrl(path);
+    assert.ok(module?.transformResult,`The development server has not prepared ${path}.`);
+  }
+});
 
 const pipe = {format:"fluiddraw",version:1,title:"Insertion test",
   parts:[{id:"p1",type:"pump",at:[-180,0]}, {id:"p2",type:"ball-valve",at:[180,0]}],
@@ -25,13 +43,200 @@ async function screenshot(page, name) {
   await page.screenshot({path:join(dir,name+".png")});
 }
 
+async function drawingPage(t) {
+  const context = await browser.newContext();
+  t.after(()=>context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await openDrawing(page);
+  return page;
+}
+
+const heatFile = new URL("../examples/heat-exchanger.fluid.json",import.meta.url);
+async function installedEditor(t,letters) {
+  const page = await drawingPage(t);
+  const file = JSON.parse(await readFile(heatFile,"utf8"));
+  if (letters) file.library.naming.letters = {"heat-exchanger":letters};
+  await page.locator("#file-input").setInputFiles({name:"exchanger.fluid.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(file))});
+  await page.waitForFunction(()=>window.fluiddraw.document().parts.length===4);
+  const xy = await page.evaluate(()=>window.fluiddraw.toScreen([0,0]));
+  await page.mouse.click(...xy,{button:"right"});
+  await page.getByRole("menuitem",{name:"Edit symbol"}).click();
+  const root = page.getByRole("dialog",{name:"Symbol editor",exact:true});
+  await root.getByRole("application").waitFor();
+  return {page,root};
+}
+
+test("Checks blocks a mixed path before Save",async t=>{
+  const {root} = await installedEditor(t);
+  await root.getByRole("button",{name:"water-in · Left"}).click();
+  await root.getByLabel("glycol-in",{exact:true}).check();
+  assert.equal(await root.getByRole("button",{name:"Save symbol",exact:true}).isDisabled(),true);
+  assert.match(await root.locator("#symbol-checks").innerText(),/WHX-001 has Water and Glycol mix on ports that the change connects/);
+});
+
+test("renaming, swapping, and undoing edits keep pipe ends with their ports",async t=>{
+  const {page,root} = await installedEditor(t);
+  const select = name=>root.getByRole("button",{name:name+" · Left",exact:true}).click();
+  const rename = async(name,next)=>{
+    await select(name);
+    await root.getByLabel("Port name",{exact:true}).fill(next);
+    await root.getByLabel("Port name",{exact:true}).press("Tab");
+  };
+  await rename("water-in","temp");
+  await rename("water-out","water-in");
+  await rename("temp","water-out");
+  await rename("water-out","discarded");
+  await root.getByRole("button",{name:"Undo (Ctrl+Z)",exact:true}).click();
+  await select("water-out");
+  await root.getByRole("button",{name:"Delete selection",exact:true}).click();
+  assert.match(await root.locator("#symbol-checks").innerText(),/Saving disconnects 1 line from port water-in\./);
+  await root.getByRole("button",{name:"Undo (Ctrl+Z)",exact:true}).click();
+  await root.getByRole("button",{name:"Save symbol",exact:true}).click();
+  await root.waitFor({state:"detached"});
+  const ends = await page.evaluate(()=>window.fluiddraw.document().lines.map(l=>[l.from,l.to]));
+  assert.deepEqual(ends[0][1],{part:"p1",port:"water-out"});
+  assert.deepEqual(ends[1][0],{part:"p1",port:"water-in"});
+});
+
+test("the letters field and the drawing use the edited letters when a drawing has an override",async t=>{
+  const {page,root} = await installedEditor(t,"EX");
+  const letters = root.getByLabel("Letters for names",{exact:true});
+  assert.equal(await letters.inputValue(),"EX");
+  await letters.fill("HX");
+  await root.getByRole("button",{name:"Save symbol",exact:true}).click();
+  await root.waitFor({state:"detached"});
+  assert.equal(await page.evaluate(()=>window.fluiddraw.names().p1),"WHX-001");
+});
+
+test("a dirty symbol asks before reloading or closing the tab, and undo clears the request",async t=>{
+  const page = await drawingPage(t);
+  await page.locator("#new-symbol").click();
+  const root = page.getByRole("dialog",{name:"Symbol editor",exact:true});
+  const field = root.getByLabel("Name",{exact:true});
+  await field.fill("Reload test");
+  const prevented = ()=>page.evaluate(()=>!window.dispatchEvent(new Event("beforeunload",{cancelable:true})));
+  assert.equal(await prevented(),true);
+  const asking = page.waitForEvent("dialog");
+  await page.evaluate(()=>{setTimeout(()=>location.reload(),0);});
+  const dialog = await asking;
+  assert.equal(dialog.type(),"beforeunload");
+  await dialog.dismiss();
+  assert.equal(await field.inputValue(),"Reload test");
+  await field.click();
+  const [closeDialog] = await Promise.all([page.waitForEvent("dialog"),page.close({runBeforeUnload:true})]);
+  assert.equal(closeDialog.type(),"beforeunload");
+  await closeDialog.dismiss();
+  await root.getByRole("button",{name:"Undo (Ctrl+Z)",exact:true}).click();
+  assert.equal(await prevented(),false);
+});
+
+test("symbol canvas input stays inside the editor",async t=>{
+  const page = await drawingPage(t);
+  await page.locator("#new-symbol").click();
+  const grid = page.getByRole("application",{name:"Symbol editing grid"});
+  const view = ()=>page.evaluate(()=>window.fluiddraw.view());
+  const before = await view(), box = await grid.boundingBox();
+  const gridBefore = await grid.getAttribute("viewBox");
+  const events = await grid.evaluate((node,box)=>{
+    const reached = [];
+    const listen = e=>reached.push(e.type);
+    for (const type of ["wheel","pointerover","pointermove","gesturestart","gesturechange","gestureend"]) {
+      window.addEventListener(type,listen);
+      const init = {bubbles:true,cancelable:true,ctrlKey:true,deltaY:-80,clientX:box.x+20,clientY:box.y+20};
+      node.dispatchEvent(type==="wheel" ? new WheelEvent(type,init) : new PointerEvent(type,init));
+      window.removeEventListener(type,listen);
+    }
+    return reached;
+  },box);
+  assert.deepEqual(await view(),before);
+  assert.notEqual(await grid.getAttribute("viewBox"),gridBefore);
+  assert.deepEqual(events,[]);
+});
+
+async function keptTile(t) {
+  const page = await drawingPage(t), sample = JSON.parse(await readFile(heatFile,"utf8"));
+  await page.evaluate(async type=>{
+    const {keepSymbol,mySymbolsStore} = await import("/src/editor/my-symbols-actions.ts");
+    await keepSymbol(mySymbolsStore,type);
+    document.dispatchEvent(new Event("my-symbols-changed"));
+  },sample.library.types[0]);
+  await page.locator(".my-symbols summary").click();
+  const tile = page.locator(".my-symbols").getByRole("button",{name:"Add a heat exchanger"});
+  await tile.waitFor();
+  return {page,tile};
+}
+
+test("click, cancel, place, and undo a kept symbol in a fresh drawing",async t=>{
+  const {page,tile} = await keptTile(t);
+  const doc = ()=>page.evaluate(()=>window.fluiddraw.document());
+  const before = await doc();
+  await tile.click();
+  await page.mouse.move(...await page.evaluate(()=>window.fluiddraw.toScreen([0,0])));
+  await page.locator("#parts .part").waitFor({state:"attached"});
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await doc(),before);
+  assert.equal(await page.locator("#undo").isDisabled(),true);
+  await tile.focus(); await page.keyboard.press("Enter");
+  await page.mouse.click(...await page.evaluate(()=>window.fluiddraw.toScreen([0,0])));
+  await page.waitForFunction(()=>window.fluiddraw.document().parts.length===1);
+  assert.equal((await doc()).library.types.length,1);
+  await page.keyboard.press("Control+z");
+  assert.deepEqual(await doc(),before);
+});
+
+test("remove a kept tile from its mouse or keyboard menu and undo the removal",async t=>{
+  const {page,tile} = await keptTile(t);
+  for (const keyboard of [false,true]) {
+    if (keyboard) { await tile.focus(); await page.keyboard.press("Shift+F10"); }
+    else await tile.click({button:"right"});
+    const remove = page.getByRole("menuitem",{name:"Remove from my symbols"});
+    if (keyboard) { assert.equal(await remove.evaluate(n=>n===document.activeElement),true); await remove.press("Enter"); }
+    else await remove.click();
+    await tile.waitFor({state:"hidden"});
+    await page.getByRole("status").getByRole("button",{name:"Undo",exact:true}).click();
+    await tile.waitFor();
+  }
+});
+
+test("Keep repairs a damaged record, reports an update, and protects a different symbol",async t=>{
+  const {page,root} = await installedEditor(t);
+  const records = ()=>page.evaluate(async ()=>{
+    const {mySymbolsStore} = await import("/src/editor/my-symbols-actions.ts");
+    return mySymbolsStore.all();
+  });
+  await page.evaluate(async ()=>{
+    const {mySymbolsStore} = await import("/src/editor/my-symbols-actions.ts");
+    const type = window.fluiddraw.document().library.types[0];
+    await mySymbolsStore.put({id:type.id,count:"broken",type},null);
+  });
+  const keep = async ()=>{
+    await root.getByLabel("Keep in my symbols").check();
+    await root.getByRole("button",{name:"Save symbol",exact:true}).click();
+    await root.waitFor({state:"detached"});
+  };
+  await keep();
+  assert.match(await page.locator("#toast").innerText(),/Replaced "Heat exchanger" in My symbols/);
+  assert.equal((await records())[0].count,1);
+  const other = JSON.parse(await readFile(heatFile,"utf8"));
+  other.library.types[0].name = "Chiller";
+  await page.locator("#file-input").setInputFiles({name:"chiller.fluid.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(other))});
+  await page.waitForFunction(()=>window.fluiddraw.document().library?.types[0].name==="Chiller");
+  await page.mouse.click(...await page.evaluate(()=>window.fluiddraw.toScreen([0,0])),{button:"right"});
+  await page.getByRole("menuitem",{name:"Edit symbol"}).click();
+  await keep();
+  const saved = await records();
+  assert.deepEqual(saved.map(r=>r.type.name).sort(),["Chiller","Heat exchanger"]);
+  assert.equal(new Set(saved.map(r=>r.id)).size,2);
+});
+
 for (const [width,height] of [[800,600],[1440,900]]) test(`Draw, save, and insert a three-way valve at ${width} by ${height}`,async t=>{
   const page = await browser.newPage({viewport:{width,height}});
   t.after(()=>page.close());
   page.setDefaultTimeout(7000);
   const errors = [];
   page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(url);
+  await openDrawing(page);
   await page.locator("#file-input").setInputFiles({name:"pipe.fluid.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(pipe))});
   await page.waitForFunction(()=>window.fluiddraw?.document().parts.length===2);
   assert.equal(await page.locator(".my-symbols").isVisible(),false);

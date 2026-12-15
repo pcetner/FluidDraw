@@ -77,20 +77,27 @@ const atTee = op("add_part", {...part, from: tee, side, ...link});
 const atPosition = placed("add_part", part);
 const shapes = defined<readonly Shape[]>("shapes", {
   json: {type: "array", minItems: 1, maxItems: 256, items: {type: "object"},
-    description: "Each kind has fields: polyline(points), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill,closed?), text(at,text,size). A step is a point or {to,radius,clockwise}. Fills are panel, ink, body or none. Optional dash draws a dashed outline. Optional in lists position identifiers."},
+    description: "Use polyline(points), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill,closed?), or text(at,text,size). Steps are points or {to,radius,clockwise}. Fill is panel, ink, body, or none. Use dash for dashes and in for visible positions."},
   // Shape validation also needs the bounds and positions of the target type.
   read: (v, w) => Array.isArray(v) ? v : fail(`Give ${w} as a list of shapes.`),
 });
 const typeDefinition = defined("ownType", {
   json: {type: "object", required: ["id", "name", "group", "letters", "bounds", "ports", "shapes"],
     properties: {shapes: shapes.json},
-    description: "Groups are pumps-tanks, valves, instruments, treatment and own. Bounds have x0, y0, x1, y1. Each port has name, at and outward direction. Optional paths group port names. Optional positions have id, name, role and optional normal."},
+    description: "Groups are pumps-tanks, valves, instruments, treatment, or own. Bounds use x0,y0,x1,y1. Ports use name, at, and outward direction. Paths group ports. Positions use id, name, role, and optional normal."},
   read: readOwnType,
 });
 const symbolKey = {type: string, style: choice(["custom", "isa", "iso1219"] as const)};
+const renamedPorts: Schema<Record<string,string>> = {
+  json: {type:"object",additionalProperties:{type:"string"},description:"Old port names to new names."},
+  read(value,where) {
+    if (!record(value)) fail(`Give ${where} as an object that maps old port names to new names.`);
+    return Object.fromEntries(Object.entries(value).map(([from,to])=>[from,string.read(to,where+"."+from)]));
+  }
+};
 const specs = {
   add_type: op("add_type", {type: typeDefinition}),
-  change_type: op("change_type", {type: typeDefinition}),
+  change_type: op("change_type", {type: typeDefinition,renamedPorts:optional(renamedPorts)}),
   delete_type: op("delete_type", {type: string}),
   set_symbol: op("set_symbol", {...symbolKey, shapes}),
   restore_symbol: op("restore_symbol", symbolKey),

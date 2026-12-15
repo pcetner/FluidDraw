@@ -28,7 +28,16 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
   const opened = app.loads;
   const dismiss = (message?: string, changes?: readonly string[]) => { dispose(); root.close(); root.remove(); returned(message,changes); };
   root.addEventListener("keyup",e => e.stopPropagation());
-  for (const event of ["dragenter","dragleave","dragover","drop"]) root.addEventListener(event,e => { e.preventDefault(); e.stopPropagation(); });
+  root.addEventListener("wheel",e=>{
+    if (e.ctrlKey) e.preventDefault();
+    e.stopPropagation();
+  },{passive:false});
+  for (const event of ["pointerdown","pointermove","pointerup","pointercancel","pointerover","pointerout",
+    "pointerenter","pointerleave","pointerrawupdate","gotpointercapture","lostpointercapture",
+    "touchstart","touchmove","touchend","touchcancel","click","dblclick","contextmenu"])
+    root.addEventListener(event,e=>e.stopPropagation());
+  for (const event of ["dragenter","dragleave","dragover","drop","gesturestart","gesturechange","gestureend"])
+    root.addEventListener(event,e => { e.preventDefault(); e.stopPropagation(); },{passive:false});
   const closeModal = () => { modal?.close(); };
   root.addEventListener("cancel",e => { e.preventDefault(); if (modal) closeModal(); else escape(); });
   let escape = dismiss;
@@ -91,7 +100,7 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
       panel.scroll.scrollTop = 0;
     });
     root.replaceChildren(header,rail,board.node,panel.node,picker);
-    function validate(issues = symbolChecks(app.drawing,draft,edit.forSave)) {
+    function validate(issues = symbolChecks(app.drawing,draft,edit.forSave,edit.renamedPorts)) {
       const error = panel.fieldError ?? issues.find(i=>i.error);
       save.disabled = !!error || saving;
       save.title = error?.text ?? "Save the symbol to the drawing (Ctrl+S).";
@@ -108,7 +117,7 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
       }
       if (fields) panel.renderFields();
       else panel.updateLabels();
-      const issues = symbolChecks(app.drawing,draft,edit.forSave);
+      const issues = symbolChecks(app.drawing,draft,edit.forSave,edit.renamedPorts);
       validate(issues);
       panel.renderChecks(issues);
       panel.renderPreview(); board.positions(); board.draw();
@@ -118,7 +127,7 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
       if (app.loads !== opened) { message.textContent = "The open drawing changed. Cancel and reopen the symbol."; return; }
       try {
         const type = edit.forSave;
-        const result = saveDraft(app.drawing,draft,type);
+        const result = saveDraft(app.drawing,draft,type,edit.renamedPorts);
         const [summary,...changes] = changeReport(app.drawing,draft,type,result.changes);
         saving = true;
         // Freeze the draft until both the drawing and any requested browser copy have been handled.
@@ -128,8 +137,7 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
         let storage = "";
         if (panel.keep) {
           try {
-            await keepSymbol(mySymbolsStore,type);
-            storage = " The symbol was saved in My symbols.";
+            storage = " "+await keepSymbol(mySymbolsStore,type);
             document.dispatchEvent(new Event("my-symbols-changed"));
           }
           catch (error) { storage = " "+(error as Error).message; }
@@ -145,9 +153,11 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
         message.textContent = (error as Error).message; refresh();
       }
     }
+    const hasChanges = () => edit.dirty || edit.points.length > 0 || !!panel.fieldError || edit.preview !== null || panel.keep;
+    app.symbolHasChanges = hasChanges;
     const leave = () => {
       if (saving) return;
-      if (!edit.dirty && !edit.points.length) { dismiss(); return; }
+      if (!hasChanges()) { dismiss(); return; }
       const discard = button("btn","Discard"), keep = button("btn main","Keep editing");
       discard.addEventListener("click",() => { closeModal(); dismiss(); });
       keep.addEventListener("click",closeModal);
@@ -184,7 +194,7 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
       if (e.key==="Alt") board.alt(false);
     });
     window.addEventListener("blur",board.cancel);
-    dispose = () => { board.close(); window.removeEventListener("blur",board.cancel); };
+    dispose = () => { app.symbolHasChanges = undefined; board.close(); window.removeEventListener("blur",board.cancel); };
     refresh(); board.fit();
     if (mode==="new") panel.node.querySelector<HTMLInputElement>('[data-key="Name"]')?.focus();
     else board.canvas.focus();

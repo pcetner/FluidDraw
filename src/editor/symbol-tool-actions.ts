@@ -47,6 +47,7 @@ function toolShape(tool: Tool, pts: readonly Vec[], cursor?: Vec): Shape | null 
 
 export class SymbolTools {
   readonly history: History<OwnType>;
+  private readonly originalNames = new WeakMap<Port,string>();
   tool: Tool = "select";
   repeatTool = false;
   position?: string;
@@ -59,6 +60,7 @@ export class SymbolTools {
 
   constructor(readonly draft: Draft, private readonly clipboard: SymbolClipboard = {content:null}) {
     this.history = new History(draft.initial);
+    if (draft.mode === "own") for (const p of draft.initial.ports) this.originalNames.set(p,p.name);
     this.position = draft.initial.positions?.[0]?.id;
   }
   get type() { return this.history.present; }
@@ -69,7 +71,13 @@ export class SymbolTools {
     if (!portSides(this.type.bounds).length) return "Resize the body so an edge meets the 10-unit port grid.";
     return "";
   }
-  get dirty() { return !equalData(this.type, this.draft.initial); }
+  get renamedPorts() {
+    if (this.draft.mode !== "own") return {};
+    const names = new Map(this.type.ports.map(p=>[this.originalNames.get(p),p.name]));
+    return Object.fromEntries(this.draft.initial.ports.filter(p=>names.get(p.name)!==p.name)
+      .map(p=>[p.name,names.get(p.name) ?? null]));
+  }
+  get dirty() { return !equalData(this.type, this.draft.initial) || Object.keys(this.renamedPorts).length > 0; }
   get count() { return this.picked.shapes.length + this.picked.ports.length; }
   get canPaste() { return !!this.clipboard.content && (!!this.clipboard.content.shapes.length || !this.locked && !!this.clipboard.content.ports.length); }
   get selectedShape() { return this.count === 1 ? this.picked.shapes[0] : undefined; }
@@ -104,8 +112,17 @@ export class SymbolTools {
     }
   }
 
-  change(t: OwnType) {
-    if (!equalData(this.type, t)) this.history.push(t);
+  change(t: OwnType, replace = false) {
+    // Moving or renaming a port preserves its slot. Adding and deleting ports
+    // preserve the objects of the survivors. Undo restores those same objects.
+    if (this.draft.mode === "own" && t.ports !== this.type.ports && t.ports.length === this.type.ports.length) {
+      t.ports.forEach((p,i)=>{
+        const original = this.originalNames.get(this.type.ports[i]!);
+        if (original !== undefined) this.originalNames.set(p,original);
+      });
+    }
+    if (replace) this.history.replace(t);
+    else if (!equalData(this.type, t)) this.history.push(t);
     this.preview = null;
     if (!t.positions?.some(p => p.id === this.position)) this.position = t.positions?.[0]?.id;
   }

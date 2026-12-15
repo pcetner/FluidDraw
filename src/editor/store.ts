@@ -18,6 +18,14 @@ export type Entry = {
 /** A record as it is in the store. A damaged record still has its ID. */
 export type Stored = { readonly id: string } & Readonly<Record<string, unknown>>;
 
+/** A caller can also compare the stored contents when the count alone is insufficient. */
+type Expected = number | null | ((record: Stored) => boolean);
+
+function matches(record: Stored | undefined, expected: Expected): boolean {
+  if (expected === null) return record === undefined;
+  return !!record && (typeof expected === "number" ? record.count === expected : expected(record));
+}
+
 export interface Store {
   /** Every record, as stored. */
   all(): Promise<Stored[]>;
@@ -27,14 +35,13 @@ export interface Store {
    * is no record with this ID). The check and the write are one step.
    * False means that the stored record is different, and nothing was written.
    */
-  put(record: Stored, expected: number | null): Promise<boolean>;
-  remove(id: string): Promise<void>;
+  put(record: Stored, expected: Expected): Promise<boolean>;
+  /** Return the removed record. With an expected count, leave a newer record in place. */
+  remove(id: string, expected?: Expected): Promise<Stored | undefined>;
   /** The drawing that was open last, in any tab. */
   lastOpen(): Promise<string | null>;
   setLastOpen(id: string): Promise<void>;
 }
-
-const countOf = (record: Stored | undefined): unknown => (record === undefined ? null : record["count"]);
 
 /** A store in memory. `fail` makes every call fail, as a full or missing browser store does. */
 export interface MemoryStore extends Store {
@@ -56,12 +63,18 @@ export function memoryStore(): MemoryStore {
     async get(id) { await check(); return records.get(id); },
     async put(record, expected) {
       await check();
-      if (countOf(records.get(record.id)) !== expected) return false;
+      if (!matches(records.get(record.id),expected)) return false;
       records.set(record.id, record);
       store.writes++;
       return true;
     },
-    async remove(id) { await check(); records.delete(id); },
+    async remove(id,expected) {
+      await check();
+      const old = records.get(id);
+      if (expected !== undefined && !matches(old,expected)) return undefined;
+      records.delete(id);
+      return old;
+    },
     async lastOpen() { await check(); return open; },
     async setLastOpen(id) { await check(); open = id; },
   };
@@ -132,12 +145,20 @@ export function browserStore(databaseName = DATABASE): Store {
       const drawings = tx.objectStore(DRAWINGS);
       const request = drawings.get(record.id);
       request.onsuccess = () => {
-        if (countOf(request.result as Stored | undefined) !== expected) { answer(false); return; }
+        if (!matches(request.result as Stored | undefined,expected)) { answer(false); return; }
         drawings.put(record);
         answer(true);
       };
     }),
-    remove: (id) => run<void>([DRAWINGS], "readwrite", (tx) => { tx.objectStore(DRAWINGS).delete(id); }),
+    remove: (id,expected) => run<Stored | undefined>([DRAWINGS], "readwrite", (tx,answer) => {
+      const records = tx.objectStore(DRAWINGS), request = records.get(id);
+      request.onsuccess = () => {
+        const old = request.result as Stored | undefined;
+        if (!old || expected !== undefined && !matches(old,expected)) { answer(undefined); return; }
+        records.delete(id);
+        answer(old);
+      };
+    }),
     lastOpen: () => run<string | null>([SETTINGS], "readonly", (tx, answer) => {
       const request = tx.objectStore(SETTINGS).get("open");
       request.onsuccess = () => answer(typeof request.result === "string" ? request.result : null);
