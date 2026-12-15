@@ -26,8 +26,9 @@ export function deleteSelection(app: App): void {
   app.cancelPending();
   if (!app.selection.size) return;
   const joins: LineJoin[] = [];
-  const doc = deleteItems(app.doc, app.selected(), (join) => joins.push(join));
-  app.commit(doc, [], joins);
+  const messages: string[] = [];
+  const doc = deleteItems(app.doc, app.selected(), (join) => joins.push(join), text => messages.push(text));
+  app.commit(doc, [], joins, messages);
 }
 
 export function selectAll(app: App): void {

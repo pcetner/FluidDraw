@@ -5,7 +5,10 @@ import { MAX_COORDINATE } from "./file";
 import { portPosition, same } from "./geometry";
 import { equalData } from "./json";
 import { connectedLines, findFluid, lettersFree, partLabel, partNames, settle, sharedPorts } from "./names";
-import { allTypes, partType, partTypes } from "./parts";
+import { allTypes, partType, partTypes, typeNameTaken } from "./parts";
+import { matchPorts } from "./port-renames";
+import type { PortRenames } from "./port-renames";
+export type { PortRenames } from "./port-renames";
 import { MAX_TYPES, readOwnType, readSymbol } from "./read-library";
 import { positionOf } from "./states";
 import type { Drawing } from "./states";
@@ -20,7 +23,7 @@ function withLibrary(doc: Document, library: TypeLibrary): Document {
 function checkType(drawing: Drawing, type: OwnType, old?: OwnType, naming = drawing.naming) {
   const taken = allTypes(drawing.doc).filter((t) => t.type !== old?.id);
   if (taken.some((t) => t.type === type.id)) throw new Error(`The part type identifier "${type.id}" is already in use.`);
-  if (taken.some((t) => t.name.toLowerCase() === type.name.toLowerCase()))
+  if (old?.name.toLowerCase() !== type.name.toLowerCase() && typeNameTaken(drawing.doc,type.name,old?.id))
     throw new Error(`The part type name "${type.name}" is already in use.`);
   if ((old?.letters !== type.letters || naming !== drawing.naming) && !lettersFree(drawing.doc, naming, type.letters, old?.id))
     throw new Error(`The letters "${type.letters}" are already in use. Choose free letters for the new code.`);
@@ -41,24 +44,6 @@ function keepFields<T extends object>(old: T | undefined, next: T, optional: rea
   const result = { ...old, ...next };
   for (const key of optional) if (!Object.hasOwn(next, key)) delete result[key];
   return result;
-}
-
-// A null entry identifies an original port deleted in the editor, even if its name was reused.
-export type PortRenames = Readonly<Record<string,string | null>>;
-
-function matchPorts(old: OwnType, type: OwnType, renames: PortRenames) {
-  const oldForNew = new Map<string,string>();
-  for (const [from,to] of Object.entries(renames)) {
-    if (!old.ports.some(p=>p.name===from)) throw new Error(`The original symbol has no port named "${from}".`);
-    if (to === null) continue;
-    if (!type.ports.some(p=>p.name===to)) throw new Error(`The changed symbol has no port named "${to}".`);
-    if (oldForNew.has(to)) throw new Error(`Two original ports cannot both become port "${to}".`);
-    oldForNew.set(to,from);
-  }
-  for (const {name} of type.ports) {
-    if (!oldForNew.has(name) && !Object.hasOwn(renames,name) && old.ports.some(p=>p.name===name)) oldForNew.set(name,name);
-  }
-  return oldForNew;
 }
 
 export class FluidPathConflict extends Error {
@@ -132,7 +117,7 @@ export function changeType<T extends Drawing>(drawing: T, id: string, definition
   const old = library.types.find((t) => t.id === id);
   if (!old) throw new Error(`Choose an own type to change. "${id}" is not an own type.`);
   const checked = readOwnType(definition, "the changed type");
-  const oldForNew = matchPorts(old,checked,renamedPorts);
+  const oldForNew = matchPorts(old.ports,checked.ports,renamedPorts);
   const newForOld = new Map([...oldForNew].map(([next,prior])=>[prior,next]));
   const type = keepFields(old, {
     ...checked, bounds: keepFields(old.bounds, checked.bounds),

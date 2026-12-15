@@ -18,7 +18,7 @@ import type { NoticeOptions } from "./chrome";
 import { afterPanelClick, button, byId, element, focusIn, keepFocus } from "./dom";
 import { iconButton } from "./icons";
 import { TIGHT, clearOf } from "./layout";
-import { PART_NAME_MESSAGES, chooseFluid, fluidChoices, renamePart, useSuggestedName } from "./name-actions";
+import { PART_NAME_MESSAGES, chooseFluid, fluidChoices, labelOf, renamePart, useSuggestedName } from "./name-actions";
 import { menuLine, openMenu, seg } from "./overlay-ui";
 import { startCopy } from "./value-actions";
 import { valueSection } from "./value-ui";
@@ -98,15 +98,18 @@ export function installSide(app: App, host: SideHost): void {
       text.append(line);
     }
     show.addEventListener("click", () => {
+      const live = findPart(app.doc,id);
+      if (!live) return;
+      const name = labelOf(app,live);
       const field = element("input", "field name-field");
       field.type = "text";
       field.dataset.key = "name";
       field.dataset.part = id;
       field.spellcheck = false;
       field.autocomplete = "off";
-      field.value = info.name;
+      field.value = name;
       field.title = "The name of the part. Enter saves it, Esc keeps the old name.";
-      field.setAttribute("aria-label", `New name for ${info.name}`);
+      field.setAttribute("aria-label", `New name for ${name}`);
       const problem = element("p", "note problem");
       problem.setAttribute("role", "alert");
       problem.hidden = true;
@@ -260,7 +263,10 @@ export function installSide(app: App, host: SideHost): void {
         scroll.append(...partProperties(app,host.page,model.part), values.node, links);
         const footer = foot(true), edit = button("text","Edit symbol");
         edit.dataset.key = "edit-symbol";
-        edit.addEventListener("click",() => void openSymbol(app,model.part.type,() => side.querySelector<HTMLElement>('[data-key="edit-symbol"]')?.focus()));
+        edit.addEventListener("click",() => {
+          const part = findPart(app.doc,partId);
+          if (part) void openSymbol(app,part.type,() => side.querySelector<HTMLElement>('[data-key="edit-symbol"]')?.focus());
+        });
         const mirror = iconButton("mirrorX","Mirror the part across its local vertical axis.");
         mirror.addEventListener("click",() => {
           const part = findPart(app.doc,partId);

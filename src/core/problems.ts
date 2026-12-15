@@ -11,7 +11,7 @@ import { label, lineInfo, partInfo } from "./references";
 import { atmospherePsia } from "./values";
 import { convertPressure, numericValue, readValue, unitsFor } from "./units";
 import type { PressureUnit } from "./units";
-import { findLine, findPart } from "./model";
+import { builtInType, findLine, findPart } from "./model";
 
 export interface Problem {
   kind: "loose-end" | "isolated-part" | "open-port" | "duplicate-name" | "mixed-fluids" | "overlap"
@@ -58,21 +58,22 @@ export function problems(file: Schematic): Problem[] {
     const ports = partType(part, doc).ports;
     const open = ports.filter((port) => portIsFree(doc, part.id, port.name));
     const paired = connectorPartners(doc,part).length > 0;
-    if (part.type === "off-page-connector" && !paired)
+    const builtin = builtInType(part.type,doc);
+    if (builtin === "off-page-connector" && !paired)
       report("unpaired-connector", [info], part.connectorName ? `Connector "${part.connectorName}" has no partner with the same name.` : "Give this connector a name and a partner with the same name.");
     if (!paired && open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
     else if (ports.length === 2 && open.length) report("open-port", [info], `Port ${open[0]!.name} on ${name} is open, so connect it if this path should continue.`);
     const a = partBounds(part, doc);
     for (const other of doc.parts.slice(0, index)) {
       const b = partBounds(other, doc);
-      if (part.type === "tank" && other.type === "tank" &&
+      if (builtin === "tank" && other.type === "tank" &&
         Math.min(Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0), Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)) <= GRID) continue;
       if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) {
         const second = partInfo(file, other);
         report("overlap", [info, second], `${name} overlaps ${label(second)}, so move one of the parts.`);
       }
     }
-    if (part.type !== "pump") continue;
+    if (builtin !== "pump") continue;
     const check = opposingCheck(file, part);
     if (check) {
       const valve = partInfo(file, check);
@@ -96,7 +97,7 @@ export function problems(file: Schematic): Problem[] {
   }
 
   // A coupling can join two fluids in one state while isolating them in another.
-  const couplings = doc.parts.filter(part => part.type === "qd-coupling");
+  const couplings = doc.parts.filter(part => builtInType(part.type,doc) === "qd-coupling");
   const configurations = new Set<string>(), reportedPaths = new Set<string>();
   for (const state of file.states) {
     const positions = {...file.states[0]!.set,...state.set};

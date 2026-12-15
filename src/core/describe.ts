@@ -27,7 +27,7 @@ export function describe(file: Schematic): string {
   }
   for (const s of doc.library?.symbols ?? []) out.push(`The drawing replaces the ${s.style} symbol for "${s.type}".`);
   for (const part of doc.parts) {
-    out.push(`${name(part.id)} is a ${partType(part, doc).name.toLowerCase()} (${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, partFields(part.type))}`);
+    out.push(`${name(part.id)} is a ${partType(part, doc).name.toLowerCase()} (${part.id}) at (${part.at.join(", ")}), turned ${part.angle} degrees.${part.normal ? " Its normal position is " + part.normal + "." : ""}${values(part, partFields(part.type,doc))}`);
     if (part.tank) out.push("  The " + part.tank.shape + " tank is " + part.tank.width + " by " + part.tank.height
       + " grid steps. " + (part.tank.use === "washed" ? "It has no standing water." : "It holds water."));
     if (part.connectorName) out.push('  Its connector name is "' + part.connectorName + '".');

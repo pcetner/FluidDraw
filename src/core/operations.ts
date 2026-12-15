@@ -1,9 +1,9 @@
 import { newNote, replaceNote, validateNote, orderNote, noteNames } from "./notes";
 import { configurePart, readPartSettings } from "./part-settings";
 import type { Schematic } from "./file";
-import { checkedWrite } from "./file";
+import { checkedWrite, reserveItemId } from "./file";
 import type { Part } from "./model";
-import { findJunction, findLine } from "./model";
+import { builtInType, findJunction, findLine } from "./model";
 import { addPart, deleteItems, idSource, insertPart, placePart, turnParts } from "./edit";
 import type { IdSource, LineJoin } from "./edit";
 import { addFluid, MAX_NAME, partNameProblem, setPartName, settle } from "./names";
@@ -61,7 +61,7 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
     }
     case "add_part": {
       partType(op.type, doc);
-      const part: Part = {...readPartSettings(op.type, op), id: ids("part"), type: op.type, angle: op.angle ?? 0, at: [0, 0]};
+      const part: Part = {...readPartSettings(builtInType(op.type,doc), op), id: ids("part"), type: op.type, angle: op.angle ?? 0, at: [0, 0]};
       const next = "from" in op
         ? newLineValues({...file, doc: attachPart(file, part, op, ids)}, op.line)
         : {...file, doc: addPart(doc, {...part, at: placement(file, part, op.at)})};
@@ -80,7 +80,7 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
       if (doc.notes?.some(n => n.id === op.id)) return {...file,doc:{...doc,notes:doc.notes.filter(n => n.id !== op.id)}};
       const line = findLine(doc, op.id), j = findJunction(doc, op.id);
       return {...file, doc: deleteItems(doc, {lines: line ? [line.id] : [], junctions: j ? [j.id] : [],
-        parts: line || j ? [] : [partRef(file, op.id).id]}, (join) => joins.push(join))};
+        parts: line || j ? [] : [partRef(file, op.id).id]}, (join) => joins.push(join), message => changes.push(message))};
     }
     case "move_part": {
       const part = partRef(file, op.part);
@@ -141,17 +141,19 @@ export function createdItems(before: Schematic, after: Schematic) {
 export function operations(original: Schematic, input: unknown) {
   if (!Array.isArray(input)) return {ok: false, message: "Give the operations as a list in square brackets."} as const;
   let file = original;
-  const ids = idSource(file.lastId);
   const notes: string[] = [];
   for (const [index, raw] of input.entries()) {
     try {
       const op = operationSchema.read(raw, "the operation");
+      const ids = idSource(file.lastId);
       const joins: LineJoin[] = [];
       const next = apply(file, op, ids, joins, notes);
       const doc = settle(next.doc, next, {doc: file.doc, names: file}, next.states[0]!.set);
       const note = [joinMessage(joins), splitMessage(file.doc, doc)].filter(Boolean).join(" ");
       if (note) notes.push(`Operation ${index + 1}: ${note}`);
-      file = {...next, doc, states: followParts(next.states, file.doc.parts, doc.parts, doc), lastId: {...file.lastId, ...ids.last()}};
+      const lastId = {...file.lastId, ...ids.last()};
+      if (op.op === "put_note") reserveItemId(lastId,op.note.id);
+      file = {...next, doc, states: followParts(next.states, file.doc.parts, doc.parts, doc), lastId};
       const checked = checkedWrite(file);
       if (!checked.ok) throw new Error(checked.problems.join(" "));
     } catch (error) {

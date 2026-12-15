@@ -1,7 +1,7 @@
 import { connectorPartners } from "./part-settings";
 import type { Schematic } from "./file";
 import type { End, Line, Part } from "./model";
-import { findPart } from "./model";
+import { builtInType, findPart } from "./model";
 import { linesAt, sameEnd } from "./connect";
 import { sharedPorts } from "./names";
 import { partType } from "./parts";
@@ -28,14 +28,15 @@ export function opposingCheck(file: Schematic, pump: Part): Part | undefined {
     if ("junction" in end) continue;
     if (route.length) return;
     const part = findPart(file.doc, end.part)!;
-    if (part.type === "off-page-connector") {
+    const builtin = builtInType(part.type,file.doc);
+    if (builtin === "off-page-connector") {
       route = connectorPartners(file.doc,part).flatMap(p => leaving(file,{part:p.id,port:"port"}));
       continue;
     }
-    if (part.type === "check-valve") return end.port === "out" ? part : undefined;
+    if (builtin === "check-valve") return end.port === "out" ? part : undefined;
     const type = partType(part, file.doc);
     if (type.endsPath) return;
-    if (!file.doc.library?.types.some((t) => t.id === part.type) && !["filter", "flow-meter", "ball-valve", "solenoid-valve", "flexible-hose", "reducer", "flow-sensor", "hose-reel", "qd-coupling"].includes(part.type)) return;
+    if (builtin && !["filter", "flow-meter", "ball-valve", "solenoid-valve", "flexible-hose", "reducer", "flow-sensor", "hose-reel", "qd-coupling"].includes(builtin)) return;
     for (const port of sharedPorts(type, end.port)) {
       if (port !== end.port) route.push(...leaving(file, {part: part.id, port}));
     }
@@ -55,16 +56,17 @@ export function closedBoundary(file: Schematic, pump: Part, state: string): Part
     if ("part" in end) {
       const part = findPart(file.doc, end.part)!;
       const type = partType(part, file.doc);
-      if (type.endsPath || part.type === "pump") return [];
+      const builtin = builtInType(part.type,file.doc);
+      if (type.endsPath || builtin === "pump") return [];
       const position = positionOf(file.states, state, part, file.doc)?.position;
-      if (part.type === "off-page-connector") {
+      if (builtin === "off-page-connector") {
         const exits = connectorPartners(file.doc,part).flatMap(p => leaving(file,{part:p.id,port:"port"}));
         if (!exits.length) return [];
         onward.push(...exits);
-      } else if ((type.group === "valves" || part.type === "qd-coupling") && type.positions?.some((p) => p.id === position && p.role === "stop")) {
+      } else if ((type.group === "valves" || builtin === "qd-coupling") && type.positions?.some((p) => p.id === position && p.role === "stop")) {
         closed.add(part);
       } else if (type.ports.length > 1) {
-        if (part.type === "check-valve" && end.port !== "in") return [];
+        if (builtin === "check-valve" && end.port !== "in") return [];
         for (const port of sharedPorts(type, end.port)) {
           if (port === end.port) continue;
           const exits = leaving(file, {part: part.id, port});

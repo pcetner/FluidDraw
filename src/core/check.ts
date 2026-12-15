@@ -3,6 +3,7 @@
 // joint on the page. The page marks these places.
 
 import type { Document, Line, Vec } from "./model";
+import { builtInType } from "./model";
 import { hasLineBetween, looseEnds, sameEnd } from "./connect";
 import { partPorts } from "./geometry";
 import { lineRoute } from "./route";
@@ -47,7 +48,7 @@ export function falseConnections(doc: Document): FalseConnection[] {
     return best?.line;
   };
 
-  const ports = doc.parts.flatMap((part) => partPorts(part, doc).map((port) => ({ end: { part: part.id, port: port.name }, at: port.at, tank: part.type === "tank", direction: port.direction })));
+  const ports = doc.parts.flatMap((part) => partPorts(part, doc).map((port) => ({ end: { part: part.id, port: port.name }, at: port.at, tank: builtInType(part.type,doc) === "tank", direction: port.direction })));
   const portsAt = new Map<string, typeof ports>();
   for (const port of ports) {
     const key = `${port.at[0]},${port.at[1]}`;

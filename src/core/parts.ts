@@ -101,6 +101,12 @@ function catalogOf(doc?: TypeContext) {
 }
 
 export const allTypes = (doc?: TypeContext): readonly PartType[] => catalogOf(doc).list;
+/** A hidden built-in still reserves its name for new types. */
+export function typeNameTaken(doc: TypeContext, name: string, exceptOwnId?: string): boolean {
+  const key = name.toLowerCase();
+  return partTypes.some(t => t.name.toLowerCase() === key)
+    || !!doc.library?.types.some(t => t.id !== exceptOwnId && t.name.toLowerCase() === key);
+}
 export const typesIn = (group: GroupId, doc?: TypeContext): PartType[] => allTypes(doc).filter((type) => type.group === group);
 
 export const symbolOf = (type: PartType, style: StyleId): PartSymbol => type.symbols[style];

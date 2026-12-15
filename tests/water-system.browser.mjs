@@ -22,7 +22,7 @@ after(async () => { await browser?.close(); await server?.close(); });
 
 const tank = {id:"tank",type:"tank",at:[0,0]};
 for (const [width,height] of [[800,600],[1440,900]]) {
-  async function sheet(t,parts,lines=[]) {
+  async function sheet(t,parts,lines=[],extra={}) {
     const context = await browser.newContext({viewport:{width,height}});
     t.after(() => context.close());
     const page = await context.newPage(), errors = [];
@@ -31,7 +31,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     page.setDefaultTimeout(6000);
     await open(page);
     await page.locator("#file-input").setInputFiles({name:"review.fluid.json",mimeType:"application/json",
-      buffer:Buffer.from(JSON.stringify({format:"fluiddraw",version:1,title:"Water system review",parts,lines}))});
+      buffer:Buffer.from(JSON.stringify({format:"fluiddraw",version:1,title:"Water system review",parts,lines,...extra}))});
     await page.waitForFunction(() => window.fluiddraw.document().parts.length > 0);
     const screen = point => page.evaluate(p => window.fluiddraw.toScreen(p),point);
     const click = async p => page.mouse.click(...await screen(p));
@@ -52,6 +52,63 @@ for (const [width,height] of [[800,600],[1440,900]]) {
       await page.screenshot({path:join(dir,name+"-"+width+".png")});
     };
     return {page,click,drag,shot,side:page.locator("#side")};
+  }
+
+  if (width === 1440) {
+    test("Select and move equipment, start a pipe and box-select inside the Skid frame", async t => {
+      const {page,click,drag} = await sheet(t,[{id:"pump",type:"pump",at:[0,0]},
+        {id:"valve",type:"ball-valve",at:[120,0]}],[],{drawingNotes:[
+          {id:"Skid",kind:"rectangle",layer:"front",at:[-100,-90],width:320,height:220}]});
+      const selected = () => page.evaluate(() => window.fluiddraw.selection().sort());
+      const before = await page.evaluate(() => window.fluiddraw.view());
+      await drag([-70,75],[-55,85]);
+      assert.notDeepEqual(await page.evaluate(() => window.fluiddraw.view()),before);
+      assert.deepEqual(await page.evaluate(() => window.fluiddraw.document().notes[0].at),[-100,-90]);
+      await click([0,0]);
+      assert.deepEqual(await selected(),["pump"]);
+      await drag([0,0],[0,40]);
+      assert.deepEqual(await page.evaluate(() => window.fluiddraw.document().parts[0].at),[0,40]);
+      await page.keyboard.press("Escape");
+      await page.keyboard.down("Shift");
+      try { await drag([-40,-40],[150,70]); } finally { await page.keyboard.up("Shift"); }
+      assert.deepEqual(await selected(),["pump","valve"]);
+      await page.keyboard.press("Escape");
+      await drag([20,40],[100,0]);
+      const line = await page.evaluate(() => window.fluiddraw.document().lines[0]);
+      assert.deepEqual([line.from,line.to],[{part:"pump",port:"out"},{part:"valve",port:"a"}]);
+    });
+
+    test("Resize and mirror the tank at its dragged position", async t => {
+      const {page,side,click,drag} = await sheet(t,[tank]);
+      await click([0,0]);
+      const field = side.getByLabel("Width in grid steps",{exact:true});
+      await field.waitFor();
+      await drag([10,-10],[110,90]);
+      const position = () => page.evaluate(() => window.fluiddraw.document().parts[0].at);
+      assert.deepEqual(await position(),[100,100]);
+      await field.fill("8");
+      await field.press("Enter");
+      await page.waitForFunction(() => window.fluiddraw.document().parts[0].tank.width === 8);
+      // The left edge stays at 70. The extra 20 units move the center right by 10.
+      assert.deepEqual(await position(),[110,100]);
+      await drag([110,100],[140,90]);
+      await side.getByRole("button",{name:/Mirror the part/}).click();
+      await page.waitForFunction(() => window.fluiddraw.document().parts[0].mirrored);
+      assert.deepEqual(await position(),[140,90]);
+    });
+
+    for (const id of ["reducer","my-reducer"]) test("Reopen a stored drawing with an own Reducer tile for "+id, async t => {
+      const own = {id,name:"Reducer",group:"own",letters:"CR",bounds:{x0:-30,y0:-20,x1:30,y1:20},
+        ports:[{name:"A",at:[-30,0],direction:[-1,0]}],shapes:[{kind:"circle",centre:[0,0],radius:8,fill:"none"}]};
+      const {page} = await sheet(t,[{id:"r",type:id,at:[0,0]}],[],{library:{types:[own]}});
+      const tile = page.getByRole("button",{name:"Add a reducer (own)",exact:true});
+      await tile.waitFor();
+      assert.equal(await tile.locator("circle[r='8']").count(),1);
+      assert.equal(await page.getByRole("button",{name:"Add a reducer",exact:true}).count(),id === "reducer" ? 0 : 1);
+      await page.reload();
+      await tile.waitFor();
+      assert.deepEqual(await page.evaluate(() => window.fluiddraw.document().library.types[0].ports),own.ports);
+    });
   }
 
   test("Tab through tank, line and note properties at "+width+" by "+height,async t => {
@@ -88,7 +145,11 @@ for (const [width,height] of [[800,600],[1440,900]]) {
 
     await side.getByRole("button",{name:"Close (Esc)"}).click();
     await side.waitFor({state:"hidden"});
-    await click([80,20]);
+    const midpoint = await page.locator("#lines polyline.line").evaluate(node => {
+      const point = node.getPointAtLength(node.getTotalLength()/2);
+      return [point.x,point.y];
+    });
+    await click(midpoint);
     assert.deepEqual(await page.evaluate(() => window.fluiddraw.selection()),["feed"]);
     await side.locator('[data-key="value size"]').click();
     await focused(side.getByRole("textbox",{name:"Size, value 1",exact:true}));
@@ -149,7 +210,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     const start = await dot.evaluate(n => ["cx","cy"].map(k => Number(n.getAttribute(k))));
     await drag(start,[20,40]);
     await page.waitForFunction(() => window.fluiddraw.document().parts[0].tank.ports.some(p => p.name === "port 1" && p.side === "bottom" && p.place === 2));
-    await drag([30,20],[30,30]);
+    await drag([30,0],[30,30]);
     const field = side.getByLabel("Height in grid steps",{exact:true});
     await field.fill("4");
     await field.press("Enter");

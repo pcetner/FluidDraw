@@ -200,9 +200,15 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(22);
     const schemaText = JSON.stringify(edit.inputSchema);
     expect(schemaText.match(/"right_of":/g)).toHaveLength(1);
-    for (const [, key] of schemaText.matchAll(/"\$ref":"#\/\$defs\/(\w+)"/g))
-      expect(Object.hasOwn(edit.inputSchema.$defs, key!)).toBe(true);
+    const references = [...schemaText.matchAll(/"\$ref":"([^"]+)"/g)].map(match => match[1]!);
+    expect(references.length).toBeGreaterThan(0);
+    for (const reference of references) {
+      expect(reference).toMatch(/^#\w+$/);
+      expect(edit.inputSchema.$defs[reference.slice(1)]?.$anchor).toBe(reference.slice(1));
+    }
     expect(edit.description).toMatch(/^Place and connect.*"from":\{"part":"Tank"/);
+    for (const guidance of [/port.to.port/i,/40/,/set_line.*list.*"all"/,/name or id/i,/one transaction/i])
+      expect(edit.description).toMatch(guidance);
     const types = await server.request("tools/call", {name: "list_part_types"});
     expect(types.result.content[0].text).toContain("pump has ports in, out");
     const path = "protocol.fluid.json";

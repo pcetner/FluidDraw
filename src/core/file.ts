@@ -22,7 +22,7 @@ import { newNote, validateNote } from "./notes";
 import { readPartSettings } from "./part-settings";
 import { instanceType } from "./part-geometry";
 import type { Angle, Document, End, Junction, Line, Part, PartType, TypeLibrary, StyleId, Vec } from "./model";
-import { isJunctionEnd, isPortEnd } from "./model";
+import { builtInType, isJunctionEnd, isPortEnd } from "./model";
 import type { Difference } from "./diff";
 import type { Json, JsonObject } from "./json";
 import { equalData, FORBIDDEN_NAMES, parseJson } from "./json";
@@ -31,7 +31,7 @@ import {
   BUILT_IN_FLUIDS, COLOR, DEFAULT_NAMING, MAX_AREA, MAX_FLUID_LETTER, MAX_FLUID_NAME, MAX_LETTERS, MAX_NAME, MAX_NUMBER,
   NEW_DRAWING_FLUIDS, duplicatePartNames, findFluid, findNameStyle, lettersProblem, nameStyles, settle,
 } from "./names";
-import { DEFAULT_STYLE, allTypes, findStyle, normalPositionsOf, positionsOf, styles } from "./parts";
+import { DEFAULT_STYLE, allTypes, findStyle, normalPositionsOf, partTypes, positionsOf, styles } from "./parts";
 import { readTypeLibrary, reservedType } from "./read-library";
 import type { State } from "./states";
 import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
@@ -189,7 +189,7 @@ function valueFields(item: Values, keys: readonly Field[]): Pair[] {
     return entries?.length ? [[key, entries.length === 1 ? entries[0]! : `[${entries.join(", ")}]`]] : [];
   });
 }
-const partText = (part: Part): string => object([
+const partText = (part: Part, doc: Document): string => object([
   ["id", quote(part.id)], ["type", quote(part.type)],
   ...(part.number !== undefined ? [["number", String(part.number)] as const] : []),
   ...(part.name !== undefined ? [["name", quote(part.name)] as const] : []),
@@ -198,7 +198,7 @@ const partText = (part: Part): string => object([
   ...(part.normal !== undefined ? [["normal", quote(part.normal)] as const] : []),
   ...(["mirrored","tank","connectorName","symbolSize"] as const).flatMap((key): Pair[] =>
     part[key] === undefined ? [] : [[key, compact(part[key] as unknown as Json)]]),
-  ...valueFields(part, partFields(part.type)), ...unknown(part, part.type === "flexible-hose" ? PART : PART.filter(key => key !== "length")),
+  ...valueFields(part, partFields(part.type,doc)), ...unknown(part, builtInType(part.type,doc) === "flexible-hose" ? PART : PART.filter(key => key !== "length")),
 ]);
 const junctionText = (junction: Junction): string =>
   object([["id", quote(junction.id)], ["at", position(junction.at)], ...unknown(junction, JUNCTION)]);
@@ -260,7 +260,7 @@ export function write(file: Schematic): string {
       ? [["atmosphericPressure", quote(doc.atmosphericPressure)] as const] : []),
     ...(doc.extraMarks?.length ? [["extraMarks", compact(doc.extraMarks)] as const] : []),
     ...(doc.notes ? [["drawingNotes", rows(doc.notes.map(n => compact(n as unknown as Json)))] as const] : []),
-    ["parts", rows(doc.parts.map(partText))],
+    ["parts", rows(doc.parts.map(p => partText(p,doc)))],
     ["junctions", rows(doc.junctions.map(junctionText))],
     ["lines", rows(doc.lines.map(lineText))],
     ["states", rows(file.states.map(stateText))],
@@ -281,7 +281,7 @@ export function differenceLines(file: Schematic, change: Difference): string {
   }
   switch (entity) {
     case "note": return row(file.doc.notes ?? [], n => compact(n as unknown as Json));
-    case "part": return row(file.doc.parts, partText);
+    case "part": return row(file.doc.parts, p => partText(p,file.doc));
     case "line": return row(file.doc.lines, lineText);
     case "junction": return row(file.doc.junctions, junctionText);
     case "state": return row(file.states, stateText);
@@ -323,6 +323,13 @@ export { ID as FILE_ID };
 const COUNTED_ID = /^([pjl])([1-9]\d{0,14})$/;
 const COUNTED_STATE = /^s([1-9]\d{0,14})$/;
 const COUNTER: Readonly<Record<string, keyof LastId>> = { p: "part", j: "junction", l: "line" };
+
+export function reserveItemId(counts: Record<keyof LastId,number>, id: string): void {
+  const match = COUNTED_ID.exec(id);
+  if (!match) return;
+  const kind = COUNTER[match[1]!]!;
+  counts[kind] = Math.max(counts[kind], Number(match[2]));
+}
 
 const named = (names: readonly string[]): string => {
   const quoted = names.map((name) => `"${name}"`);
@@ -611,13 +618,15 @@ export function decodeDrawing(top: Json): ReadResult {
     if (id !== undefined && type && at && angleOk && normalOk && nameOk) {
       const { normal: _normal, number: _number, name: _name, ...rest } = raw;
       let geometry;
-      try { geometry = readPartSettings(type.type, raw); } catch (error) {
+      const builtin = builtInType(type.type,settings);
+      const shadowed = !builtin && partTypes.some(t => t.type === type.type);
+      try { geometry = readPartSettings(builtin, shadowed ? {mirrored:raw.mirrored} : raw); } catch (error) {
         problems.push(place + ": " + (error as Error).message);
         continue;
       }
       partType.set(id, instanceType(type, {type:type.type, ...geometry}));
       parts.push({
-        ...rest, ...geometry, ...readValues(raw, place, partFields(type.type)), id, type: type.type, at, angle: angle as Angle,
+        ...rest, ...geometry, ...readValues(raw, place, partFields(type.type,settings)), id, type: type.type, at, angle: angle as Angle,
         ...(typeof normal === "string" ? { normal } : {}),
         ...(typeof number === "number" ? { number } : {}),
         ...(typeof name === "string" ? { name } : {}),
@@ -847,12 +856,7 @@ export function decodeDrawing(top: Json): ReadResult {
   const doc = settle(read, names);
 
   // No new ID can repeat an ID in use, whatever the file says.
-  for (const id of reader.ids()) {
-    const match = COUNTED_ID.exec(id);
-    if (!match) continue;
-    const kind = COUNTER[match[1]!]!;
-    counts[kind] = Math.max(counts[kind], Number(match[2]));
-  }
+  for (const id of reader.ids()) reserveItemId(counts,id);
   for (const id of stateIds.keys()) {
     const match = COUNTED_STATE.exec(id);
     if (match) counts.state = Math.max(counts.state, Number(match[1]));

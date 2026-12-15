@@ -201,8 +201,8 @@ export class App {
    * The states follow the parts: a new part gets its position in the Default
    * State, and a part that is gone loses its entries.
    */
-  commit(doc: Document, select?: Iterable<string>, joins: readonly LineJoin[] = []): void {
-    const note = [joinMessage(joins), splitMessage(this.doc, doc)].filter(Boolean).join(" ");
+  commit(doc: Document, select?: Iterable<string>, joins: readonly LineJoin[] = [], messages: readonly string[] = []): void {
+    const note = [...messages, joinMessage(joins), splitMessage(this.doc, doc)].filter(Boolean).join(" ");
     this.commitDrawing({ doc, states: this.states }, select);
     if (note) this.message(note);
   }

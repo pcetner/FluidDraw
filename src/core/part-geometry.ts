@@ -1,12 +1,13 @@
 import type { Angle, Part, PartType, Port, Rect, Shape, Side, TankGeometry, TankPort, Vec } from "./model";
 import { line, text, transformShape } from "./shapes";
 import { array, choice, number, object, string } from "./schema";
+import { standardTank } from "./part-types/tank";
 
 export const sides = ["top", "bottom", "left", "right"] as const;
 export const tankSchema = object({ width: number, height: number, shape: choice(["vertical", "basin", "horizontal"]),
   use: choice(["holds-water", "washed"]), ports: array(object({ name: string, side: choice(sides), place: number })) });
 export const defaultTank: TankGeometry = { width: 6, height: 8, shape: "vertical", use: "holds-water",
-  ports: sides.map(side => ({ name: side, side, place: side === "left" || side === "right" ? 2 : 0 })) };
+  ports: sides.map(side => ({ name: side, side, place: 0 })) };
 
 export function tankBounds(t: TankGeometry): Rect {
   const x0 = -10 * Math.floor(t.width / 2), y0 = -10 * Math.floor(t.height / 2);
@@ -116,27 +117,29 @@ function fitShape(s: Shape, from: Rect, to: Rect): Shape {
 }
 
 export function instanceType(base: PartType, part: Instance, original = base): PartType {
+  const builtin = "id" in base ? undefined : part.type;
   let bounds = base.bounds, ports = base.ports;
   type Style = keyof PartType["symbols"];
   let draw = (style: Style): readonly Shape[] => base.symbols[style].shapes;
-  if (part.type === "tank" && part.tank) {
+  if (builtin === "tank" && part.tank) {
     const t = part.tank, body = tankBounds(t);
     bounds = body;
     ports = t.ports.map(p => tankPort(body,p));
     const shapes = vessel(t,body,ports);
     draw = style => {
-      if (base.symbols[style] === original.symbols[style]) return shapes;
+      if (base.symbols[style] === original.symbols[style])
+        return style === "custom" ? shapes : standardTank(style,body,ports);
       // Keep the user's drawing at the new size. The original liquid line
       // follows the Use choice even in a symbol with additional detail.
       return base.symbols[style].shapes.filter(s => !(t.use === "washed" && style === "custom"
         && JSON.stringify(s) === JSON.stringify(original.symbols.custom.shapes[1])))
         .map(s => fitShape(s,base.bounds,body));
     };
-  } else if (part.type === "ball-valve" && part.symbolSize && part.symbolSize !== "normal") {
+  } else if (builtin === "ball-valve" && part.symbolSize && part.symbolSize !== "normal") {
     const k = part.symbolSize === "small" ? 0.7 : 0.45;
     draw = style => [line([-20,0],[-20*k,0]), line([20*k,0],[20,0]),
       ...base.symbols[style].shapes.map(s => transformShape(s,([x,y]) => [x*k,y*k],k))];
-  } else if (part.type === "off-page-connector" && part.connectorName) {
+  } else if (builtin === "off-page-connector" && part.connectorName) {
     const label = part.connectorName, half = Math.max(30, Math.ceil((label.length*7.2+22)/20)*10);
     const upright = part.angle === 90 || part.angle === 270;
     const body = upright ? {...bounds,y0:-half,y1:half} : {...bounds,x1:-30+2*half};

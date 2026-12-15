@@ -1,5 +1,5 @@
 import type { Document, Line, Selection } from "../core/model";
-import { findLine } from "../core/model";
+import { builtInType, findLine } from "../core/model";
 import type { Drawing } from "../core/states";
 import type { DisplayChoice, UnitId } from "../core/units";
 import { DEFAULT_ATMOSPHERE_PSIA, displayValue, isFeetAndInches, readValue, unitsFor } from "../core/units";
@@ -57,7 +57,7 @@ export function valueRows(app: App, selected = app.selected()): ValueRow[] {
   if (!items.length) return [];
   const fields = !selected.parts.length ? LINE_FIELDS : !selected.lines.length ? PART_FIELDS : ["size", "pressureRating"] as const;
   const atmosphere = pressureOf(app.doc);
-  const shared = selected.parts.length && app.doc.parts.every(p => !selected.parts.includes(p.id) || p.type === "flexible-hose")
+  const shared = selected.parts.length && app.doc.parts.every(p => !selected.parts.includes(p.id) || builtInType(p.type,app.doc) === "flexible-hose")
     ? (selected.lines.length ? [...fields, "length" as const] : HOSE_FIELDS) : fields;
   return shared.map((key) => {
     const first = items[0]![key] ?? [];

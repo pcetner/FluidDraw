@@ -3,6 +3,7 @@
 // far it reaches. Pure functions. A builder gives plain data.
 
 import type { Fill, PartType, Shape, Step, Vec } from "./model";
+import { verticalRadius } from "./model";
 
 const round = (value: number): number => Math.round(value * 100) / 100 + 0;
 const point = (x: number, y: number): Vec => [round(x), round(y)];
@@ -135,9 +136,10 @@ export function outline(shape: Shape): Vec[] {
       for (const step of shape.steps) {
         const to = stepTo(step);
         if ("to" in step) {
-          const c = arcCentre(at, to, step.radius, step.clockwise);
-          const a0 = Math.atan2(at[1] - c[1], at[0] - c[0]);
-          let sweep = Math.atan2(to[1] - c[1], to[0] - c[0]) - a0;
+          const sy = (step[verticalRadius] ?? step.radius) / step.radius;
+          const c = arcCentre([at[0],at[1]/sy], [to[0],to[1]/sy], step.radius, step.clockwise);
+          const a0 = Math.atan2(at[1]/sy - c[1], at[0] - c[0]);
+          let sweep = Math.atan2(to[1]/sy - c[1], to[0] - c[0]) - a0;
           if (step.clockwise && sweep < 0) sweep += 2 * Math.PI;
           if (!step.clockwise && sweep > 0) sweep -= 2 * Math.PI;
           // A circular arc reaches its extreme coordinates at quarter turns.
@@ -145,7 +147,7 @@ export function outline(shape: Shape): Vec[] {
           const lo = Math.min(a0, a0 + sweep), hi = Math.max(a0, a0 + sweep);
           for (let i = Math.ceil(lo / quarter); i <= Math.floor(hi / quarter); i++) {
             const a = i * quarter;
-            points.push([c[0] + step.radius * Math.cos(a), c[1] + step.radius * Math.sin(a)]);
+            points.push([c[0] + step.radius * Math.cos(a), sy*(c[1] + step.radius * Math.sin(a))]);
           }
         }
         points.push(to);
@@ -175,7 +177,8 @@ export function transformShape(s: Shape, map: (p: Vec) => Vec, factor = 1, refle
     case "circle": return { ...s, centre: map(s.centre), radius: s.radius * factor };
     case "text": return { ...s, at: map(s.at), size: s.size * factor };
     case "path": return { ...s, start: map(s.start), steps: s.steps.map(step => "to" in step
-      ? { ...step, to: map(step.to), radius: step.radius * factor, clockwise: reflect ? !step.clockwise : step.clockwise }
+      ? { ...step, to: map(step.to), radius: step.radius * factor, clockwise: reflect ? !step.clockwise : step.clockwise,
+        ...(step[verticalRadius] !== undefined && {[verticalRadius]:step[verticalRadius]*factor}) }
       : map(step)) };
   }
 }

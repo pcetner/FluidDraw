@@ -2,6 +2,7 @@
 // the committed drawing use this one function.
 
 import { drawNote, noteHandles } from "../core/notes";
+import { builtInType } from "../core/model";
 import { partPorts } from "../core/geometry";
 import type { Angle, Document, Part, PartType, StyleId } from "../core/model";
 import { falseConnections } from "../core/check";
@@ -16,7 +17,8 @@ import { partNames } from "../core/names";
 import { positionOf } from "../core/states";
 import type { Overlay } from "./app";
 import type { Label, LabelMemory, Wanted } from "../core/labels";
-import { estimateWidth, LINE_HEIGHT, nameSize, placeLabels, wantedNames } from "../core/labels";
+import { LINE_HEIGHT, nameSize, placeLabels, wantedNames } from "../core/labels";
+import { textWidth } from "./dom";
 export { nameSize } from "../core/labels";
 import type { Difference, Shown } from "./state-actions";
 import { paint, pointList, svg, symbol, turnLetters } from "./symbol";
@@ -65,26 +67,6 @@ export function fluidColour(fluid: Fluid | undefined): string | null {
 // Sizes in screen pixels. They stay the same at every zoom.
 const LOOSE_R = 5, OPEN_JUNCTION_R = 4, PORT_R = 3.5, HOT_PORT_R = 5.5, TARGET_R = 10, FALSE_R = 9;
 const SET_MARK_R = 3, SET_MARK_GAP = 3, DIFFER_FONT = 12.5, HALO_GAP = 5, HALO_ROUND = 6;
-
-// The width of a text, measured in the font of the page. A page that cannot measure uses an estimate.
-let pen: CanvasRenderingContext2D | null | undefined;
-const widths = new Map<string, number>();
-function textWidth(text: string, size: number, weight: 400 | 600): number {
-  if (pen === undefined) {
-    pen = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
-    // The widths of the font that the page showed before its own font arrived are wrong.
-    if (pen) void document.fonts?.ready.then(() => widths.clear());
-  }
-  if (!pen) return estimateWidth(text, size);
-  const key = `${weight} ${text}`;
-  let em = widths.get(key);
-  if (em === undefined) {
-    pen.font = `${weight} 100px ${getComputedStyle(document.documentElement).getPropertyValue("--sans") || "sans-serif"}`;
-    em = pen.measureText(text).width / 100;
-    widths.set(key, em);
-  }
-  return em * size;
-}
 
 const memories = new WeakMap<SVGGElement, { drawing: number | undefined; sides: LabelMemory }>();
 /** The dots of the paper are at least this many screen pixels apart. */
@@ -208,7 +190,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   // A thin outline around each selected part.
   for (const part of doc.parts) {
     if (!selection.has(part.id) || overlay.ghosts.includes(part.id)) continue;
-    if (part.type === "tank" && !scene.revision) {
+    if (builtInType(part.type,doc) === "tank" && !scene.revision) {
       for (const port of partPorts(part,doc)) marks.push(svg("circle",{cx:port.at[0],cy:port.at[1],r:PORT_R*px,class:"port-dot","data-port":port.name}));
     }
     const b = partBounds(part, doc), gap = HALO_GAP * px;

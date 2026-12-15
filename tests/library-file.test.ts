@@ -21,8 +21,8 @@ const why = (text: string) => {
 };
 
 it.each([
-  [{id: "constructor"}, "identifier"], [{id: "two words"}, "identifier"], [{id: "pump"}, "occurs twice"],
-  [{name: "PUMP"}, "occurs twice"], [{name: " test"}, "visible text"], [{group: "unknown"}, ".group"],
+  [{id: "constructor"}, "identifier"], [{id: "two words"}, "identifier"],
+  [{name: " test"}, "visible text"], [{group: "unknown"}, ".group"],
   [{letters: "A B"}, ".letters"], [{letters: "TOOLONG"}, ".letters"], [{letters: 3}, ".letters"],
   [{basedOn: []}, "identifier"], [{endsPath: "true"}, "true or false"],
   [{bounds: []}, "x0"], [{bounds: {...type.bounds, x0: 20}}, "positive width"],
@@ -46,6 +46,11 @@ it.each([
 });
 
 const line = {kind: "polyline", points: [[0, 0], [1, 0]]};
+it.each([{id:"pump"}, {name:"PUMP"}])("reads legacy types but reserves built-in names and ids for new types", patch => {
+  const definition = {...type,...patch};
+  expect(read(fileText({types:[definition]})).ok).toBe(true);
+  expect(operations(newSchematic(),[{op:"add_type",type:definition}])).toMatchObject({ok:false,message:expect.stringContaining("already in use")});
+});
 const path = {kind: "path", start: [0, 0], steps: [[1, 0]], fill: "none"};
 it.each([
   [[], "1 to 256"], [Array(257).fill(circle), "256"], [[null], "braces"], [[{kind: "script"}], "Choose polyline"],

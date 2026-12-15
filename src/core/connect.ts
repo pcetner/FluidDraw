@@ -2,7 +2,7 @@
 // the same port or the same junction. Coordinates and crossings never connect.
 
 import type { Document, End, Line } from "./model";
-import { isJunctionEnd, isPortEnd } from "./model";
+import { builtInType, isJunctionEnd, isPortEnd } from "./model";
 
 /** True if two ends name the same port or the same junction. Free points are never the same end. */
 export function sameEnd(a: End, b: End): boolean {
@@ -52,7 +52,7 @@ export function nets(doc: Document): string[][] {
   }
   const connectors = new Map<string, string>();
   for (const part of doc.parts) {
-    if (part.type !== "off-page-connector" || !part.connectorName) continue;
+    if (!part.connectorName || builtInType(part.type,doc) !== "off-page-connector") continue;
     const port = key({part:part.id,port:"port"})!;
     const first = connectors.get(part.connectorName);
     if (first) parent.set(find(port),find(first));

@@ -1,11 +1,13 @@
 import type { Document, End, Part } from "./model";
-import { checkTank, clampPlace, defaultTank, tankBounds, tankPort, tankSchema } from "./part-geometry";
+import { builtInType } from "./model";
+import { checkTank, clampPlace, defaultTank, tankBounds, tankSchema } from "./part-geometry";
 import { normalise, replacePart } from "./edit";
-import { portPosition } from "./geometry";
+import { add, inRect, partBounds, partPorts, portPosition } from "./geometry";
+import { matchPorts } from "./port-renames";
 
 export type PartSettings = Pick<Part, "mirrored" | "tank" | "connectorName" | "symbolSize">;
 
-export function readPartSettings(type: string, raw: Record<string, unknown>): PartSettings {
+export function readPartSettings(type: string | undefined, raw: Record<string, unknown>): PartSettings {
   const { tank, symbolSize, connectorName, mirrored } = raw;
   const settings: { -readonly [K in keyof PartSettings]: PartSettings[K] } = {};
   if (mirrored !== undefined) {
@@ -32,44 +34,47 @@ export function readPartSettings(type: string, raw: Record<string, unknown>): Pa
 }
 
 export function configurePart(doc: Document, part: Part, settings: PartSettings, renamed: Readonly<Record<string,string>> = {}) {
-  let next = settings;
-  const moved: string[] = [];
-  if (settings.tank) {
-    const tank = settings.tank, b = tankBounds(tank);
-    const previous = part.tank ?? defaultTank;
-    const oldBounds = tankBounds(previous);
-    const outside = new Set(previous.ports.filter(p => {
-      const [x,y] = tankPort(oldBounds,p).at;
-      return x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1;
-    }).map(p => Object.hasOwn(renamed,p.name) ? renamed[p.name]! : p.name));
-    const ports = tank.ports.map(port => {
-      const place = clampPlace(b, port.side, port.place);
-      if (outside.has(port.name) || place !== port.place) moved.push(port.name);
-      if (place === port.place) return port;
-      return {...port, place};
-    });
-    next = {...next, tank:{...tank, ports}};
+  const type = builtInType(part.type,doc), tank = settings.tank;
+  if (!tank) {
+    if (Object.keys(renamed).length) throw new Error("Supply the changed tank ports when renaming a port.");
+    return {doc:normalise(replacePart(doc,{...part,...readPartSettings(type,settings)})), message:""};
   }
-  const updated = {...part, ...readPartSettings(part.type, next)};
-  let drawing = replacePart(doc, updated);
-  if (updated.tank) {
-    const names = new Set(updated.tank.ports.map(p => p.name));
-    const fix = (end: End): End => {
-      if (!("part" in end) || end.part !== part.id) return end;
-      const name = Object.hasOwn(renamed,end.port) ? renamed[end.port]! : end.port;
-      if (names.has(name)) return name === end.port ? end : {...end, port:name};
-      return {point:portPosition(part, end.port, doc)!};
-    };
-    drawing = {...drawing, lines:doc.lines.map(l => {
-      const from = fix(l.from), to = fix(l.to);
-      return from === l.from && to === l.to ? l : {...l,from,to};
-    })};
+  const previous = part.tank ?? defaultTank, bounds = tankBounds(tank);
+  const oldForNew = matchPorts(previous.ports,tank.ports,renamed);
+  const newForOld = new Map([...oldForNew].map(([to,from]) => [from,to]));
+  const moved = new Set<string>();
+  const ports = tank.ports.map(port => {
+    const place = clampPlace(bounds,port.side,port.place);
+    if (place === port.place) return port;
+    moved.add(port.name);
+    return {...port,place};
+  });
+  let updated = {...part,...readPartSettings(type,{...settings,tank:{...tank,ports}})};
+  if (tank.width !== previous.width || tank.height !== previous.height) {
+    const before = partBounds(part,doc), after = partBounds(updated,doc);
+    updated = {...updated,at:add(part.at,[before.x0-after.x0,before.y1-after.y1])};
+    const anchored = partBounds(updated,doc);
+    for (const old of partPorts(part,doc)) {
+      const name = newForOld.get(old.name);
+      if (name !== undefined && !inRect(old.at,anchored)) moved.add(name);
+    }
   }
-  return {doc:normalise(drawing), message:moved.length ? "Moved these ports to the nearest place on the tank border: " + moved.join(", ") + "." : ""};
+  const fix = (end: End): End => {
+    if (!("part" in end) || end.part !== part.id) return end;
+    const name = newForOld.get(end.port);
+    if (name !== undefined) return name === end.port ? end : {...end,port:name};
+    return {point:portPosition(part,end.port,doc)!};
+  };
+  const lines = doc.lines.map(l => {
+    const from = fix(l.from), to = fix(l.to);
+    return from === l.from && to === l.to ? l : {...l,from,to};
+  });
+  return {doc:normalise({...replacePart(doc,updated),lines}),
+    message:moved.size ? "Moved these ports to the nearest place on the tank border: " + [...moved].join(", ") + "." : ""};
 }
 
 export function connectorPartners(doc: Document, part: Part): Part[] {
-  if (part.type !== "off-page-connector" || !part.connectorName) return [];
+  if (!part.connectorName || builtInType(part.type,doc) !== "off-page-connector") return [];
   const group = doc.parts.filter(p => p.type === part.type && p.connectorName === part.connectorName);
   const i = group.findIndex(p => p.id === part.id);
   return [...group.slice(i+1), ...group.slice(0,i)];

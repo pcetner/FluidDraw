@@ -3,10 +3,16 @@ import { editDefinitions, operationsInput } from "../src/core/operation-schema";
 import { nets } from "../src/core/connect";
 import { expect, it } from "vitest";
 import example from "../examples/library-parts.fluid.json?raw";
+import format from "../docs/format.md?raw";
 import { changeRows } from "../src/core/change-text";
+import { deleteItems } from "../src/core/edit";
+import { hitsNote, newNote } from "../src/core/notes";
+import { hitTest } from "../src/editor/hit";
+import { findTypes } from "../src/editor/library";
+import { copyIntoDrawing } from "../src/editor/my-symbols-actions";
 import { checkedWrite, newSchematic, read, write } from "../src/core/file";
 import { partBounds, partPorts, portPosition } from "../src/core/geometry";
-import { connectedLines, partNames, setFluid } from "../src/core/names";
+import { connectedLines, lettersOf, partNames, setFluid } from "../src/core/names";
 import { configurePart, connectorPartners } from "../src/core/part-settings";
 import { defaultTank } from "../src/core/part-geometry";
 import { partType, styles } from "../src/core/parts";
@@ -14,12 +20,145 @@ import { problems } from "../src/core/problems";
 import { operations } from "../src/core/operations";
 import { revisionCopy, saveRevision } from "../src/core/revision";
 import { lineRoute } from "../src/core/route";
+import { outline } from "../src/core/shapes";
 import { renderSvg } from "../src/core/svg";
 import { inlineRun } from "../src/core/slide";
 import { part } from "./helpers";
-import { add, connect, edited, load, port } from "./access-fixtures";
+import { add, connect, cross, edited, load, port } from "./access-fixtures";
+
+it.each([
+  ["reducer","Reducer"], ["flexible-hose","Flexible hose"], ["pipe-cap","Pipe cap"], ["hose-reel","Hose reel"],
+  ["off-page-connector","Off-page connector"], ["qd-coupling","Quick-disconnect coupling"], ["flow-sensor","Flow sensor"],
+  ["level-transmitter","Level transmitter"], ["conductivity-sensor","Conductivity sensor"],
+  ["pressure-transducer","Pressure transducer"], ["my-reducer","Reducer"], ["red","Pipe cap"],
+])("opens an own %s named %s in a drawing and its revision", (id,name) => {
+  const own = {...cross,id,name};
+  const file = load(JSON.stringify({format:"fluiddraw",version:1,library:{types:[own]},
+    parts:[{id:"p1",type:id,at:[0,0]}],lines:[{id:"l1",from:port("p1","A"),to:{point:[-90,0]}}]}));
+  const copy = revisionCopy(load(write(saveRevision(file))),"1");
+  for (const {doc} of [file,copy]) {
+    expect(partType(doc.parts[0]!,doc).ports).toEqual(own.ports);
+    expect(lettersOf(file.naming,id,doc)).toBe(own.letters);
+    expect(findTypes(name,doc).flatMap(g => g.types).filter(t => t.type === id)).toHaveLength(1);
+    expect(doc.library!.types[0]).toEqual(own);
+  }
+  expect(operations(file,[{op:"add_type",type:{...own,id:"another",letters:"AX"}}]).ok).toBe(false);
+  expect(problems(file).some(p => p.kind === "unpaired-connector")).toBe(false);
+});
+
+it("reserves a hidden built-in name when copying a new own type into an old drawing", () => {
+  const file = load(JSON.stringify({format:"fluiddraw",version:1,
+    library:{types:[{...cross,id:"reducer",name:"Legacy adapter"}]}}));
+  const copy = copyIntoDrawing(file,{...cross,id:"reducer",name:"Reducer",letters:"AX"});
+  expect(copy.type.id).not.toBe("reducer");
+  expect(copy.type.name).not.toBe("Reducer");
+  expect(copyIntoDrawing(copy.drawing,{...cross,id:"reducer",name:"Reducer",letters:"AX"}).drawing).toBe(copy.drawing);
+});
+
+it("hits the outline, visible text or fill of a note and leaves equipment reachable", () => {
+  for (const kind of ["rectangle","ellipse","line","text"] as const) {
+    const note = newNote(kind,[0,0]);
+    expect(note.layer).toBe(kind === "text" ? "front" : "back");
+    expect(hitsNote(note,[80,30],4)).toBe(false);
+    expect(hitsNote(note,[50,1],4)).toBe(true);
+    if (kind === "text") expect(hitsNote(note,[10,12],4)).toBe(true);
+    if (kind === "ellipse") expect(hitsNote({...note,fill:"#abcdef"},[1,1],2)).toBe(false);
+  }
+  const file = edited([add("pump",0),add("ball-valve",120),connect("p1","out","p2","a"),
+    {op:"connect",from:port("p1","in"),to:{point:[-60,0]}},
+    {op:"put_note",note:{id:"frame",kind:"rectangle",at:[-80,-60],width:280,height:120,fill:"#abcdef",layer:"front"}}]);
+  const doc = {...file.doc,junctions:[{id:"j",at:[65,25] as const}]};
+  for (const [x,y,kind] of [[0,0,"part"],[20,0,"port"],[60,0,"line"],[-60,0,"loose"],[65,25,"junction"],[80,35,"note"]] as const)
+    expect(hitTest(doc,[x,y],1).kind).toBe(kind);
+});
+
+it("leaves two ends when the automatic route misses the deleted valve (seed 875, step 13)", () => {
+  const doc = {parts:[part("p1","ball-valve",[150,200]),part("p2","ball-valve",[140,50]),part("p3","pressure-gauge",[70,170])],
+    junctions:[],lines:[{id:"l1",from:port("p1","a"),to:port("p2","a"),bends:[]},
+      {id:"l2",from:port("p3","process"),to:port("p2","b"),bends:[]}]};
+  const after = deleteItems(doc,{parts:["p2"],lines:[],junctions:[]});
+  expect(after.lines.map(l => l.to)).toEqual([{point:[120,50]},{point:[160,50]}]);
+});
+
+it("rejects conflicting tank port renames and accepts a swap without moving the third line", () => {
+  const [a,b,c] = [{name:"A",side:"top",place:0},{name:"B",side:"top",place:1},{name:"C",side:"bottom",place:0}] as const;
+  const tank = {...defaultTank,ports:[a,b,c]};
+  const file = edited([{...add("tank",0),tank},...[a,b,c].map((p,i) => ({op:"connect",from:port("p1",p.name),to:{point:[10*i,100]}}))]);
+  const change = (ports: readonly {name:string; side:string; place:number}[], renamedPorts: Record<string,string>) =>
+    ({op:"configure_part",part:"p1",tank:{...tank,ports},renamedPorts});
+  for (const op of [change([{...b,name:"A"},c],{B:"A"}),change([{...a,name:"B"},c],{A:"B"}),
+    change([a,b,c],{missing:"A"}),change([a,b,c],{A:"missing"}),change([a,b,c],{A:"C",B:"C"})]) {
+    expect(operations(file,[op])).toMatchObject({ok:false,message:expect.stringMatching(/port.*[ABCmissing]"/i)});
+  }
+  const swapped = edited([change([{...a,name:"B"},{...b,name:"A"},c],{A:"B",B:"A"})],file);
+  expect(swapped.doc.lines.map(l => l.from)).toEqual(["B","A","C"].map(name => port("p1",name)));
+});
+
+it.each(["isa","iso1219"] as const)("scales the %s tank symbol for each shape and keeps the configured ports", style => {
+  const standard = partType("tank").symbols[style].shapes;
+  for (const shape of ["vertical","horizontal","basin"] as const) {
+    const sized = partType({type:"tank",tank:{...defaultTank,shape,width:12,height:16,
+      ports:[{name:"wash",side:"bottom",place:2}]}});
+    expect(sized.ports).toEqual([{name:"wash",at:[20,80],direction:[0,1]}]);
+    const first = standard[0]!, drawn = sized.symbols[style].shapes[0]!;
+    expect(drawn.kind).toBe("path");
+    if (first.kind === "path" && drawn.kind === "path") expect(drawn.start).toEqual(first.start.map(x => 2*x));
+  }
+});
+
+it("draws the ISO inlet at the configured port and the wide ISA dished end within its bounds", () => {
+  const tank = {...defaultTank,width:12,height:4,ports:[{name:"wash",side:"top",place:3}] as const};
+  const type = partType({type:"tank",tank});
+  const inlets = type.symbols.iso1219.shapes.filter(s => s.kind === "polyline");
+  expect(inlets).toEqual([{kind:"polyline",points:[[30,-20],[30,13]]}]);
+  const dish = type.symbols.isa.shapes[0]!;
+  expect(dish.kind).toBe("path");
+  expect(Math.min(...outline(dish).map(p => p[1]))).toBeCloseTo(-20,2);
+  expect(type.symbols.isa.shapes.slice(1)).toContainEqual(expect.objectContaining({kind:"polyline",
+    points:[[30,-20],[30,expect.closeTo(-19.15,0)]]}));
+});
+
+it("anchors the left and bottom edges of a tank and keeps its side port inside after shrinking", () => {
+  const file = edited([add("tank",0),{op:"connect",from:port("p1","right"),to:{point:[120,20]}}]);
+  const after = edited([{op:"configure_part",part:"p1",tank:{...defaultTank,width:10,height:2}}],file);
+  const p = after.doc.parts[0]!;
+  expect(partBounds(p,after.doc)).toEqual({x0:-30,x1:70,y0:20,y1:40});
+  expect(portPosition(p,"right",after.doc)).toEqual([70,30]);
+  expect(lineRoute(after.doc,after.doc.lines[0]!)[0]).toEqual([70,30]);
+});
+
+it("reserves a supplied note identifier in the shared counter", () => {
+  const file = edited([{op:"put_note",note:{id:"p70",kind:"text",at:[0,0]}},add("pump",80)]);
+  expect(file.doc.parts[0]!.id).toBe("p71");
+  expect(load(write(file)).doc.notes?.[0]?.id).toBe("p70");
+});
+
+it("keeps both pipe sizes and explains the loose ends when deleting a reducer", () => {
+  const file = edited([add("reducer",100),{op:"connect",from:{point:[0,0]},to:port("p1","in"),size:"2 in"},
+    {op:"connect",from:port("p1","out"),to:{point:[200,0]},size:"1 in"}]);
+  const after = operations(file,[{op:"delete",id:"p1"}]);
+  if (!after.ok) throw new Error(after.message);
+  expect(after.file.doc.lines.map(l => l.size?.[0]?.value)).toEqual(["2 in","1 in"]);
+  expect(after.file.doc.lines.map(l => [l.from,l.to])).toEqual([
+    [{point:[0,0]},{point:[80,0]}],[{point:[120,0]},{point:[200,0]}]]);
+  expect(after.notes.join(" ")).toMatch(/different sizes/);
+});
+
+it.each(["front","back"])("reports only the note sent to the back from the %s layer", layer => {
+  const note = (id:string) => ({id,kind:"text",at:[0,0],layer});
+  const file = edited((layer === "front" ? ["a","b","c"] : ["c","b","a"]).map(id => ({op:"put_note",note:note(id)})));
+  const after = edited([{op:"put_note",note:{...note("c"),layer:"back"}}],file);
+  expect(new Set(changeRows(file,after).map(row => row.difference.id))).toEqual(new Set(["c"]));
+});
 
 const water = load(example), shapes = (type: string) => partType(type).symbols.custom.shapes;
+it("documents the complete part table and the flow rules for connectors and couplings", () => {
+  const table = format.slice(format.indexOf("| Part type |")).split(/\r?\n\r?\n/)[0]!;
+  expect(table).toContain("| qd-coupling |");
+  const rule = format.split(/\r?\n/).find(line => line.includes("fluid of a path"))!;
+  expect(rule).toMatch(/connector.*same name/i);
+  expect(rule).toMatch(/stops.*disconnected.*coupling/i);
+});
 it("publishes the tank, note and line fields with the same operation boundaries as the tool", () => {
   const validate = new Ajv2020({strict:false}).compile({...operationsInput,$defs:editDefinitions});
   for (const operation of [
@@ -54,15 +193,23 @@ it.each([["conductivity-sensor","CE",1],["flow-sensor","FE",2],["level-transmitt
     expect(partType(id,load(write(file)).doc).symbols.custom.shapes).toHaveLength(shapes(id).length+1);
   });
 
-it.each(["flow-sensor","flexible-hose","reducer","hose-reel","qd-coupling"])("%s inserts, slides, mirrors, turns and heals", type => {
+it.each(["flow-sensor","flexible-hose","reducer","hose-reel","qd-coupling"])("%s inserts, slides, mirrors, turns and checks the route on deletion", type => {
   let file = edited([add(type,0,60),{op:"connect",from:{point:[-150,0]},to:{point:[150,0]},size:"1 in"},
     {op:"insert_part",part:"p1",line:"l1",at:[0,0]}]);
   expect(file.doc.lines).toHaveLength(2);
   expect(inlineRun(file.doc,"p1")?.both).toBe(true);
+  expect(edited([{op:"delete",id:"p1"}],file).doc.lines).toHaveLength(1);
   file = edited([{op:"move_part",part:"p1",at:[30,0]},{op:"turn_part",part:"p1",by:90},
     {op:"configure_part",part:"p1",mirrored:true}],file);
   expect(partPorts(file.doc.parts[0]!,file.doc).every(p => p.at.every(v => v%10 === 0))).toBe(true);
+  const ports = partPorts(file.doc.parts[0]!,file.doc);
   file = edited([{op:"delete",id:"p1"}],file);
+  if (type === "hose-reel") {
+    // After the turn, the hub is on the original pipe but the outlet is off it.
+    expect(file.doc.lines).toHaveLength(2);
+    expect(file.doc.lines.flatMap(l => [l.from,l.to])).toEqual(expect.arrayContaining(ports.map(p => ({point:p.at}))));
+    return;
+  }
   expect(file.doc.lines).toHaveLength(1);
   expect(file.doc.lines[0]).toMatchObject({from:{point:[-150,0]},to:{point:[150,0]},size:[{value:"1 in",marks:[]}]});
 });
@@ -74,12 +221,12 @@ it("moves attached ends with a resized or rotated tank and keeps renamed connect
   const next = configurePart(file.doc,p,{tank:{...p.tank!,width:5,ports:[{name:"rinse",side:"top",place:5}]}},{wash:"rinse"});
   expect(next.message).toContain("rinse");
   expect(next.doc.lines[0]!.from).toEqual(port("p1","rinse"));
-  expect(lineRoute(next.doc,next.doc.lines[0]!)[0]).toEqual([30,-40]);
+  expect(lineRoute(next.doc,next.doc.lines[0]!)[0]).toEqual([-10,-40]);
   expect(partNames(next.doc,file).get("p1")).toBe("WTK-001");
   const rotated = edited([{op:"turn_part",part:"p1",by:90}],{...file,doc:next.doc});
-  expect(lineRoute(rotated.doc,rotated.doc.lines[0]!)[0]).toEqual([40,30]);
+  expect(lineRoute(rotated.doc,rotated.doc.lines[0]!)[0]).toEqual([0,30]);
   const deleted = edited([{op:"configure_part",part:"p1",tank:{...rotated.doc.parts[0]!.tank,ports:[]}}],rotated);
-  expect(deleted.doc.lines[0]!.from).toEqual({point:[40,30]});
+  expect(deleted.doc.lines[0]!.from).toEqual({point:[0,30]});
   expect(read(write(deleted)).ok).toBe(true);
 });
 
@@ -87,7 +234,7 @@ it("retains legacy tank geometry and distinguishes each body and liquid level", 
   const legacy = part("p","tank",[0,0]), type = partType("tank");
   expect(partType(legacy)).toBe(type);
   const shrunk = configurePart({...newSchematic().doc,parts:[legacy]},legacy,{tank:{...defaultTank,width:4}});
-  expect(shrunk.message).toMatch(/left.*right/);
+  expect(shrunk.message).toContain("right");
   const bodies = new Set<string>();
   for (const shape of ["vertical","horizontal","basin"] as const) {
     const t = {...defaultTank,shape,width:12,height:4};
@@ -103,6 +250,9 @@ it("retains legacy tank geometry and distinguishes each body and liquid level", 
 it("allows stacking with a one-step seam, and reports deeply overlapping tanks", () => {
   const f = edited([add("tank",0),{op:"add_part",type:"tank",from:port("p1","bottom"),port:"top",gap:10}]);
   expect(lineRoute(f.doc,f.doc.lines[0]!)).toEqual([[0,40],[0,50]]);
+  const taller = edited([{op:"configure_part",part:"p1",tank:{...defaultTank,height:12}}],f);
+  expect(lineRoute(taller.doc,taller.doc.lines[0]!)).toEqual([[0,40],[0,50]]);
+  expect(partBounds(taller.doc.parts[0]!,taller.doc).y0).toBe(-80);
   for (const y of [70,80]) {
     const d = edited([{op:"move_part",part:"p2",at:[0,y]}],f);
     expect(problems(d).filter(p => p.kind === "overlap")).toEqual([]);

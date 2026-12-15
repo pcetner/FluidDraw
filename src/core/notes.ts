@@ -1,6 +1,7 @@
 import type { Document, DrawingNote, NoteKind, Vec } from "./model";
-import { add, rectOf, distance, inRect, grow } from "./geometry";
+import { add, rectOf, distance, inRect, grow, nearestOnSegment } from "./geometry";
 import { COLOR } from "./names";
+import { estimateWidth } from "./labels";
 
 export const noteNames: Record<NoteKind,string> = {text:"Text box", rectangle:"Rectangle", ellipse:"Ellipse", line:"Line"};
 function noteId(): string {
@@ -10,7 +11,7 @@ function noteId(): string {
 }
 export function newNote(kind: NoteKind, at: Vec, id = noteId()): DrawingNote {
   return {id, kind, at, width:100, height:kind === "line" ? 0 : 50, fill:"none", stroke:"ink", weight:1.8,
-    dashed:false, textSize:14, text:kind === "text" ? "Text" : "", layer:"front"};
+    dashed:false, textSize:14, text:kind === "text" ? "Text" : "", layer:kind === "text" ? "front" : "back"};
 }
 export function validateNote(n: DrawingNote): void {
   if (!Object.hasOwn(noteNames,n.kind) || !["front","back"].includes(n.layer)) throw new Error("Choose a note shape and layer.");
@@ -48,15 +49,49 @@ export function orderNote(doc: Document, n: DrawingNote, layer: DrawingNote["lay
   const note = {...n, layer};
   return {...doc, notes:layer === "front" ? [...others,note] : [note,...others]};
 }
-export function hitsNote(n: DrawingNote, p: Vec, reach: number): boolean {
+export function hitsNote(n: DrawingNote, p: Vec, reach: number, measure = estimateWidth): boolean {
+  reach += n.weight / 2;
   if (!inRect(p,grow(noteBounds(n),reach))) return false;
   if (n.kind === "line") {
-    const t = Math.max(0, Math.min(1, ((p[0]-n.at[0])*n.width+(p[1]-n.at[1])*n.height)/(n.width**2+n.height**2)));
-    return distance(p,add(n.at,[t*n.width,t*n.height])) <= reach;
+    return distance(p,nearestOnSegment(p,n.at,add(n.at,[n.width,n.height]))) <= reach;
   }
-  if (n.kind === "ellipse") return ((p[0]-n.at[0]-n.width/2)/(n.width/2+reach))**2
-    + ((p[1]-n.at[1]-n.height/2)/(n.height/2+reach))**2 <= 1;
-  return true;
+  if (n.kind === "ellipse") {
+    const a = n.width/2, b = n.height/2;
+    const x = Math.abs(p[0]-n.at[0]-a), y = Math.abs(p[1]-n.at[1]-b);
+    if (n.fill !== "none" && (x/a)**2 + (y/b)**2 <= 1) return true;
+    // Find the nearest point on the ellipse in the pointer's quadrant. At
+    // that angle the tangent is perpendicular to the vector to the pointer.
+    let lo = 0, hi = Math.PI/2;
+    for (let i = 0; i < 36; i++) {
+      const angle = (lo+hi)/2, c = Math.cos(angle), s = Math.sin(angle);
+      if ((x-a*c)*a*s > (y-b*s)*b*c) hi = angle; else lo = angle;
+    }
+    return Math.hypot(x-a*Math.cos(lo),y-b*Math.sin(lo)) <= reach;
+  }
+  if (n.fill !== "none" && inRect(p,noteBounds(n))) return true;
+  const corners = noteHandles(n);
+  if (corners.some((at,i) => distance(p,nearestOnSegment(p,at,corners[(i+1)%4]!)) <= reach)) return true;
+  if (n.kind !== "text") return false;
+  return textRows(n).some(({text,x,y}) => text.trim() && inRect(p,grow({
+    x0:x, x1:x+measure(text.trim().replace(/\s+/g," "),n.textSize), y0:y-n.textSize, y1:y+n.textSize*0.2,
+  },reach)));
+}
+
+function textRows(n: DrawingNote) {
+  const capacity = Math.max(1,Math.floor((n.width-8)/(n.textSize*0.62)));
+  const rows: string[] = [];
+  for (const paragraph of n.text.split("\n")) {
+    let row = "";
+    for (const ch of paragraph) {
+      if (row.length === capacity) { rows.push(row); row = ""; }
+      row += ch;
+    }
+    rows.push(row);
+  }
+  return rows.flatMap((text,i) => {
+    const baseline = (i+1)*1.2*n.textSize;
+    return baseline > n.height ? [] : [{text,x:n.at[0]+4,y:n.at[1]+baseline}];
+  });
 }
 
 interface NoteElement { tag:"line"|"ellipse"|"rect"|"text"; attrs:Record<string,string|number>; text?:string }
@@ -67,19 +102,8 @@ export function drawNote(n: DrawingNote, ink: string): NoteElement[] {
   if (n.kind === "ellipse") return [{tag:"ellipse",attrs:{...style,cx:x+width/2,cy:y+height/2,rx:width/2,ry:height/2}}];
   const nodes: NoteElement[] = [{tag:"rect",attrs:{...style,x,y,width,height}}];
   if (n.kind === "text") {
-    const capacity = Math.max(1,Math.floor((width-8)/(n.textSize*0.62))), rows: string[] = [];
-    for (const paragraph of n.text.split("\n")) {
-      let row = "";
-      for (const ch of paragraph) {
-        if (row.length === capacity) { rows.push(row); row = ""; }
-        row += ch;
-      }
-      rows.push(row);
-    }
-    for (const [i,text] of rows.entries()) {
-      const baseline = (i+1)*1.2*n.textSize;
-      if (baseline > height) break;
-      nodes.push({tag:"text", attrs:{x:x+4, y:y+baseline, "font-size":n.textSize, fill:stroke, stroke:"none"}, text});
+    for (const {text,x,y} of textRows(n)) {
+      nodes.push({tag:"text", attrs:{x,y, "font-size":n.textSize, fill:stroke, stroke:"none"}, text});
     }
   }
   return nodes;

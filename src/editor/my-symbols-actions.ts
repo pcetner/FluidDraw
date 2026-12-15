@@ -1,7 +1,7 @@
 import { addType } from "../core/library";
 import { equalData } from "../core/json";
 import type { OwnType } from "../core/model";
-import { allTypes } from "../core/parts";
+import { allTypes, typeNameTaken } from "../core/parts";
 import { lettersFree, MAX_LETTERS } from "../core/names";
 import { readOwnType } from "../core/read-library";
 import type { Drawing } from "../core/states";
@@ -81,7 +81,7 @@ export function copyIntoDrawing(d: Drawing, saved: OwnType): {drawing: Drawing; 
   const compatible = owns.find(t => equalData(t,saved));
   if (compatible) return { drawing: d, type: compatible };
   function availableNames(except?: string) {
-    const name = freeValue(saved.name,v => types.every(t => t.type === except || t.name.toLowerCase() !== v.toLowerCase()),80," ");
+    const name = freeValue(saved.name,v => !typeNameTaken(d.doc,v,except),80," ");
     const letters = freeValue(saved.letters,v => lettersFree(d.doc,d.naming,v,except),MAX_LETTERS);
     return {name,letters};
   }

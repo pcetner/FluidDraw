@@ -1,6 +1,6 @@
 import { isReelHub } from "../core/model";
 import type { Fill, OwnType, Port, Position, Shape, Vec } from "../core/model";
-import { allTypes, findStyle, partType } from "../core/parts";
+import { allTypes, findStyle, partType, typeNameTaken } from "../core/parts";
 import { addType, changeType, duplicateType, FluidPathConflict, setSymbol } from "../core/library";
 import type { PortRenames } from "../core/library";
 import { equalData } from "../core/json";
@@ -35,7 +35,7 @@ export function startDraft(d: Drawing, mode: EditMode, source?: string, idBase =
   }
   const type = partType(source!, d.doc), letters = lettersOf(d.naming, type.type, d.doc);
   if (mode === "copy") {
-    const name = freeValue(type.name + " copy", v => types.every(t => t.name.toLowerCase() !== v.toLowerCase()), 80, " ");
+    const name = freeValue(type.name + " copy", v => !typeNameTaken(d.doc,v), 80, " ");
     const copy = duplicateType(d, type.type, id, name, freeValue(letters, v => lettersFree(d.doc, d.naming, v), MAX_LETTERS));
     return { mode, initial: copy.drawing.doc.library!.types.at(-1)! };
   }

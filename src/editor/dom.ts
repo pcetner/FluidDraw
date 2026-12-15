@@ -1,5 +1,26 @@
 // Small helpers for the markup of the page.
 
+import { estimateWidth } from "../core/labels";
+
+// Measure drawing labels and note text in the font of the page.
+let pen: CanvasRenderingContext2D | null | undefined;
+const widths = new Map<string, number>();
+export function textWidth(text: string, size: number, weight: 400 | 600 = 400): number {
+  if (pen === undefined) {
+    pen = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    if (pen) void document.fonts?.ready.then(() => widths.clear());
+  }
+  if (!pen) return estimateWidth(text, size);
+  const key = `${weight} ${text}`;
+  let em = widths.get(key);
+  if (em === undefined) {
+    pen.font = `${weight} 100px ${getComputedStyle(document.documentElement).getPropertyValue("--sans") || "sans-serif"}`;
+    em = pen.measureText(text).width / 100;
+    widths.set(key, em);
+  }
+  return em * size;
+}
+
 export function byId<T extends Element = HTMLElement>(id: string): T {
   const node = document.getElementById(id);
   if (!node) throw new Error(`The page has no element with the id "${id}".`);

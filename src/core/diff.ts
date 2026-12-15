@@ -1,5 +1,5 @@
 import type { Schematic } from "./file";
-import type { End } from "./model";
+import type { DrawingNote, End } from "./model";
 import { partNames } from "./names";
 import { equalData } from "./json";
 import { revisions } from "./revision";
@@ -12,6 +12,31 @@ export interface Difference {
   field?: string;
   before?: unknown;
   after?: unknown;
+}
+
+/** Notes that changed layer already get a layer row. Within each layer, keep
+ * the longest sequence of surviving notes that stayed in the same order. */
+function reorderedNotes(before: readonly DrawingNote[], after: readonly DrawingNote[]): Set<string> {
+  const moved = new Set<string>();
+  for (const layer of ["front","back"] as const) {
+    const ranks = new Map(before.filter(n => n.layer === layer).map((n,i) => [n.id,i]));
+    const notes = after.filter(n => n.layer === layer && ranks.has(n.id));
+    // tails[length-1] ends the increasing sequence with the smallest last rank.
+    const tails: number[] = [], previous: number[] = [];
+    for (const [i,note] of notes.entries()) {
+      const rank = ranks.get(note.id)!;
+      let lo = 0, hi = tails.length;
+      while (lo < hi) {
+        const mid = Math.floor((lo+hi)/2);
+        if (ranks.get(notes[tails[mid]!]!.id)! < rank) lo = mid+1; else hi = mid;
+      }
+      previous[i] = tails[lo-1] ?? -1;
+      tails[lo] = i;
+      moved.add(note.id);
+    }
+    for (let i = tails.at(-1) ?? -1; i >= 0; i = previous[i]!) moved.delete(notes[i]!.id);
+  }
+  return moved;
 }
 
 export function diff(before: Schematic, after: Schematic): Difference[] {
@@ -33,14 +58,14 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
     }
   }
   function compare<T extends {id: string}>(entity: Difference["entity"], a: readonly T[], b: readonly T[],
-    name: (row: T, added: boolean) => string) {
+    name: (row: T, added: boolean) => string, moved?: ReadonlySet<string>) {
     const prior = new Map(a.map((v) => [v.id, v])), current = new Set(b.map((v) => v.id));
     // Insertions and deletions do not reorder the records that survived.
     const shared = a.filter(row => current.has(row.id));
     const order = new Map(a.map((row, i) => [row.id, i + 1]));
     let i = 0;
     b.forEach((row, at) => {
-      if (prior.has(row.id) && shared[i++]!.id !== row.id) list.push({entity, id:row.id, name:name(row, true),
+      if (moved ? moved.has(row.id) : prior.has(row.id) && shared[i++]!.id !== row.id) list.push({entity, id:row.id, name:name(row, true),
         kind:"moved", field:"order", before:order.get(row.id), after:at + 1});
     });
     for (const row of a) if (!current.has(row.id)) list.push({entity, id: row.id, name: name(row, false), kind: "removed", before: row});
@@ -55,7 +80,9 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
     const was = oldNames.get(id);
     if (was !== undefined && was !== name) list.push({kind: "changed", entity: "part", id, name, field: "name", before: was, after: name});
   }
-  compare("note", before.doc.notes ?? [], after.doc.notes ?? [], n => n.kind === "text" ? 'text note "' + n.text + '"' : n.kind + " note");
+  const oldNotes = before.doc.notes ?? [], newNotes = after.doc.notes ?? [];
+  compare("note", oldNotes, newNotes, n => n.kind === "text" ? 'text note "' + n.text + '"' : n.kind + " note",
+    reorderedNotes(oldNotes,newNotes));
   compare("junction", before.doc.junctions, after.doc.junctions, () => "Junction");
   compare("line", before.doc.lines, after.doc.lines, () => "Line");
   compare("type", before.doc.library?.types ?? [], after.doc.library?.types ?? [], (t) => t.name);

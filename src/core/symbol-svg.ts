@@ -1,4 +1,5 @@
 import type { Angle, Shape, Vec } from "./model";
+import { verticalRadius } from "./model";
 
 export const pointList = (points: readonly Vec[]): string => points.map((p) => p.join(",")).join(" ");
 export const upright = (at: Vec, angle: Angle): string => angle === 0 ? "" : `rotate(${-angle} ${at[0]} ${at[1]})`;
@@ -13,7 +14,7 @@ export function shapeAttributes(shape: Shape, angle: Angle): Record<string, stri
     case "path": {
       const parts = [`M${shape.start.join(" ")}`];
       for (const step of shape.steps) parts.push("to" in step
-        ? `A${step.radius} ${step.radius} 0 0 ${step.clockwise ? 1 : 0} ${step.to.join(" ")}` : `L${step.join(" ")}`);
+        ? `A${step.radius} ${step[verticalRadius] ?? step.radius} 0 0 ${step.clockwise ? 1 : 0} ${step.to.join(" ")}` : `L${step.join(" ")}`);
       if (shape.closed) parts.push("Z");
       return {d: parts.join("")};
     }

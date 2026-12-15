@@ -1,4 +1,4 @@
-import { findPart } from "../core/model";
+import { builtInType, findPart } from "../core/model";
 import type { DrawingNote, Part, TankGeometry, TankPort } from "../core/model";
 import { defaultTank, nextTankPort, sides } from "../core/part-geometry";
 import { configurePart, connectorPartners } from "../core/part-settings";
@@ -66,25 +66,31 @@ const sideChoices = sides.map(side => [side,side[0]!.toUpperCase()+side.slice(1)
 
 export function partProperties(app: App, page: Page, part: Part): HTMLElement[] {
   const box = element("section","drawing-properties");
-  const current = () => findPart(app.doc,part.id) ?? part;
+  const current = () => findPart(app.doc,part.id);
   box.dataset.owner = part.id;
   function save(settings: PartSettings, renamed?: Record<string,string>) {
     try {
-      const result = configurePart(app.doc,current(),settings,renamed);
+      const live = current();
+      if (!live) return;
+      const result = configurePart(app.doc,live,settings,renamed);
       app.commit(result.doc);
       if (result.message) app.message(result.message);
     } catch (error) { app.message((error as Error).message); }
   }
-  if (part.type === "off-page-connector") {
+  const builtin = builtInType(part.type,app.doc);
+  if (builtin === "off-page-connector") {
     box.append(input("Connector name",part.connectorName ?? "",v => save({connectorName:v.trim()})));
     const partner = connectorPartners(app.doc,part)[0];
-    if (partner) box.append(action("Go to partner",() => showItem(app,page,partner.id)));
+    if (partner) box.append(action("Go to partner",() => {
+      const live = current(), next = live && connectorPartners(app.doc,live)[0];
+      if (next) showItem(app,page,next.id);
+    }));
     else box.append(element("p","note","Give another off-page connector the same name to join the paths."));
-  } else if (part.type === "ball-valve") {
+  } else if (builtin === "ball-valve") {
     box.append(select("Symbol size",[["normal","Normal"],["small","Small"],["smallest","Smallest"]],part.symbolSize ?? "normal",symbolSize => save({symbolSize})));
-  } else if (part.type === "tank") {
-    const tank = () => current().tank ?? defaultTank;
-    const t = tank();
+  } else if (builtin === "tank") {
+    const tank = () => current()?.tank ?? defaultTank;
+    const t = part.tank ?? defaultTank;
     const edit = (changes: Partial<TankGeometry>) => save({tank:{...tank(),...changes}});
     box.append(input("Width in grid steps",t.width,v => edit({width:Number(v)})),
       input("Height in grid steps",t.height,v => edit({height:Number(v)})),
@@ -97,8 +103,10 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
     for (const [i,p] of t.ports.entries()) {
       const editPort = (change: Partial<TankPort>) => {
         const geometry = tank();
+        const old = geometry.ports[i];
+        if (!old) return;
         const ports = geometry.ports.map((port,j) => i === j ? {...port,...change} : port);
-        save({tank:{...geometry,ports}},change.name ? {[geometry.ports[i]!.name]:change.name} : {});
+        save({tank:{...geometry,ports}},change.name ? {[old.name]:change.name} : {});
       };
       const row = element("fieldset","port-fields");
       row.append(element("legend","",p.name),input("Port name",p.name,v => editPort({name:v.trim()})),

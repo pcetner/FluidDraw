@@ -40,9 +40,9 @@ export const tools = {
     const list = problems((await files.load(args.path)).file);
     return {text: problemText(list), errors: list.some((p) => p.severity === "error")};
   }),
-  edit_schematic: tool('Place and connect with {"op":"add_part","type":"pump","from":{"part":"Tank","port":"right"}}. '
-    + 'For a tee, use from {"line":"l4"} and side "above". '
-    + 'Use names or identifiers. Null clears a value.',
+  edit_schematic: tool('Place and connect {"op":"add_part","type":"pump","from":{"part":"Tank","port":"right"}}. '
+    + 'Tees use from {"line":"l4"}, side "above". Minimum port-to-port gap is 40 (10 between tanks). '
+    + 'Use a part name or id. set_line takes an id, list or "all". Null clears. Edits run as one transaction.',
   {...edit, json: {...edit.json, $defs: editDefinitions}}, async (files, args) => {
     const dest = await files.path(args.path, ".fluid.json");
     return editing(dest, async () => {

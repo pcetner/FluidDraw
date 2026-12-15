@@ -9,6 +9,7 @@ import { distance, grow, inRect, nearestOnRoute, partBounds, partPorts } from ".
 import { lineRoute } from "../core/route";
 import type { Label } from "../core/labels";
 import { nameAt } from "../core/labels";
+import { textWidth } from "./dom";
 
 export interface PortHit { readonly kind: "port"; readonly part: string; readonly port: string; readonly at: Vec }
 export interface LooseHit { readonly kind: "loose"; readonly line: string; readonly which: Which; readonly at: Vec }
@@ -97,20 +98,20 @@ export function hitTest(doc: Document, p: Vec, scale: number, labels: readonly L
   // A port zone never covers more than 8 units, so a small part can still be grabbed by its body.
   const portReach = Math.max(5, Math.min(PORT_REACH * px, 8));
   const part = partAt(doc, p, PART_MARGIN * px);
+  const equipment = nearestLooseEnd(doc, p, LOOSE_REACH * px)
+    ?? nearestPort(doc, p, portReach)
+    ?? nearestJunction(doc, p, JUNCTION_REACH * px)
+    ?? (part ? { kind: "part" as const, id: part.id } : undefined)
+    ?? nearestLine(doc, p, LINE_REACH * px);
+  if (equipment) return equipment;
   const notes = [...doc.notes ?? []].reverse();
   for (const note of notes) if (selected?.has(note.id)) {
     const handle = noteHandles(note).findIndex(at => distance(at,p) <= 6*px);
     if (handle >= 0) return {kind:"note",id:note.id,handle};
   }
   const noteHit = (layer: "front" | "back") => {
-    const note = notes.find(n => n.layer === layer && hitsNote(n,p,LINE_REACH*px));
+    const note = notes.find(n => n.layer === layer && hitsNote(n,p,LINE_REACH*px,textWidth));
     return note && {kind:"note" as const,id:note.id};
   };
-  return noteHit("front") ?? nearestLooseEnd(doc, p, LOOSE_REACH * px)
-    ?? nearestPort(doc, p, portReach)
-    ?? nearestJunction(doc, p, JUNCTION_REACH * px)
-    ?? (part ? { kind: "part", id: part.id } : undefined)
-    ?? nearestLine(doc, p, LINE_REACH * px)
-    ?? named(doc, nameAt(labels, p, NAME_REACH * px))
-    ?? noteHit("back") ?? { kind: "empty" };
+  return noteHit("front") ?? named(doc, nameAt(labels, p, NAME_REACH * px)) ?? noteHit("back") ?? { kind: "empty" };
 }

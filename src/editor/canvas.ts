@@ -6,7 +6,7 @@ import { configurePart } from "../core/part-settings";
 import { noteBounds, replaceNote, resizeNote } from "../core/notes";
 import { rotate, snapPoint, sub, turn } from "../core/geometry";
 import type { Rect, Vec } from "../core/model";
-import { findLine } from "../core/model";
+import { builtInType, findLine } from "../core/model";
 import { resetRoute } from "../core/edit";
 import { grow, inRect, partBounds, partPorts, rectOf, rectsOverlap, segmentInRect } from "../core/geometry";
 import { lineRoute } from "../core/route";
@@ -82,7 +82,10 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   function idsIn(rect: Rect): string[] {
     const doc = app.doc;
     return [
-      ...(doc.notes ?? []).filter(n => rectsOverlap(noteBounds(n),rect)).map(n => n.id),
+      ...(doc.notes ?? []).filter(n => {
+        const b = noteBounds(n);
+        return inRect([b.x0,b.y0],rect) && inRect([b.x1,b.y1],rect);
+      }).map(n => n.id),
       ...doc.parts.filter((part) => rectsOverlap(partBounds(part, doc), rect)).map((part) => part.id),
       ...doc.junctions.filter((junction) => inRect(junction.at, rect)).map((junction) => junction.id),
       ...doc.lines.filter((line) => {
@@ -130,7 +133,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
       case "port": {
         // A one-port part keeps one line: a drag from its port moves that line.
         const base = app.doc, part = base.parts.find(p => p.id === hit.part);
-        if (part?.type === "tank" && app.selection.has(part.id)) {
+        if (part && builtInType(part.type,base) === "tank" && app.selection.has(part.id)) {
           const tank = part.tank ?? defaultTank;
           let next = base;
           return {cursor:"crosshair", update(pointer) {

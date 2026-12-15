@@ -6,7 +6,7 @@
 import { newNote, noteNames } from "../core/notes";
 import type { NoteKind } from "../core/model";
 import type { Document, PartType, StyleId, Vec } from "../core/model";
-import { allTypes, partType } from "../core/parts";
+import { allTypes, partType, partTypes } from "../core/parts";
 import { openSymbol } from "./open-symbol-ui";
 import { disarm } from "./actions";
 import type { App } from "./app";
@@ -85,12 +85,14 @@ export function installLibrary(app: App, runner: GestureRunner, notice: Chrome["
   interface Tile { readonly type: PartType; readonly node: HTMLButtonElement; readonly picture: SVGSVGElement }
 
   const makeTile = (type: PartType, prepare?: () => { type: PartType; doc: Document }): Tile => {
-    const node = button("tile", "", `${type.name}. Drag it onto the drawing. Or click it, then click the drawing.`);
-    if (type.type === "pressure-transducer") node.title += " It measures gauge pressure relative to the surrounding air.";
-    node.setAttribute("aria-label", `Add a ${type.name.toLowerCase()}`);
+    const own = !!prepare || app.doc.library?.types.some(t => t.id === type.type);
+    const name = own && partTypes.some(t => t.name.toLowerCase() === type.name.toLowerCase()) ? type.name + " (own)" : type.name;
+    const node = button("tile", "", `${name}. Drag it onto the drawing. Or click it, then click the drawing.`);
+    if (!own && type.type === "pressure-transducer") node.title += " It measures gauge pressure relative to the surrounding air.";
+    node.setAttribute("aria-label", `Add a ${name.toLowerCase()}`);
     node.setAttribute("aria-pressed", "false");
     const picture = svg("svg", { viewBox: viewBox(frameOf(type)), "aria-hidden": "true" });
-    node.append(picture, element("span", "", type.name));
+    node.append(picture, element("span", "", name));
 
     let down: { id: number; client: Vec } | null = null;
     let dragged = false;

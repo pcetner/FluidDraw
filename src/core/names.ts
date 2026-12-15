@@ -14,7 +14,7 @@
 import { instruments, fittings } from "./part-types/water-system";
 import { connectorPartners } from "./part-settings";
 import type { TypeContext, Document, End, Line, Part, PartType, PartTypeId } from "./model";
-import { findLine, findPart, isJunctionEnd, isPortEnd } from "./model";
+import { builtInType, findLine, findPart, isJunctionEnd, isPortEnd } from "./model";
 import { partBounds } from "./geometry";
 import { allTypes, partType } from "./parts";
 
@@ -216,7 +216,7 @@ export interface Names {
 }
 
 const defaultLetters = (naming: Naming, type: PartTypeId, doc?: TypeContext): string =>
-  styleOf(naming).letters[type] ?? partType(type, doc).letters!;
+  doc?.library?.types.find(t => t.id === type)?.letters ?? styleOf(naming).letters[type] ?? partType(type, doc).letters!;
 export const lettersOf = (naming: Naming, type: PartTypeId, doc?: TypeContext): string =>
   Object.hasOwn(naming.letters, type) ? naming.letters[type]! : defaultLetters(naming, type, doc);
 
@@ -311,7 +311,7 @@ export function connectedLines(doc: Document, lineId: string, positions?: Readon
       if (isJunctionEnd(end)) visit(endKey(end)!);
       if (!isPortEnd(end)) continue;
       const part = parts.get(end.part), type = part && partType(part, doc);
-      if (part?.type === "qd-coupling" && positions?.[part.id] === "disconnected") {
+      if (part && builtInType(part.type,doc) === "qd-coupling" && positions?.[part.id] === "disconnected") {
         visit(portKey(end.part,end.port));
         continue;
       }

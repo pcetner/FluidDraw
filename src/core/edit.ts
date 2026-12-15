@@ -4,7 +4,7 @@
 import { GRID } from "./geometry";
 import type { Angle, Document, End, Line, Part, Selection, Vec } from "./model";
 import { joinValues, splitValues } from "./values";
-import { findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
+import { builtInType, findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
 import { hasLineBetween, linesAt, portIsFree, sameEnd } from "./connect";
 import { ANGLES, STUB, add, distance, dot, endPosition, fixedRoute, inRect, nearestOnRoute, partPort, partPorts, rectOf, resolveEnd, rotate, routeIsBroken, same, sameRoute, scale, simplify, snapToGrid, sub, throughPairs, turn } from "./geometry";
 import { floatParts, lineRoute } from "./route";
@@ -353,7 +353,7 @@ export function dockPorts(
   const port = partPort(part, portName, doc), targetPort = partPort(target, targetPortName, doc);
   if (!port || !targetPort) return undefined;
   if (!portIsFree(doc, partId, portName) || !portIsFree(doc, targetPartId, targetPortName)) return undefined;
-  const wanted = add(targetPort.at, scale(targetPort.direction, part.type === "tank" && target.type === "tank" ? GRID : LINK));
+  const wanted = add(targetPort.at, scale(targetPort.direction, builtInType(part.type,doc) === "tank" && target.type === "tank" ? GRID : LINK));
   const moved = moveItems(doc, { parts: [partId], junctions: [], lines: [] }, sub(wanted, port.at));
   const linked = addLine(moved, ids("line"),
     { part: targetPartId, port: targetPortName }, { part: partId, port: portName });
@@ -430,24 +430,32 @@ export function cleanUpJunctions(doc: Document, ids: Iterable<string>, onJoin?: 
 }
 
 /** Heal the run across a removed part. Both halves of a split pipe carry the same fluid assignment. */
-function healThroughPart(doc: Document, part: Part, lines: Set<string>, removed: readonly string[], joined: (j: LineJoin)=>void) {
+function healThroughPart(doc: Document, part: Part, lines: Set<string>, removed: readonly string[], joined: (j: LineJoin)=>void,
+  report?: (message:string) => void) {
   for (const [p,q] of throughPairs(partType(part, doc),partPorts(part,doc))) {
     const left = {part:part.id,port:p.name}, right = {part:part.id,port:q.name};
     const atLeft = linesAt(doc,left), atRight = linesAt(doc,right);
     if (atLeft.length !== 1 || atRight.length !== 1) continue;
     // Keep the ID and values of the first pipe in drawing order, just as for a junction.
     const [a,b] = doc.lines.filter(l => l === atLeft[0] || l === atRight[0]);
-    if (!a || !b || lines.has(a.id) || lines.has(b.id) || a.fluid !== b.fluid) continue;
+    if (!a || !b || lines.has(a.id) || lines.has(b.id)) continue;
+    if (builtInType(part.type,doc) === "reducer" && a.size?.length && b.size?.length) {
+      const sizes = new Set(a.size.map(entry => entry.value)), otherSizes = new Set(b.size.map(entry => entry.value));
+      if (sizes.size !== otherSizes.size || [...sizes].some(size => !otherSizes.has(size))) {
+        report?.(`Left ${a.id} and ${b.id} loose because the pipes have different sizes.`);
+        continue;
+      }
+    }
+    if (a.fluid !== b.fluid) continue;
     const which = (l: Line): Which => sameEnd(l.to,left) || sameEnd(l.to,right) ? "to" : "from";
     const aw = which(a), bw = which(b), from = a[other(aw)], to = b[other(bw)];
     if (sameEnd(from,to) || hasLineBetween(doc,from,to)) continue;
     const merge = mergeLines(doc,a,aw,b,bw);
     // Two separate automatic pipes can leave opposite ports and both return to the same side.
     // In that case heal only if the pipe between the far ends actually runs through this pair.
-    const axis = p.direction[0] ? 0 : 1;
+    const axis = p.direction[0] ? 0 : 1, middle = (p.at[axis]+q.at[axis])/2;
     const start = endPosition(doc,from), finish = endPosition(doc,to);
-    if (!a.bends.length && !b.bends.length && start && finish && (Math.max(start[axis],finish[axis]) < Math.min(p.at[axis],q.at[axis])
-      || Math.min(start[axis],finish[axis]) > Math.max(p.at[axis],q.at[axis]))) {
+    if (!a.bends.length && !b.bends.length && start && finish && (start[axis]-middle)*(finish[axis]-middle) > 0) {
       const automatic = {...merge.join.result!,bends:[]};
       const clear = floatParts(replaceLine(merge.doc,automatic),removed);
       const route = lineRoute(clear,automatic);
@@ -463,11 +471,11 @@ function healThroughPart(doc: Document, part: Part, lines: Set<string>, removed:
 }
 
 /** Heal through runs, leave other connections loose, and clean up junctions that lost lines. */
-export function deleteItems(doc: Document, sel: Selection, onJoin?: (join: LineJoin) => void): Document {
+export function deleteItems(doc: Document, sel: Selection, onJoin?: (join: LineJoin) => void, report?: (message:string) => void): Document {
   const parts = new Set(sel.parts), junctions = new Set(sel.junctions), lines = new Set(sel.lines);
   const touched = new Set<string>(), healed: string[] = [];
   for (const part of doc.parts) if (parts.has(part.id)) {
-    doc = healThroughPart(doc,part,lines,sel.parts,join => { healed.push(join.first.id); onJoin?.(join); });
+    doc = healThroughPart(doc,part,lines,sel.parts,join => { healed.push(join.first.id); onJoin?.(join); },report);
   }
   for (const line of doc.lines) {
     if (!lines.has(line.id)) continue;

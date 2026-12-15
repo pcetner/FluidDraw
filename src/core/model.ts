@@ -88,6 +88,10 @@ export interface Line extends Pick<Values, "size" | "material" | "pressure" | "p
 /** The part definitions carried with this drawing. */
 export interface TypeContext { readonly library?: TypeLibrary }
 
+/** An own definition with the same identifier replaces the built-in behavior in this drawing. */
+export const builtInType = (id: string, doc?: TypeContext): string | undefined =>
+  doc?.library?.types.some(t => t.id === id) ? undefined : id;
+
 export interface TypeLibrary {
   readonly types: readonly OwnType[];
   readonly symbols: readonly ChangedSymbol[];
@@ -137,10 +141,12 @@ interface ShapeBase {
   /** The positions in which the shape is drawn. Without it, the shape is drawn in every position. */
   readonly in?: readonly string[];
 }
-/** One step of a path: a straight edge to a point, or a circular arc to it. */
+/** Resizing a symbol can stretch a circular arc. This radius is only used
+ * for drawing the instance. File arcs always have one radius. */
+export const verticalRadius = Symbol("vertical arc radius");
 export type Step =
   | Vec
-  | { readonly to: Vec; readonly radius: number; /** The arc turns clockwise on the page (y points down). */ readonly clockwise: boolean };
+  | { readonly to: Vec; readonly radius: number; readonly [verticalRadius]?: number; /** The arc turns clockwise on the page (y points down). */ readonly clockwise: boolean };
 export type Shape = ShapeBase & (
   | { readonly kind: "circle"; readonly centre: Vec; readonly radius: number; readonly fill: Fill; readonly fillIn?: FillIn }
   | { readonly kind: "polygon"; readonly points: readonly Vec[]; readonly fill: Fill; readonly fillIn?: FillIn }

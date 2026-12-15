@@ -90,7 +90,7 @@ export const reservedType = (v: unknown): boolean => record(v) && v.id === undef
 export function readTypeLibrary(raw: Record<string, unknown>): TypeLibrary | undefined {
   const types = list(raw.types === undefined ? [] : raw.types, "library.types", MAX_TYPES).flatMap((v, i) =>
     reservedType(v) ? [] : [readOwnType(v, `library.types[${i}]`)]);
-  const ids = new Set(partTypes.map((t) => t.type)), names = new Set(partTypes.map((t) => t.name.toLowerCase()));
+  const ids = new Set<string>(), names = new Set<string>();
   for (const t of types) {
     unique(ids, t.id, "the part type identifiers");
     unique(names, t.name.toLowerCase(), "the part type names");

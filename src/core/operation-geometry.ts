@@ -1,7 +1,7 @@
 import type { Schematic } from "./file";
 import { fileCoordinate, MAX_COORDINATE } from "./file";
 import type { Document, End, Part, Vec } from "./model";
-import { findJunction } from "./model";
+import { builtInType, findJunction } from "./model";
 import { ANGLES, GRID, partBounds, partPort, rectsOverlap, rotate, same, scale, sub } from "./geometry";
 import type { Connection, Operation, Placement, Side } from "./operation-schema";
 import type { IdSource } from "./edit";
@@ -104,7 +104,7 @@ export function attachPart(file: Schematic, part: Part, op: Attached, ids: IdSou
   const axis = dir[0] === 0 ? 1 : 0, sign = dir[axis];
   if (base[1-axis]! % GRID !== 0) throw new Error("A straight connection cannot align on the 10-unit grid here. Move the source onto the grid.");
   const linkedPort = {part: part.id, port: port.name}, id = ids("line");
-  const minimumGap = part.type === "tank" && "part" in end && file.doc.parts.some(p => p.id === end.part && p.type === "tank") ? GRID : LINK;
+  const minimumGap = builtInType(part.type,file.doc) === "tank" && "part" in end && file.doc.parts.some(p => p.id === end.part && p.type === "tank") ? GRID : LINK;
   function trial(gap: number) {
     const center = sign * Math.ceil((base[axis]*sign + Math.max(minimumGap, gap))/GRID)*GRID;
     const at: Vec = axis === 0 ? [center, base[1]] : [base[0], center];
