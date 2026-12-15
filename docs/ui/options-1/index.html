@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidDraw: four design choices</title>
+<link rel="stylesheet" href="../mock.css">
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <header class="page"><h1>FluidDraw: four design choices</h1>
+    <p>Each section shows the app as it is now and the new designs. Everything here works, so click it. The drawing is a sample.</p></header>
+
+  <section id="s-change">
+    <h2>1. What changed when you switch states</h2>
+    <p>Pick a design, then click a state below the drawing.</p>
+    <div class="pick" id="change-pick" role="group" aria-label="Design"></div>
+    <p class="say" id="change-say"></p>
+    <div class="stage"><div id="draw"></div><div class="states float" id="change-states"></div></div>
+  </section>
+
+  <section id="s-bar">
+    <h2>2. The menu of a state</h2>
+    <p>Click a state to open it, then open its menu.</p>
+    <div class="bars" id="bars"></div>
+  </section>
+
+  <section id="s-ro">
+    <h2>3. The RO unit symbol</h2>
+    <p>Each design has a large view and, below it, a view in a pipe at the size of a normal drawing.</p>
+    <div class="ros" id="ros"></div>
+  </section>
+
+  <section id="s-units">
+    <h2>4. Values and units</h2>
+    <p>The number and the unit are separate. Change a number, pick a unit, or type <b>5000 gal</b> in one go.</p>
+    <div class="units"><div class="panel" id="unit-panel"></div><div class="rules">
+      <h3>On the drawing</h3>
+      <div id="unit-drawing"></div>
+      <h3>How it works</h3>
+      <ul>
+        <li>The number field takes only a number or a fraction such as 1 1/2.</li>
+        <li>The unit list has only the units that fit the value. Common units come first.</li>
+        <li>The drawing shows the unit that you picked. FluidDraw converts a value only when you ask.</li>
+        <li>A new value starts with the unit that you used last for the same kind of value.</li>
+        <li>A pipe size comes from a list of standard sizes. Other size opens a number field.</li>
+      </ul>
+    </div></div>
+  </section>
+</main>
+<script src="../drawing.js"></script>
+<script src="options.js"></script>
+</body>
+</html>
