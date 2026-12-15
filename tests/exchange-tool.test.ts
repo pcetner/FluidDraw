@@ -6,6 +6,7 @@ import { build } from "vite";
 import { expect, it, onTestFinished } from "vitest";
 import source from "../examples/filter-skid.fluid.json?raw";
 import { exportDrawing } from "../src/core/export";
+import { exportPdf } from "../src/core/export/pdf";
 import { load } from "./access-fixtures";
 
 it("returns the page's export list from both command-line and MCP processes", async () => {
@@ -32,6 +33,21 @@ it("returns the page's export list from both command-line and MCP processes", as
     const data = JSON.parse(response.result.content[0].text);
     expect(data.notes).toEqual(expected.notes);
     expect(data.text).toContain(format === "epanet" ? "CLOSED ; Pump" : "<?xml");
+  }
+  const pdf = run(["export", path, "--format", "pdf", "--paper", "tabloid", "--states", '["Shutdown"]', "--flow", "show", "--out", "skid.pdf"]);
+  const bytes = await readFile(pdf.out, "latin1");
+  expect(bytes).toContain("/Count 2");
+  expect(bytes).toContain("/MediaBox [0 0 1224 792]");
+  const params = {_meta: {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}},
+    name:"render_schematic",arguments:{path,format:"pdf",paper:"tabloid",states:["Shutdown"],flow:"show"}};
+  const reply = run(["mcp"], JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params})+"\n");
+  const report = JSON.parse(reply.result.content[0].text);
+  expect(report.notes).toEqual(pdf.notes);
+  for (const actual of [bytes,Buffer.from(report.base64,"base64").toString("latin1")]) {
+    const stamp = /\/CreationDate \(D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)Z\)/.exec(actual)!;
+    const date = new Date(Date.UTC(+stamp[1]!,+stamp[2]!-1,+stamp[3]!,+stamp[4]!,+stamp[5]!,+stamp[6]!));
+    const expected = exportPdf(file,{date,paper:"tabloid",states:["Shutdown"],flow:true});
+    expect(actual).toEqual(Buffer.from(expected).toString("latin1"));
   }
 }, 20000);
 

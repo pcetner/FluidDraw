@@ -101,9 +101,11 @@ export const tools = {
         errors: result.problems.some((p) => p.severity === "error")};
     });
   }),
-  render_schematic: tool("Export SVG or a format with notes.",
+  render_schematic: tool("Export SVG, PDF drawing sheets, or an exchange file with notes.",
     object({path, state: optional(string), theme: optional(choice(["light", "dark"])), flow: optional(choice(["hide", "show"])), out: optional(path), ...exchangeOptions}), async (files, args) => {
       const {file} = await files.load(args.path);
+      if (args.format !== "pdf" && (args.states !== undefined || args.paper !== undefined))
+        throw new Usage("Choose PDF to use paper or states.");
       if (args.format) return exchange(files, file, args.format, args);
       let state;
       try { state = args.state === undefined ? file.states[0]! : stateRef(file, args.state); }

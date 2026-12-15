@@ -1,11 +1,12 @@
 import { exportDrawing, formats, fluidSystems, type Format } from "../core/export";
 import type { Schematic } from "../core/file";
+import { pdfExport } from "../core/export/pdf";
 import type { App } from "./app";
 import { button, element } from "./dom";
 import { fileName } from "./drawings";
 import { menuLine, openWindow, type Menu } from "./overlay-ui";
 
-type Download = (name: string, text: string, mime: string) => void;
+type Download = (name: string, content: BlobPart, mime: string) => void;
 
 function resultWindow(name: string, notes: string[]) {
   const messages = notes.length ? notes : ["Nothing was left out or replaced."];
@@ -72,8 +73,48 @@ function optionsWindow(file: Schematic, shown: string, format: Format, save: Dow
   });
 }
 
+function pdfWindow(file: Schematic, showFlow: boolean, save: Download) {
+  const body = element("div"), download = button("btn main", "Download");
+  const row = element("label", "property-field", "Paper size"), paper = element("select", "field");
+  paper.add(new Option("Letter, landscape", "letter"));
+  paper.add(new Option("Tabloid, landscape", "tabloid"));
+  const key = "fluiddraw-pdf-paper";
+  try { if (localStorage.getItem(key) === "tabloid") paper.value = "tabloid"; } catch { /* Use Letter. */ }
+  row.append(paper);
+  const states = element("fieldset", "pdf-states"), legend = element("legend", "", "Drawing states");
+  states.append(legend);
+  body.append(row, states);
+  function check(parent: HTMLElement, label: string, checked: boolean) {
+    const row = element("div"), text = element("label"), field = element("input");
+    field.type = "checkbox";
+    field.checked = checked;
+    text.append(field, " ", label);
+    row.append(text);
+    parent.append(row);
+    return field;
+  }
+  const checks = file.states.map(s => check(states, s.name, true));
+  states.addEventListener("change", () => { download.disabled = !checks.some(c => c.checked); });
+  const flow = check(body, "Show flow arrows", showFlow);
+  const win = openWindow({title: "PDF", width: 420, body: [body], footer: [download]});
+  download.addEventListener("click", () => {
+    try {
+      const result = pdfExport(file, {date: new Date(), paper: paper.value === "tabloid" ? "tabloid" : "letter",
+        states: file.states.filter((_,i) => checks[i]!.checked).map(s => s.id), flow: flow.checked});
+      const name = fileName(file.title, ".pdf");
+      save(name, result.bytes, "application/pdf");
+      try { localStorage.setItem(key, paper.value); } catch { /* Storage can be unavailable. */ }
+      win.close();
+      resultWindow(name, result.notes);
+    } catch (error) { body.append(element("p", "warn", (error as Error).message)); }
+  });
+}
+
 export function exchangeMenu(node: HTMLElement, menu: Menu, app: App, save: Download) {
   node.append(element("hr"));
+  const pdf = menuLine("PDF");
+  pdf.addEventListener("click", () => { menu.close(true); pdfWindow(app.file(), app.showFlow, save); });
+  node.append(pdf);
   for (const format of Object.keys(formats) as Format[]) {
     const item = menuLine(formats[format].label);
     item.addEventListener("click", () => { menu.close(true); optionsWindow(app.file(), app.stateId, format, save); });

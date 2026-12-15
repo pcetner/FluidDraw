@@ -6,7 +6,7 @@ import { alongFlow, arrowSize, flowArrows, flowLine } from "./flow-marks";
 import { childOrigin, childState, childType, isUse, parentPorts } from "./child";
 import type { Use } from "./child";
 import type { Schematic } from "./file";
-import type { Angle, Document, Vec } from "./model";
+import type { Angle, Document, Part, Vec } from "./model";
 import { parentEnds } from "./child-geometry";
 import { endTriangle, partBounds, rectOf, grow, rotate, turn } from "./geometry";
 import { lineRoute } from "./route";
@@ -77,6 +77,16 @@ export function childDetails(use: Use, state: string, theme: "light" | "dark", v
     renderSvg(copy,childState(use,state),theme,view.units,{...view,angle:turn(use.angle,view.angle ?? 0)})) + title(use.name!,type.bounds.y0+size,true);
 }
 
+export function symbolElements(file: Schematic, part: Part, pos: string | undefined, color: ReturnType<typeof palette>, angle: Angle = part.angle) {
+  const type = partType(part, file.doc);
+  const role = pos && findPosition(part.type, pos, file.doc)?.role;
+  const fills = {go: color("go-fill"), stop: color("stop-fill"), body: color(role && role !== "none" ? role + "-fill" : "paper"), panel: color("paper"), ink: color("ink"), text: color("ink"), none: "none"};
+  return symbolOf(type, file.style).shapes.filter((s) => isDrawn(s, type, pos)).map((s) =>
+    element(s.kind, {...shapeAttributes(s, angle), fill: fills[fillOf(s, pos)],
+      ...(s.kind === "text" && {stroke: "none", "font-weight": 600})},
+    s.kind === "text" ? escape(s.text) : ""));
+}
+
 export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme: "light" | "dark" = "light",
   units: DisplayChoice = "as typed", inside?: ChildView, flow = inside?.flow): string {
   const state = stateRef(file, stateName), {doc} = file, color = palette(theme);
@@ -100,13 +110,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     const b = partBounds(part, doc), type = partType(part, doc);
     points.push([b.x0, b.y0], [b.x1, b.y1]);
     const placed = positionOf(file.states, state.id, part, doc), pos = placed?.position;
-    const role = pos && findPosition(part.type, pos, doc)?.role;
-    const fills = {go: color("go-fill"), stop: color("stop-fill"), body: color(role && role !== "none" ? role + "-fill" : "paper"), panel: color("paper"), ink: color("ink"), text: color("ink"), none: "none"};
-    const angle = inside?.angle ? turn(part.angle,inside.angle) : part.angle;
-    const shapes = symbolOf(type, file.style).shapes.filter((s) => isDrawn(s, type, pos)).map((s) =>
-      element(s.kind, {...shapeAttributes(s, angle), fill: fills[fillOf(s, pos)],
-        ...(s.kind === "text" && {stroke: "none", "font-weight": 600})},
-      s.kind === "text" ? escape(s.text) : ""));
+    const shapes = symbolElements(file, part, pos, color, inside?.angle ? turn(part.angle,inside.angle) : part.angle);
     const path = (inside?.path ?? "")+part.id;
     if (isUse(part)) shapes.push(childDetails(part,state.id,theme,{...inside,flow,units,path:path+"/",joined:joinedEndMarks(doc,part)}));
     if (inside?.selected===path) {

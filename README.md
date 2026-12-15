@@ -19,11 +19,13 @@ Then open http://localhost:5180 in a browser.
 
 - [docs/plan.md](docs/plan.md) contains the design and the build steps.
 - [docs/requirements.md](docs/requirements.md) contains the requirements that the plan must satisfy.
-- [Exchange with other tools](docs/exchange.md) covers DEXPI, Proteus XML and EPANET exports, their mappings and their limits.
+- [Exchange with other tools](docs/exchange.md) covers PDF drawing sheets and DEXPI, Proteus XML and EPANET exports.
 
 ## Work with drawing files
 
 Click a state to show it. Parts that change position briefly show a sand outline. Click the open state or right-click any state to open its menu. Press F2 to rename the open state. Escape closes the menu and returns focus to the state.
+
+Choose **Export** → **PDF** to download a searchable cover and one landscape sheet per selected state. Choose Letter or Tabloid and include flow arrows if needed. The command-line equivalent is `fluiddraw export drawing.fluid.json --format pdf --paper tabloid --out drawing.pdf`. The server accepts the same options through `render_schematic`.
 
 Parts can omit `at`. FluidDraw places them around parts that already have positions. Choose **Tidy the layout** to straighten runs or **Arrange again from the start** to place the drawing again. Both commands work on the whole drawing or on a right-click selection in one undo step. From the tool, run `node build/fluiddraw.js layout supply.fluid.json`. Add `--mode arrange` for a new arrangement or append part names to work on a selection.
 

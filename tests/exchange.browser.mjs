@@ -24,6 +24,39 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await server?.close(); });
 
+test("downloads selected PDF sheets and remembers the paper size", async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(url);
+  await page.waitForFunction(() => window.fluiddraw && !document.body.classList.contains("loading"));
+  const drawing = JSON.parse(await readFile("examples/drain-mode.fluid.json", "utf8"));
+  drawing.title += " 🧪";
+  await page.locator("#file-input").setInputFiles({name:"drain-mode.fluid.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(drawing))});
+  await page.waitForFunction(title => document.querySelector("#title").value === title,drawing.title);
+  async function open() {
+    await page.locator("#export-button").click();
+    await page.getByRole("menuitem", {name:"PDF",exact:true}).click();
+    return page.getByRole("dialog", {name:"PDF",exact:true});
+  }
+  const win = await open();
+  const first = win.getByLabel("Default State"), drain = win.getByLabel("Drain mode");
+  assert.ok(await first.isChecked() && await drain.isChecked());
+  await first.uncheck();
+  await drain.uncheck();
+  assert.ok(await win.getByRole("button", {name:"Download"}).isDisabled());
+  await drain.check();
+  await win.getByLabel("Paper size").selectOption("tabloid");
+  await win.getByLabel("Show flow arrows").check();
+  const [download] = await Promise.all([page.waitForEvent("download"),win.getByRole("button", {name:"Download"}).click()]);
+  assert.ok(download.suggestedFilename().endsWith(".pdf"));
+  const bytes = await readFile(await download.path(), "latin1");
+  assert.ok(bytes.startsWith("%PDF-1.4") && bytes.includes("/Count 2") && bytes.includes("/MediaBox [0 0 1224 792]"));
+  const result = page.getByRole("dialog",{name:"Export result"});
+  assert.match(await result.getByRole("listitem").first().innerText(),/U\+1F9EA.*replaced/);
+  await result.getByRole("button",{name:"Close",exact:true}).click();
+  assert.equal(await (await open()).getByLabel("Paper size").inputValue(),"tabloid");
+});
+
 test("downloads all three formats, chooses a system and a state, and copies the result", async t => {
   const context = await browser.newContext({permissions: ["clipboard-read", "clipboard-write"], viewport: {width: 1100, height: 800}});
   t.after(() => context.close());

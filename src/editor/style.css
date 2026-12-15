@@ -469,5 +469,8 @@ body.bare #toasts{top:12px;left:10px}
 .drawing-properties{display:grid;gap:8px}
 .property-field{display:grid;gap:3px;min-width:0}
 .property-field .field{width:100%;min-width:0}
+.pdf-states{display:grid;gap:4px;margin:12px 0;padding:8px 10px;border:1px solid var(--line-2)}
+.pdf-states legend{color:var(--ink-2)}
+.pdf-states label{overflow-wrap:anywhere}
 .port-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px;border:1px solid var(--line-2);margin:8px 0;padding:7px;min-width:0}
 .port-fields legend{color:var(--ink-2)}

@@ -21,7 +21,7 @@ export class Files {
     return new Files(folder);
   }
 
-  async path(input: string, suffix: ".fluid.json" | ".svg" | ".json" | ".xml" | ".inp"): Promise<string> {
+  async path(input: string, suffix: ".fluid.json" | ".svg" | ".json" | ".xml" | ".inp" | ".pdf"): Promise<string> {
     if (!input.endsWith(suffix) || input.includes("\0")) throw new Usage(`Choose a file whose name ends with ${suffix}.`);
     const path = resolve(this.root ?? ".", input);
     if (process.platform === "win32" && (path.startsWith("\\\\?\\") || path.startsWith("\\\\.\\") ||
@@ -68,7 +68,7 @@ export function checkedText(file: Schematic): string {
 
 // A hard link publishes a complete new file with exclusive-create semantics.
 // A rename publishes a replacement. Both operations stay in one directory.
-export async function save(path: string, text: string, options: {newFile?: boolean; expected?: Buffer} = {}) {
+export async function save(path: string, text: string | Uint8Array, options: {newFile?: boolean; expected?: Buffer} = {}) {
   const temp = join(dirname(path), ".fluiddraw-" + randomUUID() + ".tmp");
   const handle = await open(temp, "wx", 0o600);
   try {

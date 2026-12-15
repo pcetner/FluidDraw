@@ -14,6 +14,7 @@ export { flowOf } from "../src/core/flow";
 export { operations } from "../src/core/operations";
 export { renderSvg } from "../src/core/svg";
 export { exportDrawing, fluidSystems } from "../src/core/export";
+export { exportPdf, pdfExport } from "../src/core/export/pdf";
 export { diff, diffText } from "../src/core/diff";
 
 const help = `FluidDraw reads and writes local schematic files. Each command accepts --root <folder>.
@@ -23,6 +24,7 @@ const help = `FluidDraw reads and writes local schematic files. Each command acc
   fluiddraw flow loop.fluid.json [--state "Drain mode"]
   fluiddraw render loop.fluid.json --state "Drain mode" --theme dark --units metric --flow show --out drawing.svg
   fluiddraw export loop.fluid.json --format dexpi|proteus|epanet [--state name] [--system line-id] [--units metric|US] [--out file]
+  fluiddraw export loop.fluid.json --format pdf [--paper letter|tabloid] [--state name | --states json-list] [--flow show|hide] [--out file.pdf]
   fluiddraw diff old.fluid.json loop.fluid.json
   fluiddraw list_children loop.fluid.json
   fluiddraw add_child loop.fluid.json skid.fluid.json 3 --name "Filter skid A" --x 200 --y 100
@@ -37,7 +39,7 @@ const help = `FluidDraw reads and writes local schematic files. Each command acc
   fluiddraw format
   fluiddraw mcp --root .
 Use - in place of operations.json to read the list from standard input.
-Omit --out to print the image. Use --help to print these examples.`;
+Omit --out to print the result. A PDF is returned as base64 with notes. Use --help to print these examples.`;
 function argumentsOf(args: string[], flags: string[]) {
   const options: Record<string, string> = {}, positional: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -56,7 +58,7 @@ async function main(args: string[]) {
   if (!args.length) throw new Usage(help);
   if (args.includes("--help") || args[0] === "help") { console.log(help); return 0; }
   const [cmd, ...rest] = args;
-  const flags = cmd === "add_child" ? ["name","x","y"] : cmd === "export" ? ["format", "state", "system", "units", "out"] : cmd === "render" ? ["state", "theme", "units", "flow", "out"] : cmd === "new" ? ["title"] : cmd === "save_revision" ? ["label", "author", "changes"] : [];
+  const flags = cmd === "add_child" ? ["name","x","y"] : cmd === "export" ? ["format", "state", "states", "paper", "flow", "system", "units", "out"] : cmd === "render" ? ["state", "theme", "units", "flow", "out"] : cmd === "new" ? ["title"] : cmd === "save_revision" ? ["label", "author", "changes"] : [];
   const {options, positional} = argumentsOf(rest, [...flags, ...(cmd==="layout" ? ["mode"] : cmd==="flow" ? ["state"] : []), "root"]);
   const count = cmd === "set_child_state" ? 4 : ["set_child_display","add_child","compare"].includes(cmd!) ? 3 : cmd === "edit" || cmd === "diff" ? 2 : cmd === "types" ? Math.min(1, positional.length) : ["format", "mcp"].includes(cmd!) ? 0 : 1;
   if (cmd === "layout" && !positional.length) throw new Usage("Give the drawing path followed by any part names.");
@@ -77,8 +79,13 @@ async function main(args: string[]) {
     case "check": output = await tools.check_schematic.call(files, {path}); break;
     case "render": output = await tools.render_schematic.call(files, {path, ...params}); break;
     case "export":
-      if (!params.format) throw new Usage("Choose --format dexpi, proteus, or epanet.");
-      output = await tools.render_schematic.call(files, {path, ...params}); break;
+      if (!params.format) throw new Usage("Choose --format pdf, dexpi, proteus, or epanet.");
+      if (params.states !== undefined) {
+        const result = parseJson(params.states);
+        if (!result.ok) throw new Usage("Give --states as a JSON list of state names or identifiers.");
+        output = await tools.render_schematic.call(files, {path, ...params, states:result.value});
+      } else output = await tools.render_schematic.call(files, {path, ...params});
+      break;
     case "diff": output = await tools.compare_schematics.call(files, {path, other}); break;
     case "revisions": output = await tools.revisions.call(files, {path}); break;
     case "save_revision": output = await tools.save_revision.call(files, {path, ...params, changes: params.changes?.split(/\r?\n/)}); break;

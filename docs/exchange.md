@@ -4,11 +4,30 @@ Open **Export** and choose a format. DEXPI (Data Exchange in the Process Industr
 
 | Menu choice | File | Contents |
 | --- | --- | --- |
+| PDF | `.pdf` | Printable cover and one drawing sheet for each selected state |
 | DEXPI | `.dexpi.xml` | DEXPI 2.0.1 engineering model, plant and diagram |
 | DEXPI, older Proteus XML form | `.proteus.xml` | DEXPI piping and instrumentation diagram 1.4 in Proteus schema 4.2 |
 | EPANET simulation (.inp) | `.inp` | EPANET 2.2 input for one water system in one state |
 
-The FluidDraw file keeps the editable drawing, library, revisions and named states. Each export includes the contents of every child use in its selected state, including nested children. Parent pipes connect through the marked ports. Part tags include the names of the enclosing uses. Both diagram formats place the contents at the block's position and omit the block outline. All three formats omit drawing notes.
+The FluidDraw file keeps the editable drawing, library, revisions and named states. DEXPI, Proteus and EPANET include the contents of every child use in its selected state, including nested children. Parent pipes connect through the marked ports. Part tags include the names of the enclosing uses. Both XML formats place the contents at the block's position and omit the block outline. These three formats omit drawing notes.
+
+## PDF drawing sheets
+
+Choose **Export** → **PDF**, select Letter or Tabloid, check the states to print, then choose **Download**. All states start checked. The browser remembers the last paper size. Select **Show flow arrows** to include flow for each state. Children follow their saved block or in-place display.
+
+The cover lists the sheets, fluid colors, part symbols and counts. A matching saved revision supplies its label, date, author and changes. Longer tables continue on additional cover sheets. Each state sheet uses the light drawing theme and includes a title block. Text stays selectable. Export notes identify characters the standard fonts had to replace and small print on Letter.
+
+```sh
+fluiddraw export drawing.fluid.json --format pdf --paper tabloid --flow show --out drawing.pdf
+```
+
+Use `--state "Drain mode"` for one state or `--states '["s1","s3"]'` for several. Sheets follow drawing order. Omit both options to export all states. The Model Context Protocol server accepts the same options on `render_schematic`. Give `states` as an array. Omitting `out` returns the PDF as `base64` with the export notes.
+
+```json
+{"name":"render_schematic","arguments":{"path":"examples/drain-mode.fluid.json","format":"pdf","paper":"letter","states":["Drain mode"],"flow":"show","out":"drain.pdf"}}
+```
+
+In the library, `exportPdf(file, {date, paper, states, flow})` returns PDF bytes. Supply a JavaScript `Date` and a boolean for `flow`. Use `pdfExport` with the same options to receive both `bytes` and `notes`.
 
 ## Part mapping
 
@@ -125,6 +144,8 @@ Use `--system l1` to select the water system containing the first line `l1`. Wit
 The library exposes `exportDrawing(file, format, options)` and `fluidSystems(file)`. The page and both tool interfaces share these functions and the same report text.
 
 ## Validation and sources
+
+The PDF tests check the page tree, cross-reference offsets and stream lengths. With Python and PyMuPDF installed, they also extract text and check the bounds of painted objects. Run `python tests/pdf_reader.py drawing.pdf --png` to check a PDF and save a picture of each page beside it.
 
 - The automated tests parse both XML forms, check identifiers and resolve object, port and symbol references. Set `DEXPI_XSD` and `PROTEUS_XSD` to the paths of local schemas to run the schema tests. These tests use Python with lxml and skip a schema when it is absent. The schema files are external. [DEXPI XML schema](https://dexpi.org/specification/2.0.1/html/_static/DEXPI_XML_Schema.xsd) · [Proteus schema 4.2](https://github.com/ProteusXML/proteusxml/blob/master/ProteusPIDSchema%204.2.xsd)
 - Both published schemas accepted all five example drawings. pyDEXPI 2.3.0 validated their current-format files with zero diagnostics. Its Proteus reader targets DEXPI 1.3 and schema 4.1. It rendered the filter skid's outlines and labels but omitted shape fills and skipped references to 1.4 measuring systems. This limits instrument exchange and the display of state colors with that reader. DEXPI Studio, AutoCAD Plant 3D and AVEVA were not tested. [DEXPI Studio supported formats](https://github.com/process-intelligence-research/DEXPI-Studio#features)

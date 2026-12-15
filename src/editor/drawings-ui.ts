@@ -231,7 +231,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
 
   // ---------------------------------------------- download and open a file
 
-  function saveAs(name: string, text: string, type = "application/json"): void {
+  function saveAs(name: string, text: BlobPart, type = "application/json"): void {
     const url = URL.createObjectURL(new Blob([text], { type }));
     const link = document.createElement("a");
     link.href = url;
