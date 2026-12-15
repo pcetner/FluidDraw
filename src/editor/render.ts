@@ -6,6 +6,7 @@ import { flowLabels, type FlowLabel } from "../core/flow-labels";
 
 import { sectionLayout, sectionSource, isSectionBox, visibleFootprint } from "../core/section";
 import { boxDrawing, openOutline } from "../core/section-drawing";
+import type { PortWays } from "../core/section-ports";
 import { isUse } from "../core/child";
 import { tankInterior, liquidColor } from "../core/tank-level-geometry";
 import type { State } from "../core/states";
@@ -82,6 +83,8 @@ export interface Scene {
   readonly fluids?: readonly Fluid[];
   /** The flow of each pipe in the state on the screen. Without it, the drawing shows no flow. */
   readonly flow?: FlowResult | null;
+  /** The way of the fluid at the ports of the collapsed sections. */
+  readonly ways: PortWays;
   readonly rates?: PageRates;
   /** Changes when another drawing opens. The names then forget the sides that they had. */
   readonly drawing?: number;
@@ -263,13 +266,15 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
     if (isSectionBox(part)) {
       const source = sectionSource(doc)!, info = sectionLayout(source).sections.get(part.id)!;
       const size = nameSize(scene.view.scale,labelFactor());
-      if (node.childKey !== String(size)) {
+      const pipeColor = (id: string) => fluidColour(findFluid(scene.fluids ?? [],doc.lines.find(l => l.id === id)?.fluid)) ?? "var(--ink)";
+      const marks = boxDrawing(source,info,size,scene.ways,pipeColor), key = JSON.stringify(marks);
+      if (node.childKey !== key) {
         node.g.dataset.sectionBox = part.id;
-        node.symbol.replaceChildren(...boxDrawing(source,info,size).map(n => {
+        node.symbol.replaceChildren(...marks.map(n => {
           const el = svg(n.tag,n.attrs); el.textContent = n.text ?? ""; return el;
         }));
         node.symbol.removeAttribute("class");
-        node.childKey = String(size);
+        node.childKey = key;
       }
     }
     if (isUse(part)) {
@@ -509,7 +514,10 @@ export function render(layers: Layers, scene: Scene): Label[] {
   // A part with two plain ports shows its direction in its symbol, so it has no port names.
   if (hovered && partType(hovered,doc).ports.some((port,_i,all) => port.displayName || all.length > 2)) {
     const size = 10 * px;
-    for (const {text,box} of portLabels(doc,hovered,labels,size,textWidth,scene.style)) {
+    const ports = partType(hovered,doc).ports;
+    for (const [i,{text,box}] of portLabels(doc,hovered,labels,size,textWidth,scene.style).entries()) {
+      // A collapsed section already has the names of its named ports in its box.
+      if (isSectionBox(hovered) && text !== ports[i]!.name) continue;
       const node = svg("text",{class:"name-label hover port-name",x:(box.x0+box.x1)/2,y:(box.y0+box.y1)/2,
         dy:"0.36em","text-anchor":"middle","font-size":size,"stroke-width":3*px});
       node.textContent = text;

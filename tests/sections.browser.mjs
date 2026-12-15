@@ -226,11 +226,11 @@ test("drop parts into an open outline and show the overlap warning when hidden p
   await page.waitForFunction(() => window.fluiddraw.document().sections[0].members.includes("free"));
   await page.getByLabel("Section",{exact:true}).selectOption("");
   await toggle.click();
-  const port = page.locator("[data-section-box] circle").first();
+  const port = page.locator("[data-section-box] polygon").first();
   await port.waitFor();
   await page.waitForFunction(() => !document.querySelector("#sheet").getAnimations().length);
   const at = await port.evaluate(n => {
-    const p = new DOMPoint(n.cx.baseVal.value,n.cy.baseVal.value).matrixTransform(n.getScreenCTM());
+    const p = new DOMPoint(n.getBBox().x+n.getBBox().width/2,n.getBBox().y+n.getBBox().height/2).matrixTransform(n.getScreenCTM());
     return [p.x,p.y];
   });
   await page.mouse.click(...at);

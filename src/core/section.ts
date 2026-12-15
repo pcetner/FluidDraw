@@ -65,9 +65,9 @@ function sizeBox(section: Section, r: Rect, center: Vec, boundary: Boundary[]) {
   const top = captions(sides.top), bottom = captions(sides.bottom);
   const rowWidth = (count: number,caption: number) => 20 + count * Math.max(20,up20(caption + 6));
   const minWidth = Math.max(rowWidth(sides.top.length,top),rowWidth(sides.bottom.length,bottom));
-  const minHeight = Math.max(20 * (1 + Math.max(sides.left.length,sides.right.length)),top || bottom ? 40 : 20);
+  const minHeight = Math.max(20 * (1 + Math.max(sides.left.length,sides.right.length)),top || bottom ? (top && bottom ? 80 : 60) : 20);
   const sideText = Math.max(captions(sides.left),captions(sides.right));
-  const titleWidth = drawingTextWidth(section.name,14)+32 + (sideText ? 2*(sideText+5) : 0);
+  const titleWidth = drawingTextWidth(section.name,14)+32 + (sideText ? 2*(sideText+12) : 0);
   const width = Math.max(minWidth, section.box?.width ?? Math.min(Math.max(20,Math.floor((r.x1-r.x0)/20)*20),up20(titleWidth)));
   const height = Math.max(minHeight, section.box?.height ?? Math.min(60,Math.max(20,Math.floor((r.y1-r.y0)/20)*20)));
   const at = section.box?.at ?? center;

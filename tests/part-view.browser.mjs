@@ -37,6 +37,8 @@ test("flip a strainer in a vertical pipe from the panel, the keyboard and the me
   await page.screenshot({path:".sbtmp/part-view/strainer.png"});
   await page.getByRole("button",{name:"Flip left to right"}).click();
   await page.waitForFunction(() => window.fluiddraw.document().parts[0].mirrored);
+  // The page draws the new symbol in the next frame.
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   const after = await symbol.boundingBox();
   await page.screenshot({path:".sbtmp/part-view/strainer-flipped.png"});
   assert.ok(Math.abs(before.x-after.x) > 10,"The branch is on the other side.");

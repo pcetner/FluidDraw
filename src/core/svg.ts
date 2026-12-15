@@ -1,5 +1,6 @@
 import { fold, sectionLayout, isSectionBox, visibleFootprint } from "./section";
 import { boxDrawing, openOutline } from "./section-drawing";
+import { portWays } from "./section-ports";
 import { drawNote, drawingTextWidth } from "./notes";
 import { childLink } from "./model";
 import { flowOf, type FlowResult } from "./flow";
@@ -125,6 +126,8 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
   const color = (key: string) => key === "paper" ? inside?.paper ?? (!inside && theme === "light" ? "#ffffff" : themed(key)) : themed(key);
   const levels = levelsIn(file.states,state.id);
   const wire = (id?: string) => fluidColor(findFluid(file.fluids, id), color("water"), color("air"),color) ?? color("ink");
+  const ways = doc === file.doc ? new Map() : portWays(file,(id,line) =>
+    id === state.id && inside && flow ? flow.lines[inside.path+line] : flowOf(file,id).lines[line]);
   const nodes: string[] = [], marks: string[] = [], points: Vec[] = [];
   const dot = (at: Vec, r: number, fill: string, stroke: string, width: number) =>
     element("circle", {cx: at[0], cy: at[1], r, fill, stroke, "stroke-width": width});
@@ -146,7 +149,7 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     const placed = positionOf(file.states, state.id, part, doc), pos = placed?.position;
     const path = (inside?.path ?? "")+part.id, value = levelEntry(levels,part.id);
     const info = isSectionBox(part) && sectionLayout(file.doc).sections.get(part.id);
-    const shapes = info ? boxDrawing(file.doc,info,size,color).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))) : symbolElements(file, part, pos, color, turn(inside?.angle ?? 0,part.angle),
+    const shapes = info ? boxDrawing(file.doc,info,size,ways,id => wire(doc.lines.find(l => l.id === id)?.fluid),color).map(n => element(n.tag,n.attrs,escape(n.text ?? ""))) : symbolElements(file, part, pos, color, turn(inside?.angle ?? 0,part.angle),
       value === undefined ? undefined : {value,path,liveState:inside?.moving ? state.id : undefined});
     for (const {shape,reversed,straights,inlet,outlet} of partStreams(doc,part,flow?.parts[path],file.style,pos,turn(inside?.angle ?? 0,part.angle))) {
       const stroke = wire([outlet,inlet].flatMap(port => linesAt(doc,{part:part.id,port})).find(l => l.fluid)?.fluid);

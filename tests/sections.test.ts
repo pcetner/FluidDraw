@@ -13,6 +13,8 @@ import { problems } from "../src/core/problems";
 import { operations } from "../src/core/operations";
 import { cleanSections, fold, joinDroppedParts, sectionLayout, unfold, withSections } from "../src/core/section";
 import { renderSvg } from "../src/core/svg";
+import { portWays } from "../src/core/section-ports";
+import { boxDrawing } from "../src/core/section-drawing";
 import { newNote } from "../src/core/notes";
 import type { Document, Part, Section } from "../src/core/model";
 import { load, edited } from "./access-fixtures";
@@ -246,4 +248,21 @@ it("draws the parts of collapsed sections in a PDF only on request",() => {
   const text = (sections?: "open" | "saved") => pdfExport({...file,doc},{date:new Date(2026,0,1),...(sections && {sections})}).bytes.length;
   expect(text()).toBe(text("saved"));
   expect(text("open")).toBeGreaterThan(text("saved"));
+});
+
+it("marks each port of a collapsed section with the way of the fluid in all states",() => {
+  const file = read(JSON.stringify({format:"fluiddraw",version:1,title:"Ways",
+    parts:[{id:"t",type:"tank",at:[0,0]},{id:"v",type:"ball-valve",at:[200,0]},{id:"w",type:"ball-valve",at:[200,200]}],
+    lines:[{id:"in",from:{point:[100,0],use:"supply"},to:{part:"v",port:"a"}},{id:"out",from:{part:"v",port:"b"},to:{point:[300,0],use:"drain"}},
+      {id:"idle",from:{part:"w",port:"b"},to:{point:[300,200]}}],
+    states:[{id:"s1",name:"Closed",set:{v:"closed"}},{id:"s2",name:"Open",set:{v:"open"}}],
+    sections:[{id:"s",name:"Valves",members:["v","w"],collapsed:true,portNames:{in:"Feed"}}]}));
+  if (!file.ok) throw new Error(file.problems.join());
+  const ways = portWays(file.file);
+  expect(Object.fromEntries(ways)).toEqual({"s in":"in","s out":"out"});
+  const marks = boxDrawing(file.file.doc,sectionLayout(file.file.doc).sections.get("s")!,14,ways,() => "blue");
+  const corners = marks.filter(m => m.tag === "polygon").map(m => String(m.attrs.points).split(" ").length);
+  expect(corners.sort()).toEqual([3,3,4]);
+  const open = {...file.file,doc:{...file.file.doc,sections:file.file.doc.sections!.map(s => ({...s,collapsed:false}))}};
+  expect(portWays(open).size).toBe(0);
 });

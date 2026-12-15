@@ -7,7 +7,7 @@ import { connectorPartners } from "../core/part-settings";
 import { showItem } from "./actions";
 import { write } from "../core/file";
 import type { Document, Vec } from "../core/model";
-import { visibleFlow, pageRates } from "./flow-actions";
+import { pageRates, pageWays, visibleFlow } from "./flow-actions";
 import { findState, levelEntry, levelsIn } from "../core/states";
 import { isSectionBox, sectionSource } from "../core/section";
 import { partNames } from "../core/names";
@@ -28,6 +28,7 @@ import { installRevisions } from "./revisions-ui";
 import { installStates } from "./states-ui";
 import { browserStore } from "./store";
 import { toScreen } from "./view";
+import { portWays } from "../core/section-ports";
 import { panLayer } from "./pan-layer";
 import { installSectionGlide } from "./glide";
 import { options } from "./options";
@@ -82,6 +83,7 @@ app.draw(() => {
     // The flow is that of the committed drawing, so a drag does not calculate it again.
     // Compare and Find make most of the drawing faint, so they show no flow.
     flow: app.showFlow && !review && !app.compare && !app.found ? visibleFlow(app) : null,
+    ways: shown ? portWays(shown) : pageWays(app),
     rates: app.childPath.length ? undefined : pageRates(shown ?? app.file(),state),
     fluids: review ? [] : app.fluids, drawing: app.loads,
   });
