@@ -54,7 +54,7 @@ export class Files {
     catch { throw new FileError("The file contains invalid UTF-8 text. Open a lossless copy of the drawing."); }
     const result = read(text, true);
     if (!result.ok) throw new FileError(result.problems.join("\n"));
-    return {file: result.file, path, bytes};
+    return {file: result.file, path, bytes, message:result.message};
   }
 }
 

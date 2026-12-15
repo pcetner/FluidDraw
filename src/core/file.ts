@@ -18,6 +18,7 @@
 // object keeps them. At the top level they are in `more`.
 
 import type { DrawingNote } from "./model";
+import { layout, placedMessage } from "./layout";
 import { newNote, validateNote } from "./notes";
 import { readPartSettings } from "./part-settings";
 import { instanceType } from "./part-geometry";
@@ -77,7 +78,7 @@ export interface Schematic {
 }
 
 export type ReadResult =
-  | { readonly ok: true; readonly file: Schematic }
+  | { readonly ok: true; readonly file: Schematic; readonly message?: string }
   | { readonly ok: false; readonly problems: readonly string[] };
 
 const defaultLibrary = (): JsonObject => ({ types: [], symbols: [], naming: {} });
@@ -573,6 +574,7 @@ export function decodeDrawing(top: Json): ReadResult {
   const types = new Map(allTypes(settings).map((t) => [t.type, t]));
   // Parts
   const parts: Part[] = [];
+  const missing = new Set<string>();
   /** The type of each part by ID. Undefined for a part with an unknown type. */
   const partType = new Map<string, PartType | undefined>();
   for (const [raw, entry] of objects(listField(top, "parts", [], problems), "parts", '{"id": "p1", "type": "pump", "at": [200, 100]}', problems)) {
@@ -582,7 +584,9 @@ export function decodeDrawing(top: Json): ReadResult {
     const type = typeof typeName === "string" ? types.get(typeName) : undefined;
     if (typeName === undefined) problems.push(`${place}: has no "type". Add one of the part types ${named([...types.keys()])}.`);
     else if (!type) problems.push(`${place}: "type" is ${show(typeName)}, but this FluidDraw has no such part type. The part types are ${named([...types.keys()])}.`);
-    const at = reader.position(raw["at"], place, "at");
+    const unplaced = type && raw.at === undefined;
+    const at = unplaced ? [0, 0] as Vec : reader.position(raw["at"], place, "at");
+    if (unplaced && id) missing.add(id);
     const angle = raw["angle"] ?? 0;
     const angleOk = angle === 0 || angle === 90 || angle === 180 || angle === 270;
     if (!angleOk) problems.push(`${place}: "angle" is ${show(angle)}, but it must be 0, 90, 180 or 270.`);
@@ -853,7 +857,8 @@ export function decodeDrawing(top: Json): ReadResult {
     problems.push(`The name "${name}" is used ${ids.length === 2 ? "twice" : `${ids.length} times`}: by the parts ${named(ids)}. Every part needs its own name. Change the "number" or the "name" of all but one, or remove "number" there.`);
   }
   if (problems.length > 0) return { ok: false, problems };
-  const doc = settle(read, names);
+  const numbered = settle(read, names);
+  const doc = missing.size ? layout(numbered, missing, names) : numbered;
 
   // No new ID can repeat an ID in use, whatever the file says.
   for (const id of reader.ids()) reserveItemId(counts,id);
@@ -869,6 +874,7 @@ export function decodeDrawing(top: Json): ReadResult {
 
   return {
     ok: true,
+    ...(missing.size && {message: placedMessage(missing.size)}),
     file: {
       title,
       style,

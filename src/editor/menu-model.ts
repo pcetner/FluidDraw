@@ -78,6 +78,7 @@ export function selectFor(app: App, target: Target): void {
 
 /** What the page does for the right-click menu. */
 export interface ContextHost {
+  tidy?(parts: readonly string[]): void;
   editSymbol?(part: string): void;
   /** Show the whole drawing. */
   fit(): void;
@@ -102,6 +103,7 @@ function partItems(app: App, at: Vec): Entry[] {
  */
 export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost): Entry[] {
   const selected = app.selected();
+  const tidy: Entry[] = selected.parts.length && host.tidy ? [{kind:"item", id:"tidy", label:"Tidy the layout", run:() => host.tidy!(selected.parts)}] : [];
   const remove: Entry = { kind: "item", id: "delete", label: "Delete", icon: "trash", keys: "Delete", run: () => deleteSelection(app) };
   const route = (): Entry => {
     const own = hasOwnRoute(app.doc, selected.lines);
@@ -130,7 +132,7 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
       );
       if (selected.lines.length > 0) entries.push(route());
       if (host.editSymbol && app.selection.size === 1) entries.push({ kind:"item", id:"edit-symbol", label:"Edit symbol", icon:"pen", run:()=>host.editSymbol!(target.id) });
-      entries.push(separator, remove);
+      entries.push(...tidy, separator, remove);
       return entries;
     }
     case "line":
@@ -138,10 +140,10 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
         ...(app.selection.size === 1 ? [{ kind: "item", id: "copy-line-data", label: "Copy line data", icon: "copy", keys: "Ctrl+Shift+C", run: () => { startCopy(app); } } as const] : []),
         route(),
         { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", help: "Put a part into this line", items: partItems(app, at) },
-        separator, remove,
+        ...tidy, separator, remove,
       ];
     case "note": case "junction":
-      return [remove];
+      return [...tidy, remove];
     case "empty": {
       const empty = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length + (app.doc.notes?.length ?? 0) === 0;
       return [
@@ -191,6 +193,7 @@ export function stateMenu(app: App, id: string, host: StateHost): Entry[] {
 // ---------------------------------------------------------------- main menu
 
 export interface MainHost {
+  tidy?(): void;
   newDrawing(): void;
   openFile(): void;
   settings(): void;
@@ -209,6 +212,7 @@ export function mainMenu(host: MainHost): Entry[] {
   return [
     { kind: "item", id: "new", label: "New drawing", icon: "file", run: () => host.newDrawing() },
     { kind: "item", id: "open", label: "Open file", icon: "open", keys: "Ctrl+O", run: () => host.openFile() },
+    ...(host.tidy ? [{kind:"item", id:"tidy", label:"Tidy the layout", run:host.tidy} as const] : []),
     separator,
     { kind: "item", id: "settings", label: "Drawing settings", icon: "gear", run: () => host.settings() },
     { kind: "item", id: "shortcuts", label: "Shortcuts", icon: "keys", keys: "?", run: () => host.shortcuts() },

@@ -197,7 +197,7 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     const listing = reply.result.tools;
     expect(listing).toHaveLength(10);
     const edit = listing.find((t: {name: string}) => t.name === "edit_schematic");
-    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(22);
+    expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(23);
     const schemaText = JSON.stringify(edit.inputSchema);
     expect(schemaText.match(/"right_of":/g)).toHaveLength(1);
     const references = [...schemaText.matchAll(/"\$ref":"([^"]+)"/g)].map(match => match[1]!);
@@ -289,6 +289,30 @@ it("lists the loaded drawing's types through both program interfaces and restore
     expect(parseSvg((await call("render_schematic", {})).content[0].text)).toContain("<script>");
     expect((await call("edit_schematic", {operations: [{op: "restore_symbol", ...symbol}]})).isError).toBeUndefined();
     expect(await readFile(join(root, path), "utf8")).toBe(original);
+  } finally { await server.end(); }
+});
+
+it("saves the layout from the command line and by part name through the server", async () => {
+  const path = "layout.fluid.json", dest = join(root,path);
+  await writeFile(dest,JSON.stringify({format:"fluiddraw",version:1,parts:[
+    {id:"t",type:"tank",name:"Tank"},{id:"p",type:"pump",name:"Feed pump"}],
+    lines:[{id:"l",from:{part:"t",port:"right"},to:{part:"p",port:"in"}}]}));
+  expect(cli(["layout",path]).out).toContain("Placed 2 parts that had no position.");
+  const tidy = JSON.parse(await readFile(dest,"utf8"));
+  expect(tidy.parts[1].at[0]).toBeGreaterThan(tidy.parts[0].at[0]);
+  const move = cli(["edit",path,"-"],JSON.stringify([{op:"move_part",part:"p",at:[50,460]}]));
+  expect(move.code).toBe(0);
+  const server = mcp();
+  try {
+    const reply = await server.request("tools/call",{name:"edit_schematic",
+      arguments:{path,operations:[{op:"layout",parts:["Feed pump"]}]},
+      _meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}});
+    expect(reply.result.content[0].text).toContain("Tidied the layout.");
+    const after = JSON.parse(await readFile(dest,"utf8"));
+    expect(after.parts[0]).toEqual(tidy.parts[0]);
+    expect(after.parts[1].at).not.toEqual([50,460]);
+    expect(after.lines).toEqual(tidy.lines);
+    expect(cli(["layout",path,"Feed pump"]).code).toBe(0);
   } finally { await server.end(); }
 });
 

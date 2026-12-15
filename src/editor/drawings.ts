@@ -520,7 +520,7 @@ export class Drawings {
    * With problems in the text, nothing changes. A second drawing with the same
    * title gets " (2)".
    */
-  async addFile(text: string): Promise<{ readonly opened: boolean; readonly problems: readonly string[] }> {
+  async addFile(text: string): Promise<{ readonly opened: boolean; readonly problems: readonly string[]; readonly message?: string }> {
     const result = read(text);
     if (!result.ok) return { opened: false, problems: result.problems };
     const opened = await this.enqueue(async () => {
@@ -530,7 +530,7 @@ export class Drawings {
       await this.create({ ...result.file, title: this.unique(result.file.title) });
       return true;
     });
-    return { opened, problems: [] };
+    return { opened, problems: [], ...(result.message && {message: result.message}) };
   }
 
   /** Make a copy of a drawing. The open drawing stays open. */

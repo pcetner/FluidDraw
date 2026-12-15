@@ -23,7 +23,9 @@ Use `"format":"fluiddraw"` and numeric `"version":1`. Give the drawing a title. 
 
 Each fluid has an identifier, display name and a naming prefix of one to three characters. The optional color is a three- or six-digit hexadecimal color starting with #. An omitted or empty fluid list supplies water and compressed air. Each line uses a fluid identifier. The fluid of a path passes through junctions and inline parts. At an off-page connector, the path continues at a connector of the same name. It stops at tank ports and disconnected couplings.
 
-Give each part an `at` position [x,y] in page units. Right and down are positive. Use up to six decimal places and coordinates from −10000000 to 10000000. The editor grid is 10 units. Angles are clockwise 0, 90, 180 or 270 degrees. Each line end is exactly one of {"part":"p1","port":"out"}, {"junction":"j1"} or {"point":[80,20]}. A point is a loose end. A crossing or coincident point makes no connection. Every junction needs a line. Bends are interior [x,y] points in order. An empty or omitted list selects automatic routing.
+The optional part position `at` is [x,y] in page units. Omit it to place the part automatically. Reading the file keeps supplied positions and reports how many parts it placed. Right and down are positive. Use up to six decimal places and coordinates from −10000000 to 10000000. The editor grid is 10 units. Angles are clockwise 0, 90, 180 or 270 degrees. Each line end is exactly one of {"part":"p1","port":"out"}, {"junction":"j1"} or {"point":[80,20]}. A point is a loose end. A crossing or coincident point makes no connection. Every junction needs a line. Bends are interior [x,y] points in order. An empty or omitted list selects automatic routing.
+
+Use `{"op":"layout"}` in an edit to tidy all parts and junctions. Use `{"op":"layout","parts":["Supply","p3"]}` to move only named parts or part identifiers. Both forms keep notes and loose ends in place. Lines attached to moved parts return to automatic routing. An `add_part` operation with neither `at` nor `from` places the new part in free space.
 
 | Part type | Port names | State positions (initial first) |
 | --- | --- | --- |

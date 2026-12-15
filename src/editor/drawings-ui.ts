@@ -298,7 +298,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     const result = await drawings.addFile(text);
     if (result.problems.length > 0) { showProblems(name, result.problems); return; }
     hideProblems();
-    if (result.opened) app.message(said(drawings.title));
+    if (result.opened) app.message([said(drawings.title), result.message].filter(Boolean).join(" "));
   }
 
   async function openFile(file: File): Promise<void> {

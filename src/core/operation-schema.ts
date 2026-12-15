@@ -81,8 +81,8 @@ function sharedOperation<const N extends string, P extends Record<string, Schema
   const schema = op(name, {...props, ...common});
   return {...schema, json: {...op(name, props).json, ...reference}};
 }
-function placed<const N extends string, P extends Record<string, Schema<unknown>>>(name: N, props: P) {
-  const base = op(name, {...props, at});
+function placed<const N extends string, P extends Record<string, Schema<unknown>>, A extends Schema<unknown>>(name: N, props: P, position: A) {
+  const base = op(name, {...props, at:position});
   return {json: base.json, read(value: unknown, where: string) {
     if (record(value) && !("at" in value)) {
       const direction = directions.find((key) => Object.hasOwn(value, key));
@@ -96,17 +96,17 @@ function placed<const N extends string, P extends Record<string, Schema<unknown>
 }
 const atPort = op("add_part", {...part, from: portEnd, ...link});
 const atTee = op("add_part", {...part, from: tee, side, ...link});
-const atPosition = placed("add_part", part);
+const atPosition = placed("add_part", part, optional(at));
 const shapes = defined<readonly Shape[]>("shapes", {
   json: {type: "array", minItems: 1, maxItems: 256, items: {type: "object"},
-    description: "Use polyline(points), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill), or text(at,text,size). Arc steps use to,radius,clockwise. Fills are panel, ink, body, and none."},
+    description: "polyline(points), polygon(points,fill), circle(centre,radius,fill), path(start,steps,fill), text(at,text,size). Arc: to,radius,clockwise. Fill: panel,ink,body,none."},
   // Shape validation also needs the bounds and positions of the target type.
   read: (v, w) => Array.isArray(v) ? v : fail(`Give ${w} as a list of shapes.`),
 });
 const typeDefinition = defined("ownType", {
   json: {type: "object", required: ["id", "name", "group", "letters", "bounds", "ports", "shapes"],
     properties: {shapes: shapes.json},
-    description: "Use bounds x0,y0,x1,y1 and ports with name, at, direction. Paths group ports. Positions use id, name, role, normal."},
+    description: "Bounds: x0,y0,x1,y1. Ports: name,at,direction. Paths group ports. Positions: id,name,role,normal."},
   read: readOwnType,
 });
 const symbolKey = {type: string, style: choice(["custom", "isa", "iso1219"] as const)};
@@ -125,6 +125,7 @@ const turnPart = {...oneOf(op("turn_part", {part:ref, by:turnBy}), op("turn_part
   json:{...op("turn_part",{part:ref, by:optional(turnBy), angle:optional(angle)}).json,
     oneOf:[{required:["by"]},{required:["angle"]}]}};
 const specs = {
+  layout: op("layout", {parts: optional(array(ref))}),
   put_note: op("put_note",{note}),
   add_type: op("add_type", {type: typeDefinition}),
   change_type: op("change_type", {type: typeDefinition,renamedPorts:optional(renamedPorts)}),
@@ -132,13 +133,11 @@ const specs = {
   set_symbol: op("set_symbol", {...symbolKey, shapes}),
   restore_symbol: op("restore_symbol", symbolKey),
   add_part: {
-    json: {...sharedOperation("add_part", {type: part.type, angle: part.angle, name: part.name}, settings, partSettings).json, oneOf: [
-      {properties:{at:at.json}, required:["at"]},
-      {properties:object(link).json.properties, oneOf:[
-        {properties:{from:portEnd.json}, required:["from"]},
-        {properties:{from:tee.json, side:side.json}, required:["from","side"]},
-      ]},
-    ]},
+    json: {...sharedOperation("add_part", {type: part.type, angle: part.angle, name: part.name}, settings, partSettings).json,
+      oneOf:[{properties:{at:at.json},not:{required:["from"]}},
+        {required:["from"],properties:object(link).json.properties,oneOf:[
+          {properties:{from:portEnd.json}}, {properties:{from:tee.json,side:side.json},required:["side"]},
+        ]}]},
     read(value: unknown, where: string) {
       if (!record(value) || !("from" in value)) return atPosition.read(value, where);
       return record(value.from) && "line" in value.from ? atTee.read(value, where) : atPort.read(value, where);
@@ -147,7 +146,7 @@ const specs = {
   connect: sharedOperation("connect", {from: end, to: end}, lineFields, pipeProperties),
   insert_part: op("insert_part", {part: ref, line: ref, at: optional(point)}),
   delete: op("delete", {id: ref}),
-  move_part: placed("move_part", {part: ref}),
+  move_part: placed("move_part", {part: ref}, at),
   turn_part: turnPart,
   rename_part: op("rename_part", {part: ref, name: nullableText(partName)}),
   set_line: sharedOperation("set_line", {line: oneOf(ref, {...lineList, json: {...lineList.json, minItems: 1}})}, lineFields, pipeProperties),

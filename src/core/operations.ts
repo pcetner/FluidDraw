@@ -1,4 +1,5 @@
 import { newNote, replaceNote, validateNote, orderNote, noteNames } from "./notes";
+import { layout } from "./layout";
 import { configurePart, readPartSettings } from "./part-settings";
 import type { Schematic } from "./file";
 import { checkedWrite, reserveItemId } from "./file";
@@ -38,6 +39,12 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
     return result.drawing;
   };
   switch (op.op) {
+    case "layout": {
+      const selected = op.parts && new Set(op.parts.map(ref => partRef(file, ref).id));
+      const next = layout(doc, selected, file);
+      changes.push(next === doc ? "The layout is already tidy." : "Tidied the layout.");
+      return {...file, doc:next};
+    }
     case "add_type": return edited(addType(file, op.type));
     case "change_type": return edited(changeType(file, op.type.id, op.type, op.renamedPorts));
     case "delete_type": return edited(deleteType(file, op.type));
@@ -62,12 +69,13 @@ function apply(file: Schematic, op: Operation, ids: IdSource, joins: LineJoin[],
     case "add_part": {
       partType(op.type, doc);
       const part: Part = {...readPartSettings(builtInType(op.type,doc), op), id: ids("part"), type: op.type, angle: op.angle ?? 0, at: [0, 0]};
-      const next = "from" in op
+      let next = "from" in op
         ? newLineValues({...file, doc: attachPart(file, part, op, ids)}, op.line)
-        : {...file, doc: addPart(doc, {...part, at: placement(file, part, op.at)})};
-      if (op.name === undefined) return next;
+        : op.at ? {...file, doc: addPart(doc, {...part, at: placement(file, part, op.at)})}
+        : {...file, doc: addPart(doc, part)};
       // On the page a new part receives its number before the user types a name.
-      return rename({...next, doc: settle(next.doc, file, {doc, names: file})}, part.id, op.name);
+      if (op.name !== undefined) next = rename({...next, doc: settle(next.doc, file, {doc, names: file})}, part.id, op.name);
+      return !("from" in op) && !op.at ? {...next, doc:layout(next.doc, new Set([part.id]), next)} : next;
     }
     case "connect": return newLineValues({...file, doc: connect(file, op.from, op.to, ids)}, op);
     case "insert_part": {

@@ -7,6 +7,7 @@ import type { Part, Vec } from "../core/model";
 import { partBounds } from "../core/geometry";
 import { findPart } from "../core/model";
 import { fit } from "./actions";
+import { tidyLayout } from "./layout-actions";
 import type { App } from "./app";
 import type { Chrome } from "./chrome";
 import { byId, element } from "./dom";
@@ -95,6 +96,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
       fill: (node, menu) => fillMenu(node, menu, mainMenu({
         newDrawing: files.newDrawing,
         openFile: files.openFile,
+        tidy: () => tidyLayout(app,chrome),
         settings: () => openSettings(app),
         shortcuts,
         theme: chrome.toggleTheme,
@@ -122,6 +124,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
     openMenu({
       anchor: client, side: "at", width: 236, label, quiet,
       fill: (node, menu) => fillMenu(node, menu, contextMenu(app, target, page, { fit: () => fit(app, chrome.page), tell: states.tell,
+        tidy: parts => tidyLayout(app,chrome,parts),
         editSymbol(id) {
           const part = findPart(app.doc,id);
           if (part) void openSymbol(app,part.type,() => {

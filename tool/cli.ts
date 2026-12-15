@@ -24,6 +24,7 @@ const help = `FluidDraw reads and writes local schematic files. Each command acc
   fluiddraw save_revision loop.fluid.json [--label A] [--author "Sam"] [--changes "One change per line."]
   fluiddraw compare loop.fluid.json A now
   fluiddraw edit loop.fluid.json operations.json
+  fluiddraw layout loop.fluid.json [part-name ...]
   fluiddraw types [drawing.fluid.json]
   fluiddraw format
   fluiddraw mcp --root .
@@ -50,11 +51,13 @@ async function main(args: string[]) {
   const flags = cmd === "render" ? ["state", "theme", "out"] : cmd === "new" ? ["title"] : cmd === "save_revision" ? ["label", "author", "changes"] : [];
   const {options, positional} = argumentsOf(rest, [...flags, "root"]);
   const count = cmd === "compare" ? 3 : cmd === "edit" || cmd === "diff" ? 2 : cmd === "types" ? Math.min(1, positional.length) : ["format", "mcp"].includes(cmd!) ? 0 : 1;
-  if (positional.length !== count) throw new Usage(`The ${cmd} command takes ${count} positional arguments.\n${help}`);
+  if (cmd === "layout" && !positional.length) throw new Usage("Give the drawing path followed by any part names.");
+  if (cmd !== "layout" && positional.length !== count) throw new Usage(`The ${cmd} command takes ${count} positional arguments.\n${help}`);
   const files = await Files.under(options.root), [path, other] = positional;
   const {root: _root, ...params} = options;
   let output;
   switch (cmd) {
+    case "layout": output = await tools.edit_schematic.call(files, {path, operations:[{op:"layout", ...(positional.length > 1 && {parts:positional.slice(1)})}]}); break;
     case "new": output = await tools.new_schematic.call(files, {path, ...params}); break;
     case "describe": output = await tools.describe_schematic.call(files, {path}); break;
     case "check": output = await tools.check_schematic.call(files, {path}); break;

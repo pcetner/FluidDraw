@@ -22,6 +22,8 @@ Then open http://localhost:5180 in a browser.
 
 ## Work with drawing files
 
+Parts can omit `at`. FluidDraw places them around parts that already have positions. Choose **Tidy the layout** in the main menu for the whole drawing or right-click selected parts to tidy them in one undo step. From the tool, run `node build/fluiddraw.js layout supply.fluid.json`. Append part names in quotes to tidy only those parts.
+
 Choose **New symbol** at the bottom of the parts library, or select a part and choose **Edit symbol**. Draw the outline, place the ports on the border, and use **Connected inside to** to set the fluid paths. **Save symbol** applies the changes in one drawing undo step. Select **Keep in my symbols** before saving to reuse the type in another drawing in this browser.
 
 Choose **Revisions** in the top bar. Edit the change list and choose **Save revision**, or press Ctrl+Alt+S. **Compare** shows changes on the drawing and in the file text. Choose **Done** to return to the drawing. **Open as a copy** starts a separate drawing from a saved revision.

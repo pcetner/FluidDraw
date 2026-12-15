@@ -33,20 +33,20 @@ export const tools = {
     return {text: `Created "${file.title}" at ${dest}.`};
   }),
   describe_schematic: tool("Read parts, values, connections, and states.", source, async (files, args) => {
-    const {file} = await files.load(args.path);
-    return {text: describe(file), errors: problems(file).some((p) => p.severity === "error")};
+    const {file, message} = await files.load(args.path);
+    return {text: [message,describe(file)].filter(Boolean).join("\n"), errors: problems(file).some((p) => p.severity === "error")};
   }),
   check_schematic: tool("Find drawing problems and corrections.", source, async (files, args) => {
-    const list = problems((await files.load(args.path)).file);
-    return {text: problemText(list), errors: list.some((p) => p.severity === "error")};
+    const {file, message} = await files.load(args.path), list = problems(file);
+    return {text: [message,problemText(list)].filter(Boolean).join("\n"), errors: list.some((p) => p.severity === "error")};
   }),
   edit_schematic: tool('Place and connect {"op":"add_part","type":"pump","from":{"part":"Tank","port":"right"}}. '
-    + 'Tees use from {"line":"l4"}, side "above". Minimum port-to-port gap is 40 (10 between tanks). '
-    + 'Use a part name or id. set_line takes an id, list or "all". Null clears. Edits run as one transaction.',
+    + 'Tee from {"line":"l4"} with side "above". Port-to-port gap 40 (tanks 10). '
+    + 'Use name or id. set_line: id, list or "all". Null clears. One transaction.',
   {...edit, json: {...edit.json, $defs: editDefinitions}}, async (files, args) => {
     const dest = await files.path(args.path, ".fluid.json");
     return editing(dest, async () => {
-      const {file, bytes} = await files.load(dest);
+      const {file, bytes, message} = await files.load(dest);
       checkedText(file);
       const result = operations(file, args.operations);
       if (!result.ok) throw new Usage(result.message);
@@ -66,8 +66,9 @@ export const tools = {
         if (kind === "junction") return `Junction ${id} at (${findJunction(doc, id)!.at.join(", ")})`;
         return `${kind === "state" ? "State" : "Fluid"} ${id} ${name}`;
       });
-      return {text: [...rows.map((row) => row.replace(/[\r\n\u2028\u2029]+/g, " ")), ...result.notes, problemText(result.problems)].join("\n"),
-        data: {created: result.created, notes: result.notes, problems: result.problems},
+      const notes = message ? [message, ...result.notes] : result.notes;
+      return {text: [...rows.map((row) => row.replace(/[\r\n\u2028\u2029]+/g, " ")), ...notes, problemText(result.problems)].join("\n"),
+        data: {created: result.created, notes, problems: result.problems},
         errors: result.problems.some((p) => p.severity === "error")};
     });
   }),
