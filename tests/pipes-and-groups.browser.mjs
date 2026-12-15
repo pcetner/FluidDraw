@@ -101,13 +101,18 @@ test("show each pipe once while a sub-schematic opens and collapses with flow on
     await page.waitForFunction(() => document.querySelector("#sheet").getAnimations().length > 0);
     const seen = await page.evaluate(() => {
       const moves = document.querySelector("#sheet").getAnimations({subtree:true}).filter(a => a.effect.getTiming().duration === 350);
-      const out = [];
+      const out = [], shown = n => {
+        if (getComputedStyle(n).visibility === "hidden") return false;
+        let opacity = 1;
+        for (let e = n; e; e = e.parentElement) opacity *= Number(getComputedStyle(e).opacity);
+        return opacity > 0.01;
+      };
       for (const time of [0,70,175,280,349]) {
         for (const a of moves) { a.pause(); a.currentTime = time; }
         // The pipe from the left valve, and the pipe to the right valve. Each is one line at each moment.
-        const visible = [...document.querySelectorAll("#sheet .line")].filter(n => Number(getComputedStyle(n).opacity) > 0.01 && !n.closest("[data-part-id]"));
-        const words = [...document.querySelectorAll("#sheet [data-section-box] text")].some(n => Number(getComputedStyle(n).opacity) > 0.01);
-        const inner = [...document.querySelectorAll('#sheet [data-part-id="a"]')].some(n => Number(getComputedStyle(n).opacity) > 0.01);
+        const visible = [...document.querySelectorAll("#sheet .line")].filter(n => shown(n) && !n.closest("[data-part-id]"));
+        const words = [...document.querySelectorAll("#sheet [data-section-box] text")].some(shown);
+        const inner = [...document.querySelectorAll('#sheet [data-glide]')].some(shown);
         out.push({pipes:visible.length,both:words && inner});
       }
       for (const a of moves) a.finish();

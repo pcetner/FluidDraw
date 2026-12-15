@@ -237,7 +237,7 @@ describe("step 4: the new part types in the edits of step 1", () => {
     const set = app.states[0]!.set;
     const types = Object.fromEntries(app.doc.parts.map((p) => [p.id, p.type]));
     expect(Object.fromEntries(Object.entries(set).map(([id, position]) => [types[id], position]))).toEqual({
-      "pump": "running", "aodd-pump": "running", "three-way-ball-valve": "a", "ball-valve": "open", "automated-ball-valve": "open", "solenoid-valve": "closed", "relief-valve": "closed", "qd-coupling": "connected",
+      "pump": "running", "aodd-pump": "running", "three-way-ball-valve": "a", "ball-valve": "open", "automated-ball-valve": "open", "solenoid-valve": "closed", "relief-valve": "closed", "qd-coupling": "connected", "flexible-hose": "connected",
     });
   });
 });

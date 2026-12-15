@@ -193,7 +193,8 @@ describe("step 4: the symbol of each part type in each style", () => {
     const positions = positionIds(type);
     const looks = positions.map((id) => look(shapes, type, id));
     expect(new Set(looks).size).toBe(positions.length);
-    for (const id of positions) {
+    // A hose is a line without a body. A dashed line shows that it is not connected.
+    for (const id of type.type === "flexible-hose" ? [] : positions) {
       // A shape with the colour of the position is drawn, and it is large enough to see: 200 square units or more.
       const bodies = shapes.filter((shape) => isDrawn(shape, type, id) && ["body","go","stop"].includes(fillOf(shape, id)));
       const area = bodies.reduce((sum, shape) => {

@@ -54,10 +54,15 @@ test("collapse and open with the section button at the same zoom, undo and redo"
       .some(a => a.effect.getKeyframes().some(f => property in f));
     const camera = document.querySelector("#sheet").getAnimations()[0].effect.getTiming();
     return {duration:camera.duration,easing:camera.easing,box:key("[data-section-box]","translate"),
-      part:key('[data-part-id="right"]',"translate"),name:key('[data-label-id="name-right"]',"translate"),
-      note:key('[data-note-id="note"]',"translate"),pipe:key('#lines [data-line-id="out"]',"opacity")};
+      // Copies of these items move in a few groups. An own layer for each item makes the move slow.
+      away:['[data-part-id="right"]','[data-label-id="name-right"]','[data-note-id="note"]','#lines [data-line-id="out"]']
+        .map(s => getComputedStyle(document.querySelector(s)).visibility),
+      layers:new Set(document.querySelector("#world").getAnimations({subtree:true}).filter(a => a.effect.getTiming().duration === 350
+        && a.effect.getKeyframes().some(f => "translate" in f || "opacity" in f)).map(a => a.effect.target)).size};
   });
-  assert.deepEqual(motion,{duration:350,easing:"ease-in-out",box:true,part:true,name:true,note:true,pipe:true});
+  assert.ok(motion.layers >= 2 && motion.layers <= 20,"Layers: "+motion.layers);
+  delete motion.layers;
+  assert.deepEqual(motion,{duration:350,easing:"ease-in-out",box:true,away:Array(4).fill("hidden")});
   await settled(page);
   assert.equal(await scale(),before);
   const box = middle(await page.locator("[data-section-box]").first().boundingBox());
@@ -82,6 +87,17 @@ test("collapse and open with the section button at the same zoom, undo and redo"
   await page.mouse.wheel(0,-100);
   await settled(page);
   assert.deepEqual(await positions(page),original);
+});
+
+test("keep a moving background rectangle below the pipes",async t => {
+  const page = await open(t,"no-preference",{...file,drawingNotes:[...file.drawingNotes,{id:"pad",kind:"rectangle",at:[520,-40],width:160,height:80,fill:"#335577"}]});
+  await page.getByRole("button",{name:"Collapse Bank"}).click();
+  await moving(page);
+  assert.deepEqual(await page.evaluate(() => {
+    const shown = [...document.querySelectorAll('[data-note-id="pad"]')].filter(n => getComputedStyle(n).visibility === "visible");
+    const pipe = [...document.querySelectorAll('[data-line-id="next"]')].filter(n => getComputedStyle(n).visibility === "visible");
+    return [shown.length,pipe.length > 0 && pipe.every(p => shown[0].compareDocumentPosition(p) === Node.DOCUMENT_POSITION_FOLLOWING)];
+  }),[1,true]);
 });
 
 test("keep the button of an opened sub-schematic clear of the top bar",async t => {

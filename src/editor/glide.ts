@@ -144,17 +144,26 @@ const middle = (r: Rect): Vec => [(r.x0+r.x1)/2,(r.y0+r.y1)/2];
 /** The old content goes before the new content comes, so the two are never on top of each other. */
 const GONE = 0.35, COMES = 0.6, LAST = 0.95;
 
+/** An animated translate or opacity gives an item its own layer in the browser, and more than 100 layers make each
+ * frame slow. So items that move by the same distance share one group. The arrows on a pipe that changes its shape
+ * use variables in place of the properties. style.css has these classes. */
+const layerless = {translate:["gliding-move","--glide-x","--glide-y"],opacity:["gliding-fade","--glide-o"]} as const;
+
 /** Draw the destination once. The browser animates the sheet and its items
  * together. Cancelling exposes the final geometry immediately for hit tests. */
 export function installSectionGlide(app: App,layers: Layers,sheet: HTMLElement,page: Page) {
   let pending: (() => void) | undefined;
   let animations: Animation[] = [], extra: SVGGElement[] = [];
+  const gliding = new Set<Element>();
   let drawing: Document | undefined;
   function stop() {
     if (!drawing) return;
     pending = undefined;
     for (const a of animations) a.cancel();
     animations = [];
+    for (const node of gliding) node.classList.remove("gliding-away");
+    gliding.clear();
+    sheet.classList.remove("gliding");
     for (const group of extra) group.remove();
     extra = [];
     drawing = undefined;
@@ -182,14 +191,50 @@ export function installSectionGlide(app: App,layers: Layers,sheet: HTMLElement,p
         return g;
       };
       // Outlines go below the pipes, moving pipes below the parts, and old items above all.
-      const under = group(layers.lines), middleGroup = group(layers.parts), over = group(null);
+      const under = group(layers.lines), middleGroup = group(layers.parts), moved = group(layers.marks), over = group(null);
+      sheet.classList.add("gliding");
       const current = extra;
       function play(node: Element,...frames: Keyframe[]) {
         const animation = node.animate(frames,{duration,easing:"ease-in-out"});
         animations.push(animation);
         return animation;
       }
-      const hide = (node: Element) => play(node,{opacity:0},{opacity:0});
+      /** The same for a copy in the group of the pipes, without a layer of its own. */
+      function playFlat(node: Element,...frames: Keyframe[]) {
+        play(node,...frames.map(frame => {
+          const out: Keyframe = {};
+          for (const [key,value] of Object.entries(frame)) {
+            const own = layerless[key as keyof typeof layerless];
+            if (!own) { out[key] = value; continue; }
+            const [name,...variables] = own, values = String(value).split(" ");
+            node.classList.add(name);
+            variables.forEach((v,i) => { out[v] = values[i]!; });
+          }
+          return out;
+        }));
+      }
+      const hide = (node: Element) => { node.classList.add("gliding-away"); gliding.add(node); };
+      /** Items that move together: one group for each place in the stack and each move. */
+      const bundles = new Map<string,SVGGElement>();
+      function bundle(parent: SVGGElement, key: string, start: (group: SVGGElement) => void) {
+        const name = extra.indexOf(parent)+" "+key;
+        let found = bundles.get(name);
+        if (!found) {
+          bundles.set(name,found = svg("g",{}));
+          parent.append(found);
+          start(found);
+        }
+        return found;
+      }
+      /** A picture of an item for a group. The item itself stays hidden until the move ends. */
+      function copy(node: SVGElement) {
+        const twin = node.cloneNode(true) as SVGElement;
+        for (const name of Object.keys(twin.dataset)) delete twin.dataset[name];
+        hide(node);
+        return twin;
+      }
+      const shift = (parent: SVGGElement, node: SVGElement, way: Vec) =>
+        bundle(parent,"by "+way.join(" "),g => play(g,{translate:px(way)},{translate:"0px 0px"})).append(copy(node));
       const comes = (node: Element, offset = COMES) => play(node,{opacity:0},{opacity:0,offset},{opacity:1});
       const fades = (node: Element, offset = GONE) => play(node,{opacity:1},{opacity:0,offset},{opacity:0});
       const changed = [...new Set([...old.frames.keys(),...next.frames.keys()])].filter(id => old.frames.has(id) && next.frames.has(id)
@@ -204,14 +249,18 @@ export function installSectionGlide(app: App,layers: Layers,sheet: HTMLElement,p
         .sort((a,b) => (a.large.x1-a.large.x0)-(b.large.x1-b.large.x0))[0];
       const ratio = ({small,large}: {small: Rect; large: Rect}): Vec => [(small.x1-small.x0)/(large.x1-large.x0),(small.y1-small.y0)/(large.y1-large.y0)];
       function spread(node: SVGElement, points: readonly Vec[], opens: boolean, pipe = false) {
-        if (opens) comes(node); else { over.append(node); fades(node); }
-        const frame = around(points,opens), at = points[0];
-        if (!frame || !at) return;
-        const {small,large} = frame, k = ratio(frame);
-        const packed: Keyframe = pipe ? {translate:px([small.x0-k[0]*large.x0,small.y0-k[1]*large.y0]),scale:k.join(" ")}
-          : {translate:px([small.x0+k[0]*(at[0]-large.x0)-at[0],small.y0+k[1]*(at[1]-large.y0)-at[1]])};
-        const free: Keyframe = pipe ? {translate:"0px 0px",scale:"1 1"} : {translate:"0px 0px"};
-        play(node,...opens ? [packed,free] : [free,packed]);
+        const frame = around(points,opens);
+        const g = bundle(over,(opens ? "in " : "out ")+(frame ? opened.indexOf(frame) : ""),g => {
+          g.dataset.glide = opens ? "in" : "out";
+          if (opens) comes(g); else fades(g);
+          if (!frame) return;
+          const {small,large} = frame, k = ratio(frame);
+          const packed: Keyframe = {translate:px([small.x0-k[0]*large.x0,small.y0-k[1]*large.y0]),scale:k.join(" ")};
+          const free: Keyframe = {translate:"0px 0px",scale:"1 1"};
+          play(g,...opens ? [packed,free] : [free,packed]);
+        });
+        // The pipes go below the parts.
+        g.insertBefore(opens ? copy(node) : node,pipe ? g.firstChild : null);
       }
       const framed = new Set<string>();
       for (const id of changed) {
@@ -245,8 +294,8 @@ export function installSectionGlide(app: App,layers: Layers,sheet: HTMLElement,p
         const sx = was.size && item.size ? was.size[0]/item.size[0] : 1;
         const sy = was.size && item.size ? was.size[1]/item.size[1] : 1;
         const x = was.at[0]-sx*item.at[0], y = was.at[1]-sy*item.at[1];
-        if (x || y || sx !== 1 || sy !== 1)
-          play(item.node,{translate:x+"px "+y+"px",scale:sx+" "+sy},{translate:"0px 0px",scale:"1 1"});
+        if (sx !== 1 || sy !== 1) play(item.node,{translate:px([x,y]),scale:sx+" "+sy},{translate:"0px 0px",scale:"1 1"});
+        else if (x || y) shift(item.node.parentNode === layers.marks ? over : item.node.parentNode === layers.lines ? under : moved,item.node,[x,y]);
       }
       for (const [key,item] of old.items) if (!next.items.has(key) && !framed.has(key)) spread(item.node,[item.at],false);
       for (const node of next.loose) comes(node,LAST);
@@ -259,34 +308,33 @@ export function installSectionGlide(app: App,layers: Layers,sheet: HTMLElement,p
       function movePipe(was: Pipe, now: Pipe) {
         const way = sub(was.drawn[0]!,now.drawn[0]!);
         if (was.drawn.length === now.drawn.length && was.drawn.every((p,i) => same(sub(p,now.drawn[i]!),way))) {
-          if (way[0] || way[1]) for (const node of now.nodes) play(node,{translate:px(way)},{translate:"0px 0px"});
+          if (way[0] || way[1]) for (const node of now.nodes) shift(middleGroup,node,way);
           return;
         }
         const {from: a,to: b} = pipeMotion(was.route,was.drawn,now.route,now.drawn);
+        const arrows = (pipe: Pipe) => pipe.nodes.filter(n => n.localName === "polygon").map(node => ({node,
+          at:node.getAttribute("points")!.trim().split(/\s+/).map(p => p.split(",").map(Number) as [number,number])}));
+        const first = arrows(was), last = arrows(now).map(a => ({...a,copy:a.node.cloneNode() as SVGElement}));
         for (const node of now.nodes) {
-          hide(node);
-          if (node.localName !== "polyline") continue;
+          if (node.localName !== "polyline") { hide(node); continue; }
           const points = node.getAttribute("points")!, back = points !== pointList(now.drawn);
           const copy = svg("path",{});
           for (const {name,value} of node.attributes) if (name !== "points" && name !== "data-line-id") copy.setAttribute(name,value);
           const start = path(back ? [...a].reverse() : a), end = path(back ? [...b].reverse() : b);
           copy.setAttribute("d",end.slice(6,-2));
+          hide(node);
           middleGroup.append(copy);
           play(copy,{d:start} as Keyframe,{d:end} as Keyframe);
         }
         // Each arrow moves with the pipe if the pipe has the same arrows at the two routes.
-        const arrows = (pipe: Pipe) => pipe.nodes.filter(n => n.localName === "polygon").map(node => ({node,
-          at:node.getAttribute("points")!.trim().split(/\s+/).map(p => p.split(",").map(Number) as [number,number])}));
-        const first = arrows(was), last = arrows(now);
         const alike = first.length === last.length && first.every((a,i) => a.at.every((p,k) =>
           distance(sub(p,a.at[0]!),sub(last[i]!.at[k]!,last[i]!.at[0]!)) < 0.1));
-        for (const [i,{node,at}] of last.entries()) {
-          const copy = node.cloneNode() as SVGElement;
+        for (const [i,{copy,at}] of last.entries()) {
           middleGroup.append(copy);
-          if (alike) play(copy,{translate:px(sub(first[i]!.at[0]!,at[0]!))},{translate:"0px 0px"});
-          else comes(copy,LAST);
+          if (alike) playFlat(copy,{translate:px(sub(first[i]!.at[0]!,at[0]!))},{translate:"0px 0px"});
+          else playFlat(copy,{opacity:0},{opacity:0,offset:LAST},{opacity:1});
         }
-        if (!alike) for (const {node} of first) { middleGroup.append(node); fades(node,1-LAST); }
+        if (!alike) for (const {node} of first) { middleGroup.append(node); playFlat(node,{opacity:1},{opacity:0,offset:1-LAST},{opacity:0}); }
       }
       const s = from.scale/to.scale;
       const camera = play(sheet,{transform:`translate(${from.x-to.x*s}px,${from.y-to.y*s}px) scale(${s})`},

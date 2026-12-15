@@ -18,6 +18,8 @@ import { configurePart, connectorPartners } from "../src/core/part-settings";
 import { defaultTank } from "../src/core/part-geometry";
 import { partType, styles } from "../src/core/parts";
 import { problems } from "../src/core/problems";
+import { flowOf } from "../src/core/flow";
+import { exportDrawing } from "../src/core/export";
 import { operations } from "../src/core/operations";
 import { revisionCopy, saveRevision } from "../src/core/revision";
 import { lineRoute } from "../src/core/route";
@@ -395,6 +397,25 @@ it("stops the fluid change at a disconnected coupling and checks the running pum
     {op:"set_line",line:"l1",fluid:"water"},{op:"set_line",line:"l2",fluid:"air"},
     {op:"set_position",state:"s2",part:"p2",position:"connected"}],f);
   expect(problems(separate).filter(p => p.kind === "mixed-fluids").map(p => p.state)).toEqual(["s2"]);
+});
+
+it("stops the flow at a hose that is not connected, and opens an old file with the hose connected", () => {
+  const raw = {format:"fluiddraw",version:1,parts:[{id:"p",type:"pump",at:[0,0]},{id:"h",type:"flexible-hose",name:"Wash hose",at:[100,0],visibleLength:8},{id:"t",type:"tank",at:[240,-20]}],
+    lines:[{id:"a",from:port("p","out"),to:port("h","in"),fluid:"water"},{id:"b",from:port("h","out"),to:port("t","left"),fluid:"air"}],
+    states:[{id:"s1",name:"Wash",set:{p:"running"}},{id:"s2",name:"Stored",set:{h:"disconnected"}}]};
+  const f = load(JSON.stringify(raw)), hose = partType(f.doc.parts[1]!,f.doc);
+  expect(hose.positions!.map(p => p.name)).toEqual(["Connected","Not connected"]);
+  for (const style of styles) expect(hose.symbols[style.id].shapes).toContainEqual({kind:"polyline",points:[[-40,0],[40,0]],dash:true,in:["disconnected"]});
+  // The flow reaches the tank only through a connected hose.
+  const supplied = load(JSON.stringify({...raw,lines:[...raw.lines.map(l => ({...l,fluid:"water"})),{id:"c",from:{point:[-100,0],use:"supply"},to:port("p","in")}]}));
+  expect(flowOf(supplied,"s1").lines).toMatchObject({a:"forward",b:"forward"});
+  expect(flowOf(supplied,"s2").lines).toMatchObject({a:"none",b:"none"});
+  const found = problems(f);
+  expect(found.filter(p => p.kind === "mixed-fluids").map(p => p.state)).toEqual([undefined]);
+  expect(found.find(p => p.kind === "blocked-outlet")).toMatchObject({state:"s2",message:expect.stringContaining("review the pump and hose positions")});
+  const epanet = (state: string) => exportDrawing(supplied,"epanet",{state,system:"a"}).text.split("\n").find(l => /^L\d+ .*Wash hose/.test(l));
+  expect(epanet("s1")).toContain(" OPEN ");
+  expect(epanet("s2")).toContain(" CLOSED ");
 });
 
 it("keeps hose length as marked values, caps a loose end and sizes a ball valve without moving its ports", () => {

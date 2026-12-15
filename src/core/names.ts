@@ -312,6 +312,10 @@ export function sharedPorts(type: Pick<PartType,"paths" | "ports">, port: string
   return type.paths.find((path) => path.includes(port)) ?? [port];
 }
 
+/** A coupling or a hose that is not connected separates the fluids on its two sides. */
+const separable = new Set(["qd-coupling","flexible-hose"]);
+export const canSeparate = (type: string, doc?: TypeContext): boolean => separable.has(builtInType(type,doc) ?? "");
+
 /** Without a position override, flow follows the type's fluid paths. */
 export function positionPaths(type: Pick<PartType,"group">, position?: Position, coupling = false) {
   if (position?.paths) return position.paths;
@@ -322,7 +326,7 @@ export function positionPaths(type: Pick<PartType,"group">, position?: Position,
 /** The connected group includes the entry port. A closed leg has no group. */
 export function openPorts(type: PartType, id: string | undefined, port: string, doc?: TypeContext): readonly string[] {
   const position = id === undefined ? type.positions?.[0] : type.positions?.find(p => p.id === id);
-  const paths = positionPaths(type, position, builtInType(type.type,doc) === "qd-coupling");
+  const paths = positionPaths(type, position, canSeparate(type.type,doc));
   if (paths) return paths.find(path => path.length > 1 && path.includes(port)) ?? [];
   return sharedPorts(type, port);
 }
@@ -355,7 +359,7 @@ export function connectedLines(doc: Document, lineId: string, positions?: Readon
       if (isJunctionEnd(end)) visit(endKey(end)!);
       if (!isPortEnd(end)) continue;
       const part = findPart(doc,end.part), type = part && partType(part, doc);
-      if (part && builtInType(part.type,doc) === "qd-coupling" && positions?.[part.id] === "disconnected") {
+      if (part && canSeparate(part.type,doc) && positions?.[part.id] === "disconnected") {
         visit(portKey(end.part,end.port));
         continue;
       }

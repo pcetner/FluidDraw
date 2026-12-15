@@ -1,5 +1,5 @@
 import type { PartSymbol, PartType, Shape } from "../model";
-import { box, circle, line, only, polygon, text } from "../shapes";
+import { box, circle, dashed, line, only, polygon, text } from "../shapes";
 import { pressureGauge } from "./gauges";
 import { hydraulicsOnline, process, waterSources } from "./sources";
 
@@ -108,11 +108,13 @@ export function hoseShapes(length: number, standard: boolean): Shape[] {
   const end = length * 5, wave = standard ? 20 : 10;
   const steps = Array.from({length:2*end/wave},(_,i) => ({to:[(i+1)*wave-end,0] as const,radius:wave === 20 ? 12 : 6,clockwise:i % 2 === 0}));
   const hose: Shape = {kind:"path",start:[-end,0],fill:"none",steps};
-  return standard ? [line([-end,-3],[-end,3]),line([end,-3],[end,3]),hose] : [hose];
+  const ends = standard ? [line([-end,-3],[-end,3]),line([end,-3],[end,3])] : [];
+  return [...ends,...only(["connected"],hose),...only(["disconnected"],dashed([-end,0],[end,0]))];
 }
 
 export const fittings = [
-  fitting("flexible-hose", "Flexible hose", "FH", hoseShapes(HOSE,false), hoseShapes(HOSE,true)),
+  fitting("flexible-hose", "Flexible hose", "FH", hoseShapes(HOSE,false), hoseShapes(HOSE,true), {
+    positions: [{ id: "connected", name: "Connected", role: "go" }, { id: "disconnected", name: "Not connected", role: "stop" }] }),
   hoseReel,
   fitting("pipe-cap", "Pipe cap", "PC", [line([-10, 0], [0, 0]), line([0, -8], [0, 8])],
     [line([-10,0],[-3,0]),{kind:"path",start:[-3,-7],closed:true,fill:"panel",steps:[{to:[-3,7],radius:10,clockwise:true}]}], {

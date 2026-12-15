@@ -72,6 +72,33 @@ test("drag and type the visible length of a hose, and start a pipe from its port
   assert.equal(await page.evaluate(() => window.fluiddraw.document().lines.length),2);
 });
 
+test("connect and disconnect a hose in one state with a double-click, the panel and the right-click menu",async t => {
+  const page = await open(t,{parts:[{id:"p",type:"pump",at:[0,0]},{id:"h",type:"flexible-hose",name:"FH-1",at:[120,0]},{id:"t",type:"tank",at:[260,-20]}],
+    lines:[{id:"s",from:{point:[-120,0],use:"supply"},to:{part:"p",port:"in"}},{id:"a",from:{part:"p",port:"out"},to:{part:"h",port:"in"}},
+      {id:"b",from:{part:"h",port:"out"},to:{part:"t",port:"left"}}],
+    states:[{id:"w",name:"Wash",set:{p:"running"}},{id:"n",name:"Stored",set:{}}]});
+  const dashed = count => page.waitForFunction(c => [...document.querySelectorAll('[data-part-id="h"] polyline[stroke-dasharray]')]
+    .filter(n => n.checkVisibility()).length === c,count,{timeout:3000}), set = state => page.evaluate(i => window.fluiddraw.states()[i].set.h,state);
+  const at = await page.evaluate(() => window.fluiddraw.toScreen([120,0]));
+  await page.getByRole("tab",{name:"Stored"}).click();
+  await dashed(0);
+  await page.waitForFunction(() => document.querySelectorAll(".flow-beads").length > 1);
+  await page.mouse.dblclick(...at);
+  await page.waitForFunction(() => window.fluiddraw.states()[1].set.h === "disconnected");
+  await dashed(1);
+  assert.notEqual(await set(0),"disconnected");
+  await page.waitForFunction(() => !document.querySelector(".flow-beads"));
+  await page.screenshot({path:".sbtmp/part-view/hose-stored.png"});
+  const panel = page.getByRole("group",{name:"Position in Stored"});
+  await panel.getByText("Connected",{exact:true}).click();
+  await page.waitForFunction(() => window.fluiddraw.states()[1].set.h !== "disconnected");
+  await dashed(0);
+  await page.mouse.click(...at,{button:"right"});
+  await page.screenshot({path:".sbtmp/part-view/hose-menu.png"});
+  await page.getByRole("menu").getByText("Not connected",{exact:true}).click();
+  await page.waitForFunction(() => window.fluiddraw.states()[1].set.h === "disconnected");
+});
+
 test("change a tank level at once when the state changes",async t => {
   const page = await open(t,{parts:[{id:"t",type:"tank",at:[0,0]}],
     states:[{id:"a",name:"Full",set:{},levels:{t:90}},{id:"b",name:"Empty",set:{},levels:{t:10}}]});
