@@ -8,7 +8,9 @@ import { linesAt, looseEnds, portIsFree } from "./connect";
 import { GRID, partBounds } from "./geometry";
 import { connectedLines, duplicatePartNames, findFluid } from "./names";
 import { partType } from "./parts";
-import { positionOf } from "./states";
+import { flowRateOf, positionOf } from "./states";
+import { flowOf } from "./flow";
+import { flowRates, rateText } from "./flow-rates";
 import { falseConnections } from "./check";
 import { closedBoundary, opposingCheck } from "./outlet";
 import { label, lineInfo, partInfo } from "./references";
@@ -20,7 +22,8 @@ import { builtInType, findLine, findPart } from "./model";
 
 export interface Problem {
   kind: "loose-end" | "isolated-part" | "open-port" | "duplicate-name" | "mixed-fluids" | "overlap"
-    | "child-content" | "false-connection" | "blocked-outlet" | "reversed-check" | "overpressure" | "unpaired-connector";
+    | "child-content" | "false-connection" | "blocked-outlet" | "reversed-check" | "overpressure" | "unpaired-connector"
+    | "flow-conflict" | "no-flow";
   severity: "warning" | "error";
   items: {id: string; name: string}[];
   state?: string;
@@ -37,7 +40,23 @@ function pressure(text: string, atmosphere: number) {
 }
 
 export function problems(file: Schematic): Problem[] {
-  return file.doc.parts.some(isUse) ? childProblems(file,inspect) : inspect(file,true,true);
+  const result = file.doc.parts.some(isUse) ? childProblems(file,inspect) : inspect(file,true,true);
+  for (const state of file.states) {
+    if (!state.flows && !file.states[0]?.flows) continue;
+    const flow = flowOf(file,state.id);
+    for (const {id,incoming,outgoing,unit} of flowRates(file,state.id,flow).conflicts) {
+      const part = findPart(file.doc,id);
+      const item = part ? partInfo(file,part) : {id,name:"junction "+id};
+      result.push({kind:"flow-conflict",severity:"warning",state:state.id,items:[item],
+        message:`In ${state.name}, the flow into ${item.name} is ${rateText(incoming,unit)} and the flow out is ${rateText(outgoing,unit)}.`});
+    }
+    for (const line of file.doc.lines) {
+      if (flow.lines[line.id] !== "none" || !flowRateOf(file.states,state.id,line.id)) continue;
+      result.push({kind:"no-flow",severity:"warning",state:state.id,items:[lineInfo(file,line)],
+        message:`In ${state.name}, pipe ${line.id} has a flow rate but carries no flow.`});
+    }
+  }
+  return result;
 }
 
 function inspect(file: Schematic, geometry: boolean, flow: boolean): Problem[] {

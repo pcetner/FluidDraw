@@ -1,4 +1,6 @@
-import { labelFactor } from "./options";
+import { animationFactor, labelFactor } from "./options";
+import { rateUnits, type PageRates } from "./flow-actions";
+import { flowLabels, type FlowLabel } from "../core/flow-labels";
 // Draws the document. A drag preview is a document too, so the preview and
 // the committed drawing use this one function.
 
@@ -78,6 +80,7 @@ export interface Scene {
   readonly fluids?: readonly Fluid[];
   /** The flow of each pipe in the state on the screen. Without it, the drawing shows no flow. */
   readonly flow?: FlowResult | null;
+  readonly rates?: PageRates;
   /** Changes when another drawing opens. The names then forget the sides that they had. */
   readonly drawing?: number;
 }
@@ -102,6 +105,7 @@ interface Memory {
   readonly lines: Map<string, LineNode>;
   readonly pen: Pen;
   labels?: { readonly key: readonly unknown[]; readonly list: Label[] };
+  rates?: { labels: Label[]; rates: PageRates; units: string; list: FlowLabel[] };
 }
 const memories = new WeakMap<SVGGElement, Memory>();
 function memoryOf(layer: SVGGElement, drawing: number | undefined): Memory {
@@ -141,24 +145,30 @@ function flowNumber(flow: FlowResult | null | undefined): number {
   return n;
 }
 /** A moving element that is new starts at the time of the page, so all pipes move together. */
-const flowTime = (): string => `${-(performance.now() % FLOW_MS)}ms`;
+function flowTime(speed = 1, motion = animationFactor()) {
+  const duration = FLOW_MS * motion / speed;
+  return duration ? `${-(performance.now() % duration)}ms` : "0ms";
+}
 
 interface LineNode { readonly key: string; readonly nodes: readonly SVGElement[]; classes: string }
 /** A pipe with its flow marks. The elements stay until the pipe, its flow, or its color changes. */
-function drawLine(known: Map<string, LineNode>, scene: Scene, line: Line, targets: ReadonlySet<string>): readonly SVGElement[] {
+function drawLine(known: Map<string, LineNode>, scene: Scene, line: Line, targets: ReadonlySet<string>, motion: number): readonly SVGElement[] {
   const {points: route, straights} = drawnLine(scene.doc,line);
   if (route.length < 2) return [];
   const direction = scene.flow?.lines[line.id], quiet = "var(--control)";
   const colour = direction === "none" ? quiet : fluidColour(findFluid(scene.fluids ?? [],line.fluid));
   const size = direction ? arrowSize(scene.view.scale) : 0, points = pointList(route);
-  const key = [points,direction,size,colour,line.fluid].join("|");
+  const rate = direction && scene.rates?.rates[line.id];
+  const speed = rate ? .3 + 1.7 * (rate / scene.rates!.largest) : 1;
+  const key = [points,direction,size,colour,line.fluid,speed,motion].join("|");
   let drawn = known.get(line.id);
   if (drawn?.key !== key) {
     const nodes: SVGElement[] = [svg("polyline",{points,"data-line-id":line.id,"stroke-width":2,...(line.fluid && {"data-fluid":line.fluid}),...flowLine(direction,quiet)})];
     const arrows = flowArrows(straights,direction,size);
     if (arrows.length) {
       const beads = svg("polyline",{points:pointList(alongFlow(route,direction)),class:"flow-beads"});
-      beads.style.setProperty("--flow-time",flowTime());
+      beads.style.setProperty("--flow-speed",String(speed));
+      beads.style.setProperty("--flow-time",flowTime(speed,motion));
       nodes.push(beads,...arrows.map(arrow => svg("polygon",{points:pointList(arrow),class:"flow-arrow"})));
     }
     if (colour) for (const node of nodes) node.style.setProperty("--wire",colour);
@@ -314,7 +324,8 @@ export function render(layers: Layers, scene: Scene): Label[] {
   const targetLines = new Set(overlay.targetLines);
   const memory = memoryOf(layers.marks,scene.drawing), {pen} = memory;
   pen.start();
-  const lineNodes = doc.lines.flatMap(line => drawLine(memory.lines,scene,line,targetLines));
+  const animation = scene.flow ? animationFactor() : 1;
+  const lineNodes = doc.lines.flatMap(line => drawLine(memory.lines,scene,line,targetLines,animation));
   if (memory.lines.size > doc.lines.length) {
     const kept = new Set(doc.lines.map(line => line.id));
     for (const id of memory.lines.keys()) if (!kept.has(id)) memory.lines.delete(id);
@@ -402,6 +413,18 @@ export function render(layers: Layers, scene: Scene): Label[] {
       "font-size": change ? changeFont : nameFont, "stroke-width": (change ? 4 : 3) * px,
       class: change ? "differ-label" : classes("name-label", scene.revision?.colors.get(label.part), selection.has(label.part) && "selected", scene.hover === label.part && "hover", differing.has(label.part) && "differs", scene.found?.marks.has(label.part) && "found"),
     }, label.text));
+  }
+  if (scene.rates) {
+    const units = rateUnits();
+    if (memory.rates?.labels !== labels || memory.rates.rates !== scene.rates || memory.rates.units !== units)
+      memory.rates = {labels,rates:scene.rates,units,list:flowLabels(doc,scene.rates.entered,labels,nameFont,units,textWidth)};
+    for (const {line,text,box} of memory.rates.list) {
+      marks.push(pen.draw("text",{
+        x:(box.x0+box.x1)/2,y:(box.y0+box.y1)/2,dy:"0.36em","text-anchor":"middle",
+        "font-size":nameFont,"stroke-width":3*px,"data-line-id":line,
+        class:classes("name-label flow-rate-label",scene.revision?.colors.get(line),selection.has(line) && "selected"),
+      },text));
+    }
   }
   for (const junction of doc.junctions) {
     const lines = linesAt(doc, { junction: junction.id });

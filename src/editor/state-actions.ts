@@ -10,7 +10,7 @@ import { partLabel } from "../core/names";
 import { findPosition, normalPositionsOf, partType, positionsOf } from "../core/parts";
 import type { Drawing, NameProblem, State } from "../core/states";
 import {
-  addState, canMoveState, compareStates, copyName, defaultState, deleteState, duplicateState, findState, followDefault,
+  addState, canMoveState, compareFlowRates, compareStates, copyName, defaultState, deleteState, duplicateState, findState, followDefault,
   isDefaultState, moveState, nameProblem, nextStateName, positionOf, renameState, restoreState, setPosition, statesThatFollow,
 } from "../core/states";
 import type { App } from "./app";
@@ -413,6 +413,7 @@ export interface Comparison {
   readonly from: State;
   readonly to: State;
   readonly differences: readonly Difference[];
+  readonly rates: ReturnType<typeof compareFlowRates>;
 }
 
 
@@ -423,6 +424,7 @@ export function comparison(app: App, parts: readonly Part[] = app.doc.parts, doc
   const byId = new Map(parts.map((part) => [part.id, part]));
   return {
     from, to,
+    rates: compareFlowRates(app.states,from.id,to.id),
     differences: compareStates(app.states, from.id, to.id, parts, doc).map((change) => {
       const part = byId.get(change.part)!;
       const label = `${word(doc, part.type, change.from)} → ${word(doc, part.type, change.to)}`;

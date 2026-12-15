@@ -11,8 +11,8 @@ const use = choice(["holds-water", "washed"]);
 export const tankSchema = object({ width: number, height: number, shape: choice(Object.keys(tankLooks) as TankGeometry["shape"][]),
   useLook:optional(boolean), doubleWall:optional(boolean), capacity:optional({...string, json:{...string.json,
     description:`Give a volume in ${unitsFor("capacity").map(u => u.id).join(", ")}. A bare number uses US gallons.`}}), showCapacity:optional(boolean),
-  holdsLiquid:optional({...boolean, json:{...boolean.json, description:"False for a vessel that drains at once."}}),
-  use: optional({...use, json:{...use.json, description:"An earlier form of holdsLiquid. Read only."}}), ports: array(object({ name: string, side: choice(sides), place: number })) });
+  holdsLiquid:optional({...boolean, json:{...boolean.json, description:"False if it drains at once."}}),
+  use: optional({...use, json:{deprecated:true}}), ports: array(object({ name: string, side: choice(sides), place: number })) });
 export const defaultTank: TankGeometry = { width: 6, height: 8, shape: "vertical",
   ports: sides.map(side => ({ name: side, side, place: 0 })) };
 

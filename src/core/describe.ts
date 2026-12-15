@@ -10,7 +10,8 @@ import { linesAt, sameEnd } from "./connect";
 import { findFluid, partLabel, partNames } from "./names";
 import { endName } from "./references";
 import { allTypes, partType } from "./parts";
-import { compareStates, defaultState, levelsIn, positionOf } from "./states";
+import { compareStates, defaultState, flowRateOf, levelsIn, positionOf } from "./states";
+import { flowRates, rateText } from "./flow-rates";
 import { duration } from "./levels";
 import { controls, partOptions } from "./part-types/fields";
 import { fieldLabel, LINE_FIELDS, partFields } from "./values";
@@ -119,9 +120,13 @@ export function describe(file: Schematic, scope=""): string {
       out.push(`  ${pos === "open" ? "Open" : "Closed"} valves: ${valves.map((p) => name(p.id)).join(", ") || "none"}.`);
     }
     if (labels) {
-      const {lines}=flowOf(file,state.id), idle:string[]=[], uncertain:string[]=[];
-      out.push("  Flow comes from the pumps, valves, tanks and supplies in this state. No amounts are calculated.");
+      const flow=flowOf(file,state.id), {lines}=flow, idle:string[]=[], uncertain:string[]=[];
+      const known = state.flows || base.flows ? flowRates(file,state.id,flow) : undefined;
+      out.push("  Flow comes from the pumps, valves, tanks and supplies in this state.");
       for (const {id,from,to} of labels) {
+        const rate = known && flowRateOf(states,state.id,id);
+        if (rate) out.push(`  The entered flow rate of pipe ${id} is ${rate}.`);
+        else if (known?.rates[id]) out.push(`  The calculated flow rate of pipe ${id} is ${rateText(known.rates[id],known.units[id]!)}.`);
         const direction=lines[id];
         if (direction==="none") idle.push(id);
         else if (direction==="uncertain") uncertain.push(id);

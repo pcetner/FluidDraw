@@ -8,7 +8,7 @@ import { fluidColor, partNames } from "../names";
 import { findPosition, findStyle, partType } from "../parts";
 import { stateRef } from "../references";
 import { revisionCopy, revisionDamaged, revisions, withoutHistory } from "../revision";
-import { compareStates, positionOf } from "../states";
+import { compareFlowRates, compareStates, positionOf } from "../states";
 import { palette, renderSvg, symbolElements } from "../svg";
 import type { DisplayChoice } from "../units";
 import { PdfDocument } from "./pdf-document";
@@ -43,6 +43,7 @@ function differences(file:Schematic,from:string,to:string,prefix=""): string[] {
     const p=file.doc.parts.find(p=>p.id===c.part)!;
     return prefix+names.get(c.part)+" "+(findPosition(p.type,c.to,file.doc)?.name ?? c.to).toLowerCase();
   });
+  for (const rate of compareFlowRates(file.states,from,to)) changes.push(prefix+"Pipe "+rate.line+" "+rate.to);
   for (const use of file.doc.parts.filter(isUse)) {
     const a=childState(use,from), b=childState(use,to), copy=use[childLink].copy;
     if (a===b) continue;

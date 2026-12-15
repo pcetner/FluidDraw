@@ -39,7 +39,7 @@ type VolumeUnit = keyof typeof litres;
 export const litresPerSecond = {gpm:gallon/60, gph:gallon/3600, "L/min":1/60, "L/s":1, "L/h":1/3600, gpd:gallon/86400, MGD:1e6*gallon/86400, "m³/d":1000/86400,
   "m³/h":1000/3600, "m³/s":1000, "m³/min":1000/60, "mL/min":.001/60, "mL/s":.001,
   cfm:cubes["ft³"]/60, "ft³/s":cubes["ft³"], scfm:cubes["ft³"]/60, "std L/min":1/60};
-type FlowUnit = keyof typeof litresPerSecond;
+export type FlowUnit = keyof typeof litresPerSecond;
 export type UnitId = LengthUnit | PressureUnit | VolumeUnit | FlowUnit | "DN" | "NPS" | "mesh" | "°F" | "°C" | "%" | "µS/cm" | "mS/cm";
 
 export interface UnitValue {
@@ -374,6 +374,29 @@ function capacityNumber(text: string): UnitResult<number> {
   if (!/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(text))
     return problem("Separate thousands with commas and decimals with a period.");
   return scalar(text.replaceAll(",",""));
+}
+
+/** State rates keep the typed value and use liters per second for conservation. */
+export function parseFlowRate(text: unknown, currentUnit?: UnitId) {
+  if (typeof text !== "string" || text.includes("[")) return problem("Enter a flow rate with a unit, such as 20 gpm.");
+  const parsed = readValue(text,"flow",currentUnit);
+  const positive = "Use a flow rate greater than zero.";
+  if (!parsed.ok) {
+    const bare = numericValue(text);
+    return problem(text.trimStart().startsWith("-") || bare.ok && bare.value <= 0 ? positive : parsed.reason);
+  }
+  const number = numericValue(parsed.value.value);
+  if (!number.ok) return number;
+  const unit = parsed.value.unit as FlowUnit, rate = number.value * litresPerSecond[unit];
+  if (rate <= 0) return problem(positive);
+  if (!Number.isFinite(rate)) return problem("Use a smaller flow rate.");
+  return good({...parsed.value,unit,rate});
+}
+
+export function readFlowRate(text: unknown) {
+  const parsed = parseFlowRate(text);
+  if (!parsed.ok) throw new Error(parsed.reason);
+  return parsed.value;
 }
 
 export function readCapacity(text: string): UnitValue {

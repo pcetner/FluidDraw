@@ -8,7 +8,8 @@ import { keyHint, options } from "./options";
 
 import { partType } from "../core/parts";
 import type { Drawing } from "../core/states";
-import { compareStates, findState } from "../core/states";
+import { compareFlowRates, compareStates, findState } from "../core/states";
+import { drawnLine } from "../core/crossings";
 import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
 import { button, byId, element, focusIn } from "./dom";
@@ -21,7 +22,7 @@ import {
   NAME_MESSAGES, addNewState, cleanName, compareFrom, comparison, endCompare, rename, selectedParts, showNumber, startCompare,
   swapCompare, switchPositions, tabs,
 } from "./state-actions";
-import { symbol } from "./symbol";
+import { pointList, svg, symbol } from "./symbol";
 
 const UNDO_MS = 15_000;
 /** The longest name that the name field takes. The file allows more. */
@@ -288,6 +289,14 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
     if (before.stateId === app.stateId) return;
     outlines.replaceChildren();
     if (!findState(app.states, before.stateId)) return;
+    for (const {line} of compareFlowRates(app.states,before.stateId,app.stateId)) {
+      const pipe = app.canvasDoc.lines.find(l => l.id === line);
+      if (!pipe) continue;
+      const points = pointList(drawnLine(app.canvasDoc,pipe).points);
+      const outline = svg("g",{class:"symbol"},[svg("polyline",{points})]);
+      outline.addEventListener("animationend",() => outline.remove());
+      outlines.append(outline);
+    }
     const byPart = new Map(app.canvasDoc.parts.map((part) => [part.id, part]));
     const sections = new Set<string>();
     for (const change of compareStates(app.states, before.stateId, app.stateId, app.doc.parts, app.doc)) {

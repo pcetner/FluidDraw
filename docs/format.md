@@ -13,7 +13,7 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Junction | id, at |
 | Line | id, from, to, bends, fluid, size, material, pressure, pressureRating, length |
 | End alternatives | part, port, junction, point, parentPort, use |
-| State | id, name, set, levels |
+| State | id, name, set, levels, flows |
 | Library | types, symbols, naming |
 | Naming | style, letters, area |
 | Value entry | value, marks |
@@ -141,6 +141,10 @@ This edit adds a pump and connects its outlet to a tank.
 ```
 
 ### States and values
+
+A state can store `flows` by line identifier, for example `"flows":{"l1":"20 gpm"}`. Each value is a positive number with a pump flow unit, such as gpm, L/min or m³/h. A missing entry follows the default state. A split keeps the rate on the piece with the original identifier. Deleting a pipe removes its entries.
+
+Use `{"op":"set_flow_rate","state":"Wash","line":"l1","rate":"20 gpm"}` to set the rate or supply `null` to clear it. The drawing labels entered rates on flowing pipes. Where one flowing pipe at a junction or open path has an unknown rate, FluidDraw calculates it from the other rates. Calculated rates affect animation and stay out of the file.
 
 A state can store `levels` by tank identifier. A number from 0 to 100 measures the percentage of the inside height. For example, `"levels":{"reject":{"from":90,"to":10,"seconds":10}}` drains the Reject tank for ten seconds and holds it at 10%. Seconds must be greater than zero. A missing entry follows the default state. When neither state sets a level, the tank keeps its usual symbol. Washed tanks also accept a level. The tint uses the most frequent connected liquid, or the water color if no liquid is set. Air and nitrogen do not count as liquids. Tank levels do not affect flow.
 

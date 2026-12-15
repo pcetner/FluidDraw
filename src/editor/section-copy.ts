@@ -76,7 +76,9 @@ export function pasteSection(app: App) {
     for (const id of section.members) if (from?.set[id]) set[ids.get(id)!] = from.set[id]!;
     const levels = {...s.levels};
     for (const id of section.members) { const level = from && levelEntry(from.levels,id); if (level !== undefined) levels[ids.get(id)!] = level; }
-    return {...s,set,...(Object.keys(levels).length && {levels})};
+    const flows = {...s.flows};
+    for (const [id,rate] of Object.entries(from?.flows ?? {})) if (ids.has(id)) flows[ids.get(id)!] = rate;
+    return {...s,set,...(Object.keys(levels).length && {levels}),...(Object.keys(flows).length && {flows})};
   });
   app.commitDrawing({doc,states},[copy.id]);
   return true;

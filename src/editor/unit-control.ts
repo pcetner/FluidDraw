@@ -7,7 +7,8 @@ let nextId = 0;
 
 /** The field keeps its draft until the drawing accepts the number and unit together. */
 export function unitControl(kind: ValueKind, label: string, initial: UnitValue | undefined, atmosphere: number,
-  save: (value: UnitValue | undefined) => string | undefined) {
+  save: (value: UnitValue | undefined) => string | undefined,
+  parse = (text: string, unit: UnitId) => readValue(text,kind,unit,atmosphere)) {
   const node = element("div", "unit-control"), pair = element("div", "value-pair unit-pair");
   node.dataset.unitSystem = options.get().units;
   const field = element("input", "field"), select = element("select", "field");
@@ -73,7 +74,7 @@ export function unitControl(kind: ValueKind, label: string, initial: UnitValue |
     if (!dirty) return true;
     const id = select.value as UnitId;
     if (!typed().trim()) return accept(undefined, id);
-    const parsed = readValue(typed(), kind, id, atmosphere);
+    const parsed = parse(typed(),id);
     if (!parsed.ok) { feedback(parsed.reason); return false; }
     if (typed().includes("[")) { feedback("Enter only the number and its unit here."); return false; }
     return accept(parsed.value, parsed.value.unit);

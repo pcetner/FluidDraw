@@ -14,7 +14,7 @@ import type { End, Line } from "./model";
 import { findJunction, findLine, findPart, isPortEnd } from "./model";
 import { lineName, partLabel, partNames } from "./names";
 import { allTypes, findPosition, partType, styles } from "./parts";
-import { levelEntry, levelOf, positionOf } from "./states";
+import { flowEntry, flowRateOf, levelEntry, levelOf, positionOf } from "./states";
 import { levelText } from "./levels";
 
 export interface ChangeRow {
@@ -141,6 +141,17 @@ function describe(d: Difference, before: Schematic, after: Schematic, joined?: L
     return row(`Moved the text in ${subject} from ${words(String(d.before ?? "top-left"))} to ${words(String(d.after ?? "top-left"))}.`);
   if (d.entity === "note" && field === "noOutline")
     return row(d.after ? `Removed the outline from ${subject}.` : `Restored the outline of ${subject}.`);
+  if (d.entity === "state" && field.startsWith("flow rate of ")) {
+    const id = field.slice("flow rate of ".length), subject = `the flow rate of pipe ${id} in ${d.name}`;
+    const old = flowRateOf(before.states,d.id,id), next = flowRateOf(after.states,d.id,id);
+    let text: string;
+    if (d.after === undefined && d.id !== after.states[0]!.id && flowEntry(before.states.find(s => s.id === d.id)?.flows,id))
+      text = `Set pipe ${id} in ${d.name} to follow the flow rate in ${after.states[0]!.name}.`;
+    else if (next === undefined) text = `Cleared ${subject}.`;
+    else if (!old || old === next) text = `Set ${subject} to ${next}.`;
+    else text = `Changed ${subject} from ${old} to ${next}.`;
+    return {difference:d,item:id,text};
+  }
   if (d.entity === "state" && field.startsWith("level of ")) {
     const id = field.slice("level of ".length), name = partNames(after.doc,after).get(id) ?? id;
     const subject = `the level of ${name} in ${d.name}`;
@@ -286,6 +297,10 @@ export function changeRows(before: Schematic, after: Schematic, options: { moved
     if (d.entity === "line" && lineOwners.has(d.id) && (d.kind === "removed" || routeField(d.field))) continue;
     if (d.entity === "line" && d.field === "bends" && !options.moved && followsMovedPart(before, after, d.id)) continue;
     if (options.moved === false && d.entity === "part" && d.field === "at") continue;
+    if (d.entity === "state" && d.field?.startsWith("flow rate of ")) {
+      const id = d.field.slice("flow rate of ".length);
+      if (options.state || !findLine(before.doc,id) || !findLine(after.doc,id)) continue;
+    }
     if (d.entity === "state" && d.field?.startsWith("level of ")) {
       const id = d.field.slice("level of ".length);
       if (options.state || !findPart(before.doc,id) || !findPart(after.doc,id)) continue;
@@ -309,6 +324,12 @@ export function changeRows(before: Schematic, after: Schematic, options: { moved
   }
   if (options.state) {
     const state = after.states.find(s => s.id === options.state);
+    if (state && before.states.some(s => s.id === state.id) && [...before.states,...after.states].some(s => s.flows)) {
+      for (const {id} of after.doc.lines) {
+        const a = flowRateOf(before.states,state.id,id), b = flowRateOf(after.states,state.id,id);
+        if (a !== b && findLine(before.doc,id)) add({entity:"state",kind:"changed",id:state.id,name:state.name,field:"flow rate of "+id,before:a,after:b});
+      }
+    }
     if (state && before.states.some(s => s.id === state.id)) for (const part of after.doc.parts) {
       const old = findPart(before.doc, part.id);
       if (!old) continue;

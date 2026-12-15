@@ -10,6 +10,11 @@ import { noteBounds } from "../core/notes";
 import { replaceLine } from "../core/edit";
 import { controls, partOptions } from "../core/part-types/fields";
 import { withEndUse } from "../core/values";
+import { flowEntry, flowRateOf, setFlowRate } from "../core/states";
+import { rateText } from "../core/flow-rates";
+import { DEFAULT_ATMOSPHERE_PSIA, parseFlowRate, readFlowRate, writeValue } from "../core/units";
+import { pageRates, rateUnits } from "./flow-actions";
+import { unitControl } from "./unit-control";
 import { keepPropertyControl, levelFields, noteProperties, partProperties } from "./drawing-properties-ui";
 import { selectedUse } from "./child-actions";
 import { parentPortField } from "./child-ui";
@@ -233,6 +238,37 @@ export function installSide(app: App, host: SideHost): void {
     return row;
   }
 
+  function pipeRate(id: string) {
+    const known = pageRates(app.file(),app.stateId);
+    return {own:flowEntry(app.state.flows,id),rate:flowRateOf(app.states,app.stateId,id),
+      calculated:known?.rates[id],unit:known?.units[id],display:rateUnits()};
+  }
+
+  function rateField(id: string) {
+    const {own,rate,calculated,unit,display} = pipeRate(id), state = app.state, loads = app.loads;
+    const title = "Flow rate in "+state.name, label = element("label","lab",title);
+    const save = (value?: string) => {
+      if (loads !== app.loads || state.id !== app.stateId || !findLine(app.doc,id)) return "Select the pipe again.";
+      if (value === undefined && !flowEntry(app.state.flows,id) && flowEntry(app.states[0]?.flows,id))
+        return `Remove the inherited rate in ${app.states[0]!.name}.`;
+      app.commitStates(setFlowRate(app.states,state.id,id,value));
+    };
+    const control = unitControl("flow",title,rate ? readFlowRate(rate) : undefined,DEFAULT_ATMOSPHERE_PSIA,
+      value => save(value && writeValue(value)),parseFlowRate);
+    label.htmlFor = control.field.id;
+    const remove = button("link","Remove flow rate");
+    remove.disabled = !own;
+    remove.addEventListener("click",() => save());
+    const box = section(label,control.node);
+    box.className = "drawing-properties";
+    box.dataset.owner = JSON.stringify(["rate",loads,id,state.id,state.name]);
+    if (!own && rate) box.append(element("p","note","Same as "+app.states[0]!.name));
+    if (!rate && calculated && unit)
+      box.append(element("p","note",`Calculated from the other pipes: ${rateText(calculated,unit,display)}.`));
+    box.append(remove);
+    return box;
+  }
+
   function fillPanel(model: Panel): void {
     const clear = (): void => app.select([]);
     const scroll = element("div", "scroll");
@@ -336,7 +372,7 @@ export function installSide(app: App, host: SideHost): void {
           },
         }));
         scroll.append(section(label, choice, element("p", "note", "The parts on the line take the first letter of their names from the fluid.")));
-        scroll.append(values.node, section(element("h4", "", "Ends"), rows(...model.ends.map(endRow))));
+        scroll.append(rateField(lineId),values.node, section(element("h4", "", "Ends"), rows(...model.ends.map(endRow))));
         for (const which of ["from","to"] as const) {
           const end=model.line[which];
           if (!("point" in end)) continue;
@@ -393,12 +429,20 @@ export function installSide(app: App, host: SideHost): void {
   }
 
   function fillCompare(model: Comparison): void {
-    const count = model.differences.length;
-    const title = count === 0 ? "No part changes" : `${count} ${count === 1 ? "part changes" : "parts change"}`;
+    const count = model.differences.length + model.rates.length;
+    const title = model.rates.length ? `${count} ${count === 1 ? "change" : "changes"}`
+      : count === 0 ? "No part changes" : `${count} ${count === 1 ? "part changes" : "parts change"}`;
     const scroll = element("div", "scroll");
     side.append(head(title, `${model.from.name} to ${model.to.name}`, "Stop the comparison (Esc)", () => { endCompare(app); }), scroll);
     if (count === 0) { scroll.append(section(element("p", "second", "The two system states are the same."))); return; }
-    scroll.append(section(rows(...model.differences.map((difference) => {
+    if (model.rates.length) scroll.append(section(element("h4","","Flow rates"),rows(...model.rates.map(({line,from,to}) => {
+      const node = button("","","Show this pipe in the middle of the drawing and select it");
+      node.dataset.key = "change "+line;
+      node.append(element("span","name","Pipe "+line),element("span","end",from+" to "+to));
+      node.addEventListener("click",() => showItem(app,host.page,line));
+      return node;
+    }))));
+    if (model.differences.length) scroll.append(section(rows(...model.differences.map((difference) => {
       const node = button("", "", "Show this part in the middle of the drawing and select it");
       const id = difference.part.id;
       node.dataset.key = `change ${id}`;
@@ -446,8 +490,8 @@ export function installSide(app: App, host: SideHost): void {
     const details = model?.kind === "section" ? app.doc : undefined;
     const sectionChanged = sectionDoc !== details;
     const next = JSON.stringify(compared
-      ? ["compare", compared.from.name, compared.to.name, compared.differences.map((d) => [d.part.id, d.text])]
-      : [details ? model?.kind : model, details ? undefined : app.doc.sections, tankView, levels, options.get().bindings, model?.kind==="line" ? [model.line.from,model.line.to] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.visibleLength,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
+      ? ["compare", compared.from.name, compared.to.name, compared.rates, compared.differences.map((d) => [d.part.id, d.text])]
+      : [details ? model?.kind : model, details ? undefined : app.doc.sections, tankView, levels, options.get().bindings, model?.kind==="line" ? [model.line.from,model.line.to,pipeRate(model.line.id)] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.visibleLength,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
         field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
         : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
     if (next !== key || sectionChanged) {

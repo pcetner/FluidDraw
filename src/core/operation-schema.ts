@@ -11,12 +11,21 @@ import type { Shape, Vec } from "./model";
 import { readOwnType } from "./read-library";
 import { partOptions } from "./part-types/fields";
 import { LINE_FIELDS, PART_FIELDS } from "./values";
-import { unitsFor } from "./units";
+import { readFlowRate, unitsFor } from "./units";
 import { array, boolean, choice, fail, nil, number, object, oneOf, optional, record, requiredText, string } from "./schema";
 import type { Input, Schema } from "./schema";
 
 const ref = string, angle = choice(ANGLES);
 const percent = {type:"number",minimum:0,maximum:100};
+const rate: Schema<string | null> = {
+  json:{type:["string","null"],description:"A positive flow rate with a unit, such as 20 gpm."},
+  read(value,where) {
+    if (value === null) return null;
+    const text = string.read(value,where);
+    readFlowRate(text);
+    return text;
+  },
+};
 const level = {json:{oneOf:[percent,{type:"object",properties:{from:percent,to:percent,seconds:{type:"number",exclusiveMinimum:0}},
   required:["from","to","seconds"],additionalProperties:false},{type:"null"}]},read:(v:unknown) => v === null ? null : readLevel(v)};
 // References resolve against the root of edit_schematic's inputSchema.
@@ -67,7 +76,7 @@ const partFields = fields(PART_FIELDS);
 const sizes = choice(["normal","small","smallest"]);
 const symbolSize = optional({...sizes, json:{...sizes.json, description:"Pressure gauges accept normal and small. Ball valves also accept smallest."}});
 const settings = {mirrored:optional(boolean), tank: optional(tankSchema), symbolSize, connectorName: optional(string),
-  visibleLength: optional({...number, json:{...number.json, description:"The length of a flexible hose on the drawing: an even number of grid steps from 2 to 200."}})};
+  visibleLength: optional({...number, json:{...number.json, description:"Hoses only: even, 2 to 200 grid steps."}})};
 const partTypeId = defined("partType", textField({examples: partTypes.map(t => t.type)}));
 const part = {...settings, type: partTypeId, angle: optional(angle), name: optional(partName)};
 /** Reuse fields in open operation alternatives and in closed nested records. */
@@ -192,6 +201,7 @@ const specs = {
   delete_state: op("delete_state", {state: ref}),
   set_position: op("set_position", {state: ref, part: ref, position: nullableText(string)}),
   set_level: op("set_level", {state:ref,part:ref,level}),
+  set_flow_rate: op("set_flow_rate", {state:ref,line:ref,rate}),
   set_title: op("set_title", {title: titleField}),
 };
 

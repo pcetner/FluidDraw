@@ -60,8 +60,8 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
         fields(item, old, next, "position of ");
         continue;
       }
-      if (!prefix && key === "levels" && item.entity === "state") {
-        fields(item,old ?? {},next ?? {},"level of ");
+      if (!prefix && (key === "levels" || key === "flows") && item.entity === "state") {
+        fields(item,old ?? {},next ?? {},key === "levels" ? "level of " : "flow rate of ");
         continue;
       }
       if (item.entity === "part" && key === "tank" && builtInType(String(first.type),before.doc) === "tank" && builtInType(String(last.type),after.doc) === "tank") {
@@ -151,6 +151,11 @@ export function diffText(list: readonly Difference[]): string {
     if (d.entity==="part" && d.field==="revision") return `Changed ${d.name} from revision ${d.before} to revision ${d.after}.`;
     const subject = d.name + (d.id ? ` (${d.id})` : "");
     if (!d.field) return `${subject} was ${d.kind}.`;
+    if (d.entity === "state" && d.field.startsWith("flow rate of ")) {
+      if (d.after === undefined) return `Cleared the ${d.field} in ${d.name}.`;
+      if (d.before === undefined) return `Set the ${d.field} in ${d.name} to ${d.after}.`;
+      return `Changed the ${d.field} in ${d.name} from ${d.before} to ${d.after}.`;
+    }
     if (d.entity === "state" && d.field.startsWith("level of ")) {
       if (d.after === undefined) return `Cleared the ${d.field} in ${d.name}.`;
       if (d.before === undefined) return `Set the ${d.field} in ${d.name} to ${levelText(d.after as Level)}.`;

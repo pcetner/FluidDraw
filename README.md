@@ -42,7 +42,7 @@ Parts can omit `at`. FluidDraw places them around parts that already have positi
 
 Choose **New symbol** at the bottom of the parts library, or select a part and choose **Edit symbol**. Draw the outline, place the ports on the border, and use **Connected inside to** to set the fluid paths. **Save symbol** applies the changes in one drawing undo step. Select **Keep in my symbols** before saving to reuse the type in another drawing in this browser.
 
-Choose **Flow** beside the zoom buttons, or press W, to see which pipes carry flow in the open state. Arrows show the direction, and pipes without flow are faint. The flow comes from the pumps, valves, tanks, and supplies. FluidDraw does not calculate amounts. If a pipe starts or ends at a source or a drain outside the drawing, select the pipe and mark that end as a supply or a drain.
+Choose **Flow** beside the zoom buttons, or press W, to see which pipes carry flow in the open state. Arrows show the direction, and pipes without flow are faint. The flow comes from the pumps, valves, tanks, and supplies. Select a pipe to enter its flow rate for this state. The drawing labels the rate when the pipe flows. FluidDraw calculates missing rates where the other pipes determine them and moves the beads faster on pipes with higher rates. If a pipe starts or ends at a source or a drain outside the drawing, select the pipe and mark that end as a supply or a drain.
 
 Choose **Revisions** in the top bar. Edit the change list and choose **Save revision**, or press Ctrl+Alt+S. **Compare** shows changes on the drawing and in the file text. Choose **Done** to return to the drawing. **Open as a copy** starts a separate drawing from a saved revision.
 

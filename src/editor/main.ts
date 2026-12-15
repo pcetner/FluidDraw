@@ -7,7 +7,7 @@ import { connectorPartners } from "../core/part-settings";
 import { showItem } from "./actions";
 import { write } from "../core/file";
 import type { Document, Vec } from "../core/model";
-import { pageFlow } from "./flow-actions";
+import { pageFlow, pageRates } from "./flow-actions";
 import { findState, levelEntry, levelsIn } from "../core/states";
 import { isSectionBox, sectionSource } from "../core/section";
 import { partNames } from "../core/names";
@@ -80,6 +80,7 @@ app.draw(() => {
     // The flow is that of the committed drawing, so a drag does not calculate it again.
     // Compare and Find make most of the drawing faint, so they show no flow.
     flow: app.showFlow && !review && !app.compare && !app.found ? pageFlow(app) : null,
+    rates: app.childPath.length ? undefined : pageRates(shown ?? app.file(),state),
     fluids: review ? [] : app.fluids, drawing: app.loads,
   });
 });

@@ -2,7 +2,9 @@ import { fold, sectionLayout, isSectionBox } from "./section";
 import { boxDrawing, openOutline } from "./section-drawing";
 import { drawNote, drawingTextWidth } from "./notes";
 import { childLink } from "./model";
-import type { FlowResult } from "./flow";
+import { flowOf, type FlowResult } from "./flow";
+import { flowRates } from "./flow-rates";
+import { flowLabels } from "./flow-labels";
 import { drawnLine } from "./crossings";
 import { alongFlow, arrowSize, flowArrows, flowLine } from "./flow-marks";
 import { childOrigin, childState, childType, isUse, parentPorts } from "./child";
@@ -153,7 +155,11 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     nodes.push(element("g", {"data-part-path":path,transform: `translate(${part.at.join(" ")}) rotate(${part.angle})`, stroke: color("ink"), "stroke-width": 1.8}, shapes.join("")));
     if ((placed?.set || levelEntry(state.levels,part.id) !== undefined || info && info.section.members.some(id => Object.hasOwn(state.set,id) || levelEntry(state.levels,id) !== undefined)) && state !== file.states[0]) marks.push(dot([b.x1+3, b.y0-3], 3, color("ink-2"), color("paper"), 1.5));
   }
-  for (const {text, box, kind} of drawingLabels(doc,wanted,file.style,size,units)) {
+  const labels = drawingLabels(doc,wanted,file.style,size,units);
+  const rates = !inside && (state.flows || file.states[0]?.flows)
+    ? flowRates(file,state.id,flow ?? flowOf(file,state.id)) : undefined;
+  const pipes = rates ? flowLabels(doc,rates.entered,labels,size,units).map(l => ({...l,kind:"rate"})) : [];
+  for (const {text, box, kind} of [...labels,...pipes]) {
     points.push([box.x0, box.y0], [box.x1, box.y1]);
     marks.push(element("text", {x: (box.x0+box.x1)/2, y: (box.y0+box.y1)/2, dy: "0.36em", "text-anchor": "middle",
       ...(kind === "capacity" && {textLength:box.x1-box.x0,lengthAdjust:"spacingAndGlyphs"}),

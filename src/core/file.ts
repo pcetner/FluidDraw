@@ -44,7 +44,7 @@ import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
 import type { Field, ValueEntry, Values } from "./values";
 import { addMark, atmospherePsia, fields, LINE_FIELDS, marksOf, partFields, PART_FIELDS, setAtmosphere, valueEntry } from "./values";
 import { checkRevisionBlocks, isRevision } from "./revision";
-import { DEFAULT_ATMOSPHERE_PSIA, readValue } from "./units";
+import { DEFAULT_ATMOSPHERE_PSIA, readFlowRate, readValue } from "./units";
 
 export type { Json, JsonObject } from "./json";
 
@@ -110,7 +110,7 @@ const PART_PROPERTIES = ["id", "type", "number", "name", "at", "angle", "normal"
 const PART = [...PART_PROPERTIES,...PART_FIELDS];
 const FLUID = ["id", "name", "letter", "color"];
 const NAMING = ["style", "letters", "area"];
-const STATE = ["id", "name", "set", "levels"];
+const STATE = ["id", "name", "set", "levels", "flows"];
 const JUNCTION = ["id", "at"];
 const LINE = ["id", "from", "to", "bends", "fluid", ...LINE_FIELDS];
 const END = ["part", "port", "junction", "point", "parentPort", "use"];
@@ -237,6 +237,8 @@ const stateText = (state: State): string => object([
   ["id", quote(state.id)], ["name", quote(state.name)],
   ["set", object(Object.entries(state.set).map(([part, position]) => [part, quote(position)] as const))],
   ...(state.levels ? [["levels",compact(state.levels)] as const] : []),
+  ...(state.flows ? [["flows",object(Object.entries(state.flows).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([id,rate]) => [id,quote(rate)] as const))] as const] : []),
   ...unknown(state, STATE),
 ]);
 
@@ -791,6 +793,7 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
 
   // States
   const states: State[] = [];
+  const lineIds = new Set(lines.map(line => line.id));
   /** The states that use each state ID and each name, in file order. */
   const stateIds = new Map<string, string[]>(), stateNames = new Map<string, string[]>();
   const note = (map: Map<string, string[]>, key: string, value: string): void => {
@@ -850,6 +853,14 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
         if (builtInType(partType.get(part)?.type ?? "",settings) !== "tank")
           problems.push(`${place}: The level for "${part}" needs a tank in the drawing.`);
         else try {levels[part] = readLevel(value);} catch (error) {problems.push(`${place}, tank "${part}": ${(error as Error).message}`);}
+      }
+    }
+    const rawFlows = raw["flows"];
+    if (rawFlows !== undefined) {
+      if (!isObject(rawFlows)) problems.push(`${place}: Give "flows" as an object with one entry per line ID.`);
+      else for (const [line,value] of Object.entries(rawFlows)) {
+        if (!lineIds.has(line)) problems.push(`${place}: The flow rate for "${line}" needs a pipe in the drawing.`);
+        else try {readFlowRate(value);} catch (error) {problems.push(`${place}, pipe "${line}": ${(error as Error).message}`);}
       }
     }
     if (id !== undefined && name !== undefined && setOk) states.push({ ...raw, id, name, set, ...(levels && {levels}) });

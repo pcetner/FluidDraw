@@ -1,5 +1,5 @@
-// Named states store positions and tank levels. The first is the Default State.
-// In other states, a missing position or level follows the Default State.
+// Named states store positions, tank levels and pipe flow rates.
+// Missing entries follow the first state, the Default State.
 //
 // Every function takes the states and returns new states. No function changes
 // its input, and each returns its input when there is nothing to change.
@@ -10,6 +10,7 @@ import { builtInType } from "./model";
 import { equalData } from "./json";
 import { levelText, readLevel } from "./levels";
 import type { Level } from "./levels";
+import { readFlowRate } from "./units";
 import type { Fluid, Naming } from "./names";
 import { findPosition, positionsOf } from "./parts";
 
@@ -20,6 +21,7 @@ export interface State {
   /** The position of each part that has one in this state, by part ID. */
   readonly set: Readonly<Record<string, string>>;
   readonly levels?: Readonly<Record<string, Level>>;
+  readonly flows?: Readonly<Record<string, string>>;
 }
 
 /** What undo and redo keep: the drawing, its states, its symbol style, its fluids and the way its parts get their names. */
@@ -76,6 +78,43 @@ export function setLevel(states: readonly State[], stateId: string, part: Pick<P
   if (equalData(levelEntry(state.levels,part.id),value)) return states;
   return replaceState(states,value === undefined ? pruneLevels(state,id => id === part.id)
     : {...state,levels:{...state.levels,[part.id]:value}});
+}
+
+export function flowEntry(flows: State["flows"], lineId: string): string | undefined {
+  return flows && Object.hasOwn(flows,lineId) ? flows[lineId] : undefined;
+}
+
+export function flowRateOf(states: readonly State[], stateId: string, lineId: string): string | undefined {
+  return flowEntry(findState(states,stateId)?.flows,lineId) ?? flowEntry(states[0]?.flows,lineId);
+}
+
+export function flowsIn(states: readonly State[], stateId: string): State["flows"] {
+  const base = states[0]?.flows, own = findState(states,stateId)?.flows;
+  if (!own || own === base) return base;
+  return base ? {...base,...own} : own;
+}
+
+function pruneFlows(state: State, gone: (id: string) => boolean): State {
+  if (!state.flows || !Object.keys(state.flows).some(gone)) return state;
+  const {flows,...rest} = state, kept = Object.entries(flows).filter(([id]) => !gone(id));
+  return kept.length ? {...rest,flows:Object.fromEntries(kept)} : rest;
+}
+
+export function setFlowRate(states: readonly State[], stateId: string, lineId: string, rate: string | undefined) {
+  const state = findState(states,stateId);
+  if (!state || flowEntry(state.flows,lineId) === rate) return states;
+  if (rate !== undefined) readFlowRate(rate);
+  return replaceState(states,rate === undefined ? pruneFlows(state,id => id === lineId)
+    : {...state,flows:{...state.flows,[lineId]:rate}});
+}
+
+type StateContext = TypeContext & Partial<Pick<Document,"lines">>;
+
+function keepLines(states: readonly State[], doc?: StateContext) {
+  if (!doc?.lines || !states.some(s => s.flows)) return states;
+  const ids = new Set(doc.lines.map(l => l.id));
+  const next = states.map(s => pruneFlows(s,id => !ids.has(id)));
+  return next.some((s,i) => s !== states[i]) ? next : states;
 }
 
 function withEntry(state: State, partId: string, position: string): State {
@@ -213,7 +252,7 @@ export function moveState(states: readonly State[], id: string, by: -1 | 1): rea
  * Put a deleted state back at a place in the list. Entries for parts that are
  * gone, or with a position that the part does not have, are left out.
  */
-export function restoreState(states: readonly State[], state: State, index: number, parts: readonly Part[], doc?: TypeContext): readonly State[] {
+export function restoreState(states: readonly State[], state: State, index: number, parts: readonly Part[], doc?: StateContext): readonly State[] {
   if (findState(states, state.id)) return states;
   const byId = new Map(parts.map((part) => [part.id, part]));
   const kept = Object.entries(state.set).filter(([partId, position]) => {
@@ -222,7 +261,7 @@ export function restoreState(states: readonly State[], state: State, index: numb
   });
   const name = nameProblem(states, state.name) ? copyName(states, state.name) : state.name;
   const at = Math.max(1, Math.min(states.length, index));
-  const restored = pruneLevels(state,id => builtInType(byId.get(id)?.type ?? "",doc) !== "tank");
+  const restored = pruneLevels(keepLines([state],doc)[0]!,id => builtInType(byId.get(id)?.type ?? "",doc) !== "tank");
   return [...states.slice(0, at), { ...restored, name, set: Object.fromEntries(kept) }, ...states.slice(at)];
 }
 
@@ -251,6 +290,17 @@ export function compareStates(states: readonly State[], fromId: string, toId: st
     }
   }
   return changes;
+}
+
+/** Compare effective entries, including rates inherited from the first state. */
+export function compareFlowRates(states: readonly State[], fromId: string, toId: string) {
+  const a = flowsIn(states,fromId), b = flowsIn(states,toId);
+  if (a === b) return [];
+  const ids = new Set([...Object.keys(a ?? {}),...Object.keys(b ?? {})]);
+  return [...ids].flatMap(line => {
+    const from = flowEntry(a,line), to = flowEntry(b,line);
+    return from === to ? [] : [{line,from:from ?? "Not set",to:to ?? "Not set"}];
+  });
 }
 
 // ------------------------------------------------------- parts come and go
@@ -283,7 +333,8 @@ export function withNewParts(states: readonly State[], parts: readonly Part[], d
  * a part that is gone loses its entries in every state, and a new part gets
  * an entry in the Default State.
  */
-export function followParts(states: readonly State[], before: readonly Part[], after: readonly Part[], doc?: TypeContext): readonly State[] {
+export function followParts(states: readonly State[], before: readonly Part[], after: readonly Part[], doc?: StateContext): readonly State[] {
+  states = keepLines(states,doc);
   if (before === after) return states;
   const was = new Set(before.map((part) => part.id)), is = new Set(after.map((part) => part.id));
   const pruned = withoutParts(states, [...was].filter((id) => !is.has(id)));
@@ -291,7 +342,7 @@ export function followParts(states: readonly State[], before: readonly Part[], a
 }
 
 /** The first rule that the states break for these parts, in words, or undefined. */
-export function statesProblem(states: readonly State[], parts: readonly Part[], doc?: TypeContext): string | undefined {
+export function statesProblem(states: readonly State[], parts: readonly Part[], doc?: StateContext): string | undefined {
   if (states.length === 0) return "there is no Default State";
   const byId = new Map(parts.map((part) => [part.id, part]));
   const ids = new Set<string>(), names = new Set<string>();
@@ -306,6 +357,12 @@ export function statesProblem(states: readonly State[], parts: readonly Part[], 
     for (const [id,value] of Object.entries(state.levels ?? {})) {
       if (builtInType(byId.get(id)?.type ?? "",doc) !== "tank") return `the level for "${id}" in "${state.name}" needs a tank in the drawing`;
       try {readLevel(value);} catch (error) {return (error as Error).message;}
+    }
+    if (state.flows !== undefined && (!state.flows || typeof state.flows !== "object" || Array.isArray(state.flows)))
+      return `give the flow rates in "${state.name}" as an object with one entry per line ID`;
+    for (const [id,value] of Object.entries(state.flows ?? {})) {
+      if (doc?.lines && !doc.lines.some(l => l.id === id)) return `the flow rate for "${id}" in "${state.name}" needs a pipe in the drawing`;
+      try {readFlowRate(value);} catch (error) {return (error as Error).message;}
     }
     for (const [partId, position] of Object.entries(state.set)) {
       const part = byId.get(partId);

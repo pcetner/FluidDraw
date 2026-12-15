@@ -1,5 +1,8 @@
 import { childState } from "../core/child";
 import { flowOf, type FlowResult } from "../core/flow";
+import { flowRates, type FlowRates } from "../core/flow-rates";
+import { options } from "./options";
+import type { DisplayChoice } from "../core/units";
 import type { Schematic } from "../core/file";
 import type { App } from "./app";
 
@@ -26,6 +29,33 @@ export function pageFlow(app: Pick<App, "childPath" | "stateId" | "file">): Flow
   return parent ? within(flowOf(parent.file, state), path.slice(first).map(p => p.use.id + "/").join("")) : flowOf(app.file(), state);
 }
 
+export function rateUnits(): DisplayChoice {
+  const {units} = options.get();
+  return units === "last" ? "as typed" : units;
+}
+
+export interface PageRates extends FlowRates { largest: number }
+const byDrawing = new WeakMap<Schematic["doc"],{states:Schematic["states"]; rates:Map<string,PageRates>}>();
+
+/** Share the drawing maximum and the state results between the panel and the picture. */
+export function pageRates(file: Schematic, stateId: string) {
+  const {doc,states} = file;
+  let saved = byDrawing.get(doc);
+  if (saved?.states !== states) {
+    const rates = new Map<string,PageRates>();
+    let largest = 0;
+    for (const state of states) {
+      if (!state.flows && !states[0]?.flows) continue;
+      const result = flowRates(file,state.id,flowOf(file,state.id));
+      for (const rate of Object.values(result.rates)) largest = Math.max(largest,rate);
+      rates.set(state.id,{...result,largest:0});
+    }
+    for (const result of rates.values()) result.largest = largest;
+    byDrawing.set(doc,saved={states,rates});
+  }
+  return saved.rates.get(stateId);
+}
+
 /** What the page says when it starts to show the flow. */
 export function flowMessage(file: Schematic, flow: FlowResult): string {
   const directions = Object.values(flow.lines);
@@ -36,6 +66,6 @@ export function flowMessage(file: Schematic, flow: FlowResult): string {
   if (directions.includes("uncertain")) text.push("The flow in a dashed pipe is not certain.");
   if (open) text.push(open === 1 ? "One pipe end is not finished. Select its pipe to mark the end as a supply or a drain."
     : open + " pipe ends are not finished. Select each pipe to mark its end as a supply or a drain.");
-  text.push("No amounts are calculated.");
+  if (!file.states.some(s => s.flows && Object.keys(s.flows).length)) text.push("Select a pipe to enter its flow rate.");
   return text.join(" ");
 }
