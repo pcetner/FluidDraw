@@ -169,7 +169,7 @@ export const nameStyles: readonly NameStyle[] = [
     about: presentAbout("A check valve (CV), a muffler and an orifice"),
     fluid: true,
     noFluid: ["muffler", "orifice", "check-valve"],
-    letters: { ...secondLetters, "check-valve": "CV" },
+    letters: { ...secondLetters, "check-valve": "CV", "filter": "F", "last-chance-filter": "F" },
     notes: {},
     form: hyphenForm,
   },

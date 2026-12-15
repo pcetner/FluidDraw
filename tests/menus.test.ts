@@ -122,7 +122,7 @@ describe("the right-click menu", () => {
     const app = plant();
     const target = { kind: "line", id: "l1" } as const;
     selectFor(app, target);
-    expect(labels(contextMenu(app, target, [100, 0], noHost))).toEqual(["Copy line data", "Automatic route", "Add a part here", "-", "Delete"]);
+    expect(labels(contextMenu(app, target, [100, 0], noHost))).toEqual(["Copy line data", "Automatic route", "Merge with the pipe beside it", "Add a part here", "-", "Delete"]);
     expect(find(contextMenu(app, target, [100, 0], noHost), "auto-route").disabled).toBe(true);
     const own = join(app, { part: "p2", port: "b" }, { part: "p3", port: "a" });
     // The user drags the middle of the line down.

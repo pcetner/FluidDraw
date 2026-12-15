@@ -11,7 +11,7 @@ import { deleteSelection, flipSelection, selectAll, turnSelection } from "./acti
 import type { App } from "./app";
 import type { Hit } from "./hit";
 import type { IconName } from "./icons";
-import { addPartAt, autoRoute, hasOwnRoute } from "./selection-actions";
+import { addPartAt, autoRoute, hasOwnRoute, mergePipes, mergePlan } from "./selection-actions";
 import type { AlsoChanged, Removed } from "./state-actions";
 import { levelsIn } from "../core/states";
 import { isUse, childState } from "../core/child";
@@ -122,6 +122,14 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
       run: () => { autoRoute(app, selected.lines); },
     };
   };
+  const merge = (): Entry => {
+    const can = !!mergePlan(app, selected.lines);
+    return {
+      kind: "item", id: "merge-pipes", label: "Merge with the pipe beside it", icon: "line", disabled: !can,
+      help: can ? "Make one pipe of the part where the two pipes run along each other." : "No pipe from the same junction runs close beside this pipe.",
+      run: () => { mergePipes(app, selected.lines); },
+    };
+  };
   const note = selectedOutline(app);
   const owner = selectedSection(app) ?? app.doc.sections?.find(s => s.outline && s.outline === note?.id || target.kind === "part" && s.members.includes(target.id));
   const toggle: Item | undefined = owner && {kind:"item",id:"toggle-section",label:owner.collapsed ? "Open sub-schematic" : "Collapse sub-schematic",
@@ -160,6 +168,7 @@ export function contextMenu(app: App, target: Target, at: Vec, host: ContextHost
       return [
         ...(app.selection.size === 1 ? [{ kind: "item", id: "copy-line-data", label: "Copy line data", icon: "copy", keys: keyText("copy-line-data"), run: () => { startCopy(app); } } as const] : []),
         route(),
+        merge(),
         { kind: "item", id: "add-part", label: "Add a part here", icon: "plus", help: "Put a part into this line", items: partItems(app, at) },
         ...tidy, separator, remove,
       ];

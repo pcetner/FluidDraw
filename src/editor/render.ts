@@ -332,6 +332,9 @@ function removedItems(view: RevisionComparison, selected: ReadonlySet<string>, p
   return nodes;
 }
 
+/** The identity and the place of a mark, so that it moves with its item when a sub-schematic opens or collapses. */
+const moving = (id: string, at: Vec) => ({"data-mark-id":id,"data-mark-at":at.join(" ")});
+
 const TOGGLE = 18;
 function title(text: string): SVGElement {
   const node = svg("title");
@@ -407,7 +410,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
     for (const part of doc.parts) {
       if (!scene.position(part)?.set && levelEntry(scene.setLevels,part.id) === undefined) continue;
       const [cx,cy] = markPlace(doc,part,px);
-      marks.push(pen.draw("circle", { cx, cy, r: MARK_R * px, class: "set-mark" }));
+      marks.push(pen.draw("circle", { cx, cy, r: MARK_R * px, class: "set-mark", ...moving("set:"+part.id,[cx,cy]) }));
     }
   }
   // A thin outline around each selected part.
@@ -491,12 +494,12 @@ export function render(layers: Layers, scene: Scene): Label[] {
     const line=doc.lines.find(line=>line.id===end.line)!, e=line[end.which];
     if ("point" in e && e.use) {
       const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid)) ?? "var(--ink)";
-      marks.push(pen.draw("polygon",{points:pointList(endTriangle(lineRoute(doc,line),end.which,e.use)),fill:e.use === "drain" ? "var(--paper)" : colour,stroke:colour,"stroke-width":1.5}));
+      marks.push(pen.draw("polygon",{points:pointList(endTriangle(lineRoute(doc,line),end.which,e.use)),fill:e.use === "drain" ? "var(--paper)" : colour,stroke:colour,"stroke-width":1.5,...moving("end:"+end.line+end.which,end.at)}));
       continue;
     }
     const boundary="point" in e && e.parentPort;
     if (scene.revision) continue;
-    marks.push(pen.draw("circle", { cx: end.at[0], cy: end.at[1], r: (boundary ? PORT_R : LOOSE_R) * px, class: boundary ? "port-dot" : "loose" }));
+    marks.push(pen.draw("circle", { cx: end.at[0], cy: end.at[1], r: (boundary ? PORT_R : LOOSE_R) * px, class: boundary ? "port-dot" : "loose", ...moving("end:"+end.line+end.which,end.at) }));
   }
   // A port or loose end that lies on a line or port without a connection. Not shown where the
   // drag in progress will connect it on release.
@@ -570,7 +573,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
       back.push(frame);
     }
     const corner = togglePlace(r,px,[...doc.parts.filter(p => p !== part).map(p => partBounds(p,doc)),...labels.map(l => l.box)],pipes);
-    const button = svg("g",{"data-section-toggle":s.id,"aria-label":(s.collapsed ? "Open " : "Collapse ")+s.name,role:"button",tabindex:0,"aria-expanded":String(!s.collapsed),
+    const button = svg("g",{"data-section-toggle":s.id,...moving("toggle:"+s.id,corner),"aria-label":(s.collapsed ? "Open " : "Collapse ")+s.name,role:"button",tabindex:0,"aria-expanded":String(!s.collapsed),
       transform:`translate(${corner[0]} ${corner[1]}) scale(${px})`,class:"section-toggle"},[
       svg("rect",{width:TOGGLE,height:TOGGLE,rx:3}),
       svg("path",{d:s.collapsed ? "M5 9h8m-4-4v8" : "M5 9h8"})]);
@@ -610,7 +613,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
   const backed = marks.flatMap(mark => {
     if (!mark.matches(".false-ring,.loose,.port-dot")) return [mark];
     const backing = pen.draw("circle",{cx:mark.getAttribute("cx")!,cy:mark.getAttribute("cy")!,r:mark.getAttribute("r")!,
-      class:"mark-backing",fill:mark.matches(".false-ring") ? "none" : "var(--paper)"});
+      class:"mark-backing",...(mark.dataset.markId && {"data-mark-id":"back-"+mark.dataset.markId,"data-mark-at":mark.dataset.markAt!}),fill:mark.matches(".false-ring") ? "none" : "var(--paper)"});
     return [backing,mark];
   });
   place(layers.marks,[...backed,...handles]);

@@ -11,13 +11,15 @@ import type { Document, End, Line, Part, PartTypeId, Vec } from "../core/model";
 import { isUse, parentPorts } from "../core/child";
 import { childLink, findJunction, findLine, findPart, isJunctionEnd, isPortEnd } from "../core/model";
 import { linesAt, portIsFree } from "../core/connect";
-import { resetRoute } from "../core/edit";
+import { idSource, resetRoute } from "../core/edit";
+import { mergeBeside } from "../core/merge-pipes";
 import { distance, partBounds } from "../core/geometry";
 import type { Fluid, Names } from "../core/names";
 import { findFluid, partFluid, partLabel } from "../core/names";
 import { partType } from "../core/parts";
 import { lineRoute } from "../core/route";
 import type { App } from "./app";
+import { MERGED } from "./drag-lines";
 import { newPart } from "./drag-parts";
 import type { FluidChoice, NameInfo } from "./name-actions";
 import { fluidChoices, lineTitle, nameInfo } from "./name-actions";
@@ -118,6 +120,23 @@ function endInfo(doc: Document, names: Names, which: "from" | "to", end: End): E
 
 export const lineEnds = (doc: Document, names: Names, line: Line): EndInfo[] =>
   [endInfo(doc, names, "from", line.from), endInfo(doc, names, "to", line.to)];
+
+/** The drawing after one of these pipes merges with a pipe close beside it. Undefined if none can. */
+export function mergePlan(app: App, ids: readonly string[]) {
+  for (const id of ids) {
+    const plan = mergeBeside(app.canvasDoc, id, () => idSource(app.ids.last()));
+    if (plan) return plan;
+  }
+  return undefined;
+}
+
+/** Merge a pipe with the pipe that runs beside it, as one undo step. */
+export function mergePipes(app: App, ids: readonly string[]): void {
+  const plan = mergePlan(app, ids);
+  if (!plan) return;
+  app.ids = plan.ids;
+  app.commit(plan.doc, undefined, plan.joins, [MERGED]);
+}
 
 /** Give lines the automatic route, as one undo step. Returns the number of lines that changed. */
 export function autoRoute(app: App, ids: readonly string[]): number {

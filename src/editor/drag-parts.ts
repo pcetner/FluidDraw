@@ -8,6 +8,7 @@ import { findJunction, findPart, isPortEnd } from "../core/model";
 import { looseEnds, partIsFree, portIsFree } from "../core/connect";
 import type { LooseEnd } from "../core/connect";
 import { addPart, dockPorts, idSource, insertPart, moveItems, setEnd, teePart } from "../core/edit";
+import { moveGroup, withJunctions } from "../core/group-drag";
 import { GRID, add, distance, nearestOnRoute, partPorts, snapPoint, snapToGrid, sub } from "../core/geometry";
 import { floatParts, lineRoute } from "../core/route";
 import type { WorldPort } from "../core/geometry";
@@ -68,7 +69,8 @@ export interface Plan {
   commit(): Document;
 }
 
-export function makeDrag(base: Document, moved: Selection, anchor: Anchor | null): Drag {
+export function makeDrag(base: Document, selected: Selection, anchor: Anchor | null): Drag {
+  const moved = withJunctions(base, selected);
   const part = anchor?.kind === "part" ? findPart(base, anchor.id) : undefined;
   const junction = anchor?.kind === "junction" ? findJunction(base, anchor.id) : undefined;
   const origin: Vec = part?.at ?? junction?.at ?? [0, 0];
@@ -139,7 +141,7 @@ export function planDrag(app: Planner, drag: Drag, rawAt: Vec, alt: boolean): Pl
   }
   let delta = sub(snapped.at,drag.origin);
   if (moved.parts.some(id => base.sections?.some(s => s.collapsed && s.id === id))) delta = snapPoint(delta);
-  const preview = moveItems(base, moved, delta);
+  const preview = moveGroup(base, moved, delta);
   const float = (d: Document): Document => (single && drag.free ? floatParts(d, [single.id]) : d);
   const shown = float(preview);
   const plain: Plan = { preview: shown, overlay: { ...noOverlay, guides: snapped.guides }, commit: () => preview };

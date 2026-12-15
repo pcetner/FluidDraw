@@ -57,7 +57,7 @@ it("sets all supported fields, clears values and propagates a new fluid", () => 
 
 it("accepts a relation beside the type and an absolute turn angle", () => {
   const file = edited([add("pump", 0), {op: "add_part", type: "filter", right_of: "P-001", gap: 80},
-    {op: "turn_part", part: "FL-001", angle: 270}]);
+    {op: "turn_part", part: "F-001", angle: 270}]);
   expect(file.doc.parts[1]).toMatchObject({angle: 270, at: [120, 0]});
 });
 

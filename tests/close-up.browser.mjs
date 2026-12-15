@@ -53,7 +53,7 @@ test("collapse and open with the section button at the same zoom, undo and redo"
     const key = (selector,property) => document.querySelector(selector)?.getAnimations()
       .some(a => a.effect.getKeyframes().some(f => property in f));
     const camera = document.querySelector("#sheet").getAnimations()[0].effect.getTiming();
-    return {duration:camera.duration,easing:camera.easing,box:key("[data-section-box]","transform"),
+    return {duration:camera.duration,easing:camera.easing,box:key("[data-section-box]","translate"),
       part:key('[data-part-id="right"]',"translate"),name:key('[data-label-id="name-right"]',"translate"),
       note:key('[data-note-id="note"]',"translate"),pipe:key('#lines [data-line-id="out"]',"opacity")};
   });
@@ -93,7 +93,7 @@ test("keep the button of an opened sub-schematic clear of the top bar",async t =
   await page.mouse.move(640,600-(box.y-80),{steps:8}); await page.mouse.up({button:"middle"});
   await page.getByRole("button",{name:"Open Bank"}).click(); await settled(page);
   assert.ok((await page.getByRole("button",{name:"Collapse Bank"}).boundingBox()).y >= 44);
-  await page.getByRole("button",{name:"Collapse Bank"}).click(); await settled(page);
+  await page.getByRole("button",{name:"Collapse Bank"}).click(); await page.getByRole("button",{name:"Open Bank"}).waitFor(); await settled(page);
   assert.equal(await page.locator("[data-section-box]").count(),1);
   assert.equal(await scale(),before);
 });

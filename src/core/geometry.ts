@@ -219,21 +219,28 @@ function middles(p: Vec, q: Vec, d: Detours): Vec[][] {
   return out;
 }
 
-function endCost(at: Vec, next: Vec, end: RouteEnd, straight: boolean): number {
+/** The stub that a route has at its ports. Two ports that face each other share the space between them. */
+function wantedStub(a: RouteEnd, b: RouteEnd): number {
+  if (!a.dir || !b.dir || !same(a.dir, sub([0, 0], b.dir))) return STUB;
+  const gap = dot(sub(b.at, a.at), a.dir);
+  return gap > 0 ? Math.min(STUB, gap / 2) : STUB;
+}
+
+function endCost(at: Vec, next: Vec, end: RouteEnd, straight: boolean, stub: number): number {
   if (!end.dir) return 0;
   const along = dot(sub(next, at), end.dir);
   if (along <= 0) return 10000;                         // leaves the port sideways or backward
-  if (!straight && along < STUB) return (STUB - along) * 20; // stub shorter than wanted
+  if (!straight && along < stub) return (stub - along) * 20; // stub shorter than wanted
   return 0;
 }
 
 /** The cost of a route by itself: length, corners, how it leaves its ports, and the bodies of its two end parts. */
 export function routeCost(route: readonly Vec[], a: RouteEnd, b: RouteEnd): number {
   const n = route.length;
-  const straight = n === 2;
+  const straight = n === 2, stub = wantedStub(a, b);
   let cost = routeLength(route) + 30 * (n - 2);
-  cost += endCost(route[0]!, route[1]!, a, straight);
-  cost += endCost(route[n - 1]!, route[n - 2]!, b, straight);
+  cost += endCost(route[0]!, route[1]!, a, straight, stub);
+  cost += endCost(route[n - 1]!, route[n - 2]!, b, straight, stub);
   for (const body of [a.body, b.body]) {
     if (!body) continue;
     const inner = grow(body, -1);
