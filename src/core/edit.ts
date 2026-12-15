@@ -9,7 +9,7 @@ import { joinValues, splitValues } from "./values";
 import { offersNormal } from "./part-types/fields";
 import { builtInType, findJunction, findLine, findPart, isJunctionEnd, isPointEnd, isPortEnd } from "./model";
 import { hasLineBetween, linesAt, portIsFree, sameEnd } from "./connect";
-import { ANGLES, STUB, add, distance, dot, endPosition, repairLine, inRect, nearestOnRoute, partPort, partPorts, rectOf, resolveEnd, rotate, same, sameRoute, scale, simplify, snapToGrid, sub, throughPairs, turn } from "./geometry";
+import { ANGLES, STUB, add, distance, dot, endPosition, repairLine, keepCorners, inRect, nearestOnRoute, partPort, partPorts, rectOf, resolveEnd, rotate, same, sameRoute, scale, simplify, snapToGrid, sub, throughPairs, turn } from "./geometry";
 import { floatParts, lineRoute } from "./route";
 import type { RouteEnd } from "./geometry";
 import { findPosition, partType } from "./parts";
@@ -147,7 +147,7 @@ export function moveItems(doc: Document, sel: Selection, delta: Vec): Document {
   const moves = (end: End, line: Line): boolean =>
     isPortEnd(end) ? parts.has(end.part) : isJunctionEnd(end) ? junctions.has(end.junction) : lines.has(line.id);
   const shifted = (end: End): End => (isPointEnd(end) ? { ...end, point: add(end.point, delta) } : end);
-  return normalise({
+  const next: Document = {
     ...doc,
     ...(sel.notes?.length && {notes:doc.notes?.map(n => sel.notes!.includes(n.id) ? {...n,at:add(n.at,delta)} : n) ?? []}),
     parts: doc.parts.map((p) => (parts.has(p.id) ? { ...p, at: add(p.at, delta) } : p)),
@@ -162,7 +162,8 @@ export function moveItems(doc: Document, sel: Selection, delta: Vec): Document {
         bends: f && t ? line.bends.map((b) => add(b, delta)) : line.bends,
       };
     }),
-  });
+  };
+  return normalise({...next,lines:next.lines.map((l,i) => l === doc.lines[i] ? l : keepCorners(doc,doc.lines[i]!,next,l))});
 }
 
 // ------------------------------------------------------------------ lines
@@ -190,7 +191,7 @@ export function setEnd(doc: Document, lineId: string, which: Which, end: End): E
   const far = line[other(which)];
   if (sameEnd(end, far)) return refuse("same-end");
   if (hasLineBetween(doc, end, far, line.id)) return refuse("duplicate");
-  return { ok: true, doc: normalise(replaceLine(doc, withEnd(line, which, end))) };
+  return { ok: true, doc: normalise(replaceLine(doc, keepCorners(doc, line, doc, withEnd(line, which, end)))) };
 }
 
 /** Return a user-routed line to the automatic route. */

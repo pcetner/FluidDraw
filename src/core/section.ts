@@ -6,7 +6,7 @@ import { endKey, portKey, sameEnd } from "./connect";
 import { routesFor } from "./route";
 import { equalData } from "./json";
 import { findPart, isPortEnd } from "./model";
-import { add, grow, partBounds, partPorts, rectOf, repairLine, same, sameRoute, snapPoint, sub } from "./geometry";
+import { add, grow, partBounds, partPorts, rectOf, keepCorners, repairLine, same, sameRoute, snapPoint, sub } from "./geometry";
 import { drawingTextWidth, noteBounds } from "./notes";
 
 export interface Boundary { line: Line; which: "from" | "to"; side: Side; order: number }
@@ -432,7 +432,7 @@ export function unfold(view: Document, doc: Document): Document {
       const a = offset(l.from,old.from), b = offset(l.to,old.to);
       if (!a && !b) return l;
       const shifted = a && b && same(a,b) ? {...l,bends:l.bends.map(p => add(p,a))} : l;
-      return repairLine(next,shifted);
+      return repairLine(next,shifted === l ? keepCorners(doc,old,next,l) : shifted);
     });
   }
   return cleanSections(withSections(next,(doc.sections ?? []).flatMap(s => {
