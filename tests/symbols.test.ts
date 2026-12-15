@@ -24,7 +24,7 @@ describe("step 4: the list of part types, styles and groups", () => {
     expect(partTypes.map((type) => type.type)).toEqual([
       "pump", "aodd-pump", "tank", "filter", "last-chance-filter", "water-softener", "reverse-osmosis-unit",
       "ball-valve", "automated-ball-valve", "three-way-ball-valve", "solenoid-valve", "check-valve", "relief-valve", "pressure-reducing-valve",
-      "pressure-gauge", "temperature-gauge", "flow-meter", "flow-sensor", "conductivity-sensor", "level-transmitter", "pressure-transducer",
+      "pressure-gauge", "temperature-gauge", "flow-meter", "flow-sensor", "conductivity-sensor", "level-transmitter", "pressure-transducer", "differential-pressure-sensor",
       "flexible-hose", "hose-reel", "pipe-cap", "reducer", "off-page-connector", "qd-coupling", "orifice", "muffler",
     ]);
     for (const type of partTypes) expect(partType(type.type)).toBe(type);
@@ -135,11 +135,12 @@ describe("step 4: the ports and the positions of each part type", () => {
   });
 
   it("gives the parts that go into a line two ports in one line, and the gauges one port", () => {
-    for (const id of ["ball-valve", "automated-ball-valve", "solenoid-valve", "check-valve", "relief-valve", "pressure-reducing-valve", "flow-meter", "filter", "pump"] as const) {
+    for (const id of ["ball-valve", "automated-ball-valve", "solenoid-valve", "check-valve", "relief-valve", "pressure-reducing-valve", "flow-meter", "pump"] as const) {
       const ports = partType(id).ports;
       expect(ports.map((port) => port.at)).toEqual([[-20, 0], [20, 0]]);
       expect(ports.map((port) => port.direction)).toEqual([[-1, 0], [1, 0]]);
     }
+    expect(partType("filter").ports.map((port) => [port.name, port.at])).toEqual([["in", [-20, 0]], ["out", [20, 0]], ["top", [0, -20]]]);
     const gauge = partType("pressure-gauge"), thermometer = partType("temperature-gauge");
     expect(thermometer.ports).toEqual(gauge.ports);
     expect(thermometer.bounds).toEqual(gauge.bounds);
@@ -243,7 +244,7 @@ describe("step 4: the symbol of each part type in each style", () => {
 
   it("says where the two standard styles share a drawing", () => {
     const used = cases.filter(([, style, type]) => symbolOf(type, style).uses === "isa").map(([id, style]) => `${id} ${style}`);
-    const waterParts = ["flow-sensor", "conductivity-sensor", "level-transmitter", "pressure-transducer", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "qd-coupling"];
+    const waterParts = ["flow-sensor", "conductivity-sensor", "level-transmitter", "pressure-transducer", "differential-pressure-sensor", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "qd-coupling"];
     expect(used).toEqual(waterParts.map(id => id+" iso1219"));
   });
 });

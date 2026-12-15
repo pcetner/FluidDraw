@@ -95,7 +95,7 @@ describe("step 5: the suggested name", () => {
       "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV", "pressure-reducing-valve": "PRV", "last-chance-filter": "LCF", "automated-ball-valve": "ABV",
       "aodd-pump": "DP", "water-softener": "SF", "three-way-ball-valve": "TV", orifice: "OR", muffler: "MUF",
       "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL", "reverse-osmosis-unit": "RO",
-      "conductivity-sensor": "CE", "flow-sensor": "FE", "level-transmitter": "LT", "pressure-transducer": "PT", "flexible-hose": "FH", "pipe-cap": "PC", "reducer": "RD", "off-page-connector": "OP", "hose-reel": "HR", "qd-coupling": "QD",
+      "conductivity-sensor": "CE", "flow-sensor": "FE", "level-transmitter": "LT", "pressure-transducer": "PT", "differential-pressure-sensor": "PDT", "flexible-hose": "FH", "pipe-cap": "PC", "reducer": "RD", "off-page-connector": "OP", "hose-reel": "HR", "qd-coupling": "QD",
     });
   });
 

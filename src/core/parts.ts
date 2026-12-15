@@ -51,6 +51,7 @@ const searchWords: Record<string, string> = {
   "flexible-hose": "flex tubing hose assembly", "pipe-cap": "plug end stop", "reducer": "concentric pipe adapter sizes",
   "off-page-connector": "continuation page link partner", "hose-reel": "spool",
   "qd-coupling": "QD quick disconnect coupling cam and groove camlock", "pressure-transducer": "gauge pressure transmitter",
+  "differential-pressure-sensor": "DP dP delta P sensor differential pressure transmitter PDT",
 };
 
 export const libraryWords = (type: string) => Object.hasOwn(searchWords, type) ? searchWords[type] : undefined;

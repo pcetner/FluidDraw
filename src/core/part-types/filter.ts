@@ -1,5 +1,5 @@
 import type { PartType, Shape } from "../model";
-import { box, dashed, polygon } from "../shapes";
+import { box, dashed, line, polygon } from "../shapes";
 import { abdex, fluidPower, hansaFlex, hydraulicsOnline, isaText, process, tubesInternational } from "./sources";
 
 // A square on its corner. The dashed line across the flow is the filter medium.
@@ -16,6 +16,8 @@ export const filter: PartType = {
   ports: [
     { name: "in", at: [-20, 0], direction: [-1, 0] },
     { name: "out", at: [20, 0], direction: [1, 0] },
+    // For a gauge or a vent on top of the housing. It can stay open.
+    { name: "top", at: [0, -20], direction: [0, -1] },
   ],
   symbols: {
     custom: {
@@ -38,7 +40,7 @@ export const filter: PartType = {
         + "from left to right. Another drawing has the dashed line from corner to corner, and one text names other forms.",
       shapes: [
         box(-20, -12, 20, 12, "panel"),
-        dashed([0, -12], [0, 12]),
+        dashed([0, -12], [0, 12]), line([0, -20], [0, -12]),
       ],
     },
   },

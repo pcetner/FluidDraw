@@ -40,11 +40,22 @@ function instrument(type: string, name: string, letters: string, inline = false)
       [inline ? line([-20,0],[20,0]) : line([0,12],[0,20]), circle([0,0],12,"panel"),text([0,0],letters,11)],instrumentReference) };
 }
 
+const differential: Shape[] = [line([-20, 0], [20, 0]), circle([0, 0], 14, "panel"), text([0, 0], "DP", 12)];
+const differentialPressureSensor: PartType = {
+  type: "differential-pressure-sensor", name: "Differential pressure sensor", letters: "PDT", group: "instruments",
+  bounds: { x0: -20, y0: -14, x1: 20, y1: 14 }, paths: [["low"], ["high"]],
+  ports: [{ name: "low", displayName: "Low pressure", at: [-20, 0], direction: [-1, 0] },
+    { name: "high", displayName: "High pressure", at: [20, 0], direction: [1, 0] }],
+  symbols: symbols(differential, [line([-20, 0], [20, 0]), circle([0, 0], 12, "panel"), text([0, 0], "PDT", 9)], instrumentReference),
+};
+
 export const instruments = [
   instrument("flow-sensor", "Flow sensor", "FE", true),
   instrument("conductivity-sensor", "Conductivity sensor", "CE"),
   instrument("level-transmitter", "Level transmitter", "LT"),
   instrument("pressure-transducer", "Pressure transducer", "PT"),
+  // It compares the pressures at two points. No fluid passes between them.
+  differentialPressureSensor,
 ];
 
 const roSymbol: PartSymbol = {

@@ -228,6 +228,10 @@ export function partProperties(app: App, page: Page, part: Part, values: HTMLEle
     box.append(element("h4","","Ports"),element("p","note","Liquid flows from in to out. Connect compressed air to the air inlet."));
   } else if (builtin === "three-way-ball-valve") {
     box.append(element("h4","","Ports"),element("p","note","The common port connects to A or B in the selected position."));
+  } else if (builtin === "filter") {
+    box.append(element("h4","","Ports"),element("p","note","Flow passes from in to out. Connect a gauge or a vent to the top port as needed."));
+  } else if (builtin === "differential-pressure-sensor") {
+    box.append(element("h4","","Ports"),element("p","note","The sensor compares the pressures at its two ports. No fluid passes through it."));
   } else if (builtin === "last-chance-filter") {
     box.append(element("h4","","Ports"),element("p","note","Flow passes from in to out. Connect gauges to the two top ports as needed."));
   } else if (partOptions(part.type,app.doc).includes("symbolSize")) {

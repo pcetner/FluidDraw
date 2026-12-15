@@ -37,7 +37,7 @@ it("preserves the export bytes of every childless example in every state", () =>
       {
         "cooling-loop.fluid.json": "bffefeb44831b0d449e914521b13c2d9612c726ed9ebb54e58007b642d6eb3d8",
         "drain-mode.fluid.json": "eb724562d0a7f08fc4b72bb069893e9768b4e900bc965a538db3b39f9d6dabf5",
-        "filter-skid.fluid.json": "f231ac0f30ac9e83afb22b930d566a58571c1e6db3817d1e4c44cfcba2c94ad8",
+        "filter-skid.fluid.json": "bf556928b0d8d4d3d6909f2f6d027fe8385e8546dad9c81127808cc1e1256f96",
         "heat-exchanger.fluid.json": "e050bc7afdbf845efc132b3d248e965a9ea76d906c4f9ac05d6ea237d5a1ce2a",
         "library-parts.fluid.json": "6dfeb598af69405bf663ff126551dd3b3deb3ed164ba72761d2f0f159d3ca297",
         "tank-levels.fluid.json": "2fc2626c819026f3ec2816865ba4b49e1e8279f4b81bc1f3d9c331871bd77f04",

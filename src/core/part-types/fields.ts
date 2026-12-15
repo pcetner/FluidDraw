@@ -40,7 +40,7 @@ const options: Readonly<Record<string, readonly Option[]>> = {
   "three-way-ball-valve":[...standard,"normal"], "solenoid-valve":[...standard,"normal"],
   "check-valve":standard, "relief-valve":setValve, "pressure-reducing-valve":setValve,
   "pressure-gauge":["pressureRange","size","makerModel","symbolSize"],
-  "pressure-transducer":["pressureRange","size","makerModel"], "temperature-gauge":["temperatureRange","size","makerModel"],
+  "pressure-transducer":["pressureRange","size","makerModel"], "differential-pressure-sensor":["pressureRange","size","makerModel"], "temperature-gauge":["temperatureRange","size","makerModel"],
   "conductivity-sensor":["conductivityRange","size","makerModel"], "level-transmitter":["levelRange","size","makerModel"],
   "flow-meter":["flowRange","size","makerModel"], "flow-sensor":["flowRange","size","makerModel"],
   filter, "last-chance-filter":filter, "water-softener":["ratedFlow","size","makerModel"],

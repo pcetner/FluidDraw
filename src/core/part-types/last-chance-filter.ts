@@ -11,8 +11,9 @@ const housing: Shape[] = [
   line([18, 22.5], [5, 38.5]),
 ];
 
+/** A tap for a gauge or a vent. It can stay open. */
 export function optionalGaugePort(type: string | undefined, port: string): boolean {
-  return type === "last-chance-filter" && (port === "inlet gauge" || port === "outlet gauge");
+  return type === "filter" && port === "top" || type === "last-chance-filter" && (port === "inlet gauge" || port === "outlet gauge");
 }
 
 export const lastChanceFilter: PartType = {

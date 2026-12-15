@@ -25,7 +25,7 @@ export const classifications: Readonly<Record<string, Mapping>> = {
   "pressure-reducing-valve": fitting("OperatedValve"),
   "pressure-gauge": instrument("OfflineMeasuringElement"), "temperature-gauge": instrument("OfflineMeasuringElement"),
   "conductivity-sensor": instrument("OfflineMeasuringElement"), "level-transmitter": instrument("Transmitter"),
-  "pressure-transducer": instrument("Transmitter"), "flow-meter": fitting("FlowMeasuringElement"),
+  "pressure-transducer": instrument("Transmitter"), "differential-pressure-sensor": instrument("Transmitter"), "flow-meter": fitting("FlowMeasuringElement"),
   "flow-sensor": fitting("FlowMeasuringElement"), "flexible-hose": fitting("Hose"),
   "pipe-cap": fitting("PipeFitting", true), reducer: fitting("PipeReducer"), "hose-reel": fitting("PipeFitting", true),
   "reverse-osmosis-unit": fitting("PipeFitting", true), "qd-coupling": fitting("PipeCoupling"), "off-page-connector": {kind: "connector", cls: "FlowInPipeOffPageConnector"},

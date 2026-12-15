@@ -1,3 +1,5 @@
+import { portIsFree } from "./connect";
+import { optionalGaugePort } from "./part-types/last-chance-filter";
 import { isLiquidPump } from "./part-types/pump";
 import type { Angle, Document, End, Part, Port, Rect, Vec } from "./model";
 import { builtInType } from "./model";
@@ -85,7 +87,8 @@ export function layoutGraph(doc: Document, selected?: ReadonlySet<string>) {
     const site = new Site(p.id, selected && !selected.has(p.id) ? p.at : undefined, p);
     const type = partType(p, doc);
     site.type = builtInType(p.type, doc);
-    site.ports = type.ports;
+    // An open tap for a gauge does not make a part in a pipe a branch.
+    site.ports = type.ports.filter(port => !optionalGaugePort(site.type, port.name) || !portIsFree(doc, p.id, port.name));
     site.instrument = type.group === "instruments" && type.ports.length === 1;
     if (site.type === "off-page-connector" && p.connectorName) {
       const group = connectors.get(p.connectorName) ?? [];

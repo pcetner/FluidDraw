@@ -23,6 +23,7 @@ Each entered value appears in the drawing description and in the DEXPI and Prote
 | Conductivity sensor | Range, Size, Maker and model | Size supplies the port diameter when the pipe has no size. |
 | Level transmitter | Range, Size, Maker and model | Size supplies the port diameter when the pipe has no size. |
 | Pressure transducer | Range, Size, Maker and model | Size supplies the port diameter when the pipe has no size. |
+| Differential pressure sensor | Range, Size, Maker and model | Size supplies the port diameter when the pipe has no size. |
 | Flexible hose | Hose length, Size, Pressure rating | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. Hose length sets the EPANET pipe length. |
 | Hose reel | Hose length, Size, Pressure rating, Maker and model | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. |
 | Pipe cap | Size, Pressure rating | Checks compare operating pressure with the rating. Size supplies the port diameter when the pipe has no size. |

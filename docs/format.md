@@ -46,7 +46,7 @@ Set a mark with `{"op":"set_line","line":"l3","toUse":"supply"}`. Use `fromUse` 
 | pump | in, out | running, stopped |
 | aodd-pump | in, out, air | running, stopped |
 | tank | top, bottom, left, right | none |
-| filter | in, out | none |
+| filter | in, out, top | none |
 | last-chance-filter | in, out, inlet gauge, outlet gauge | none |
 | water-softener | in, out | none |
 | reverse-osmosis-unit | RO in, RO out, Reject, Flush | none |
@@ -64,6 +64,7 @@ Set a mark with `{"op":"set_line","line":"l3","toUse":"supply"}`. Use `fromUse` 
 | conductivity-sensor | process | none |
 | level-transmitter | process | none |
 | pressure-transducer | process | none |
+| differential-pressure-sensor | low, high | none |
 | flexible-hose | in, out | none |
 | hose-reel | in, out | none |
 | pipe-cap | in | none |
