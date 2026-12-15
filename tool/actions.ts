@@ -7,7 +7,9 @@ import { problems, problemText } from "../src/core/problems";
 import { renderSvg } from "../src/core/svg";
 import { endName, stateRef } from "../src/core/references";
 import { findJunction, findLine, findPart } from "../src/core/model";
-import { choice, object, optional, string } from "../src/core/schema";
+import { changeRows } from "../src/core/change-text";
+import { revisions, revisionCopy, saveRevision } from "../src/core/revision";
+import { array, choice, object, optional, string } from "../src/core/schema";
 import type { Schema } from "../src/core/schema";
 import { checkedText, editing, Files, save, Usage } from "./files";
 
@@ -70,7 +72,7 @@ export const tools = {
         errors: result.problems.some((p) => p.severity === "error")};
     });
   }),
-  render_schematic: tool("Draw a state as a standalone SVG image. Supply an .svg output path or omit out to receive the image text.",
+  render_schematic: tool("Draw a state as SVG. Omit out for image text.",
     object({path, state: optional(string), theme: optional(choice(["light", "dark"])), out: optional(path)}), async (files, args) => {
       const {file} = await files.load(args.path);
       let state;
@@ -82,7 +84,26 @@ export const tools = {
       await save(dest, svg);
       return {text: dest, errors};
     }),
-  compare_schematics: tool("Compare two drawing files by identifier. Give the older path first.", object({path, other: path}), async (files, args) => {
+  revisions: tool("List saved revisions, newest first.", source, async (files, args) => {
+    const history = revisions((await files.load(args.path)).file);
+    return {text: history.reverse().map(r => [`Revision ${r.label}  ${r.date}${r.author ? "  " + r.author : ""}`, ...r.changes].join("\n")).join("\n\n") || "No revisions yet."};
+  }),
+  save_revision: tool("Save a revision. Omit changes to use the draft.", object({path, label: optional(string), author: optional(string), changes: optional(array(string))}), async (files, args) => {
+    const dest = await files.path(args.path, ".fluid.json");
+    return editing(dest, async () => {
+      const {file, bytes} = await files.load(dest);
+      checkedText(file);
+      const next = saveRevision(file, args);
+      await save(dest, checkedText(next), {expected: bytes});
+      const saved = revisions(next).at(-1)!;
+      return {text: [`Saved revision ${saved.label}.`, ...saved.changes].join("\n")};
+    });
+  }),
+  compare: tool("Compare two revision labels. Use now for the open drawing.", object({path, from: string, to: string}), async (files, args) => {
+    const {file} = await files.load(args.path);
+    return {text: changeRows(revisionCopy(file, args.from), revisionCopy(file, args.to)).map(r => r.text).join("\n") || "No changes."};
+  }),
+  compare_schematics: tool("Compare drawings by identifier, older file first.", object({path, other: path}), async (files, args) => {
     const first = await files.load(args.path), second = await files.load(args.other);
     return {text: diffText(diff(first.file, second.file)), errors: [first, second].some(({file}) => problems(file).some((p) => p.severity === "error"))};
   }),

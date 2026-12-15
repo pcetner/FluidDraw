@@ -113,7 +113,7 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
     return node;
   }
   /** Put the text of the drawing into a field, unless the user types in it. */
-  const sync = (node: HTMLInputElement, text: string): void => { if (document.activeElement !== node && node.value !== text) node.value = text; };
+  const sync = (node: HTMLInputElement, text: string): void => { if ((app.pendingNames || document.activeElement !== node) && node.value !== text) node.value = text; };
 
   // ------------------------------------------------------------------ names
 
@@ -455,7 +455,13 @@ export function openSettings(app: App, tab: SettingsTab = lastTab): void {
   const nav = element("nav");
   nav.setAttribute("aria-label", "Sections of the settings");
   nav.append(element("p", "", "Drawing settings"));
-  const win = openWindow({ title: "Drawing settings", width: 700, body: [pane] });
+  const stop = app.watch(() => {
+    if (!app.pendingNames) return;
+    const saved = app.drawing;
+    section.update();
+    say("Saved the changes to the drawing.", {current: () => app.drawing === saved, undo: () => app.undo()});
+  });
+  const win = openWindow({ title: "Drawing settings", width: 700, body: [pane], closed: stop });
   win.node.classList.add("settings");
   // The line that says what a change did is under the section, so it never covers a control.
   win.node.append(said);

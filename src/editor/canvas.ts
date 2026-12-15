@@ -266,6 +266,7 @@ export function installCanvas(app: App, runner: GestureRunner, stage: HTMLElemen
   // ---------------------------------------------------------------- hover
 
   function hover(p: Pointer): void {
+    if (app.revisionCompare) { canvas.style.cursor = "default"; return; }
     const doc = app.doc;
     const hit = hitTest(doc, p.page, app.view.scale, app.labels);
     const reach = PORT_HINT_REACH / app.view.scale;

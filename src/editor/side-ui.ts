@@ -363,6 +363,7 @@ export function installSide(app: App, host: SideHost): void {
   }
 
   app.draw(() => {
+    if (app.revisionPanel) { values.close(); key = ""; return; }
     const compared = comparison(app);
     const model = compared ? null : panel(app);
     if (!compared && !model) {

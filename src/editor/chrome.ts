@@ -153,7 +153,7 @@ export function installChrome(app: App, stage: HTMLElement): Chrome {
     const text = zoomText(app.view);
     if (text !== zoomShown) { zoomFit.textContent = text; zoomShown = text; }
     const blank = app.doc.parts.length + app.doc.junctions.length + app.doc.lines.length === 0;
-    empty.hidden = !blank || app.busy || app.preview !== null || app.pending !== null || app.armed !== null
+    empty.hidden = !!app.revisionCompare || !blank || app.busy || app.preview !== null || app.pending !== null || app.armed !== null
       || document.body.classList.contains("loading");
     // A hint while a connection or a part waits for the next click.
     const hint = app.pending ? "Click another dot or a line to connect. Press Esc to stop."

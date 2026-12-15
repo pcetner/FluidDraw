@@ -24,6 +24,8 @@ Then open http://localhost:5180 in a browser.
 
 Choose **New symbol** at the bottom of the parts library, or select a part and choose **Edit symbol**. Draw the outline, place the ports on the border, and use **Connected inside to** to set the fluid paths. **Save symbol** applies the changes in one drawing undo step. Select **Keep in my symbols** before saving to reuse the type in another drawing in this browser.
 
+Choose **Revisions** in the top bar. Edit the change list and choose **Save revision**, or press Ctrl+Alt+S. **Compare** shows changes on the drawing and in the file text. Choose **Done** to return to the drawing. **Open as a copy** starts a separate drawing from a saved revision.
+
 From this folder, build the tool with Node.js 22.12 or later. These commands work in PowerShell and in a macOS terminal.
 
 ```sh
@@ -51,9 +53,14 @@ Save this list as `operations.json`. Use `add_part` with `from` to align the new
 ```
 
 ```sh
+node build/fluiddraw.js save_revision supply.fluid.json --label A
 node build/fluiddraw.js edit supply.fluid.json operations.json
+node build/fluiddraw.js compare supply.fluid.json A now
+node build/fluiddraw.js revisions supply.fluid.json
 node build/fluiddraw.js diff examples/drain-mode.fluid.json supply.fluid.json
 ```
+
+For `save_revision`, pass an author with `--author` and edited change lines with `--changes`. Separate the lines with line breaks. Omit `--changes` to save the generated draft.
 
 The first port of the new part is the default. Its port faces the source. You can give an `angle` that keeps the ports facing each other. The port gap defaults to 40 units. Smaller gaps increase to 40, and placement rounds outward to the 10-unit grid. For an unconnected part, use a point or body placement such as `"at":{"right_of":"Tank","gap":120}`.
 
@@ -101,4 +108,4 @@ macOS (`~/Library/Application Support/Claude/claude_desktop_config.json`)
 {"mcpServers":{"fluiddraw":{"command":"/opt/homebrew/bin/node","args":["/Users/you/FluidDraw/build/fluiddraw.js","mcp","--root","/Users/you/FluidDraw/examples"]}}}
 ```
 
-Ask Claude to describe `drain-mode.fluid.json` and draw its Drain mode state. The Model Context Protocol (MCP) server advertises seven tools and the complete edit schema. It uses one JSON-RPC message per line over standard input and output.
+Ask Claude to describe `drain-mode.fluid.json` and draw its Drain mode state. The Model Context Protocol (MCP) server advertises ten tools and the complete edit schema. Use `revisions` to list saved revisions, `save_revision` to save one, and `compare` with `from` and `to` labels to read the differences. It uses one JSON-RPC message per line over standard input and output.

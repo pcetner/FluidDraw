@@ -9,6 +9,7 @@ import { Drawings, ago, cleanTitle, downloadState, fileName } from "../src/edito
 import type { Entry, MemoryStore } from "../src/editor/store";
 import { memoryStore } from "../src/editor/store";
 import { part } from "./helpers";
+import { saveRevision } from "../src/core/revision";
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-13T10:00:00Z")); });
 afterEach(() => { vi.useRealTimers(); });
@@ -69,6 +70,18 @@ const partsIn = (text: string): number => {
 const titles = (t: Tab): string[] => t.drawings.rows().map((row) => `${row.title}${row.open ? " *" : ""}`);
 
 beforeEach(() => { nextId = 0; });
+
+it("keeps an empty drawing with an unsaved revision when browser storage is full", async () => {
+  const store = memoryStore(), page = tab(store);
+  await page.drawings.start();
+  store.fail = true;
+  page.drawings.changed(saveRevision(page.file));
+  await settle();
+  expect(page.drawings.status).toBe("unsaved");
+  expect(page.drawings.canLeave()).toBe(false);
+  await page.drawings.add();
+  expect(page.said.at(-1)).toMatch(/not saved in the browser.*Download/);
+});
 
 describe("step 2: the first visit and the next visit", () => {
   it('makes "Untitled" on the first visit and opens the last open drawing after that', async () => {

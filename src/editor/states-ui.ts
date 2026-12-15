@@ -238,6 +238,7 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
   let compareKey = "";
 
   function drawBar(): void {
+    if (app.revisionCompare) { normal.hidden = true; comparing.hidden = true; return; }
     const model = comparison(app);
     // The button that had the focus must not keep it when its row goes away.
     const row = model ? normal : comparing;

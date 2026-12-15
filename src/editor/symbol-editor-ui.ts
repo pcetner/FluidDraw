@@ -133,7 +133,7 @@ export function editSymbol(app: App, source: string | undefined, returned: (mess
         // Freeze the draft until both the drawing and any requested browser copy have been handled.
         for (const child of [header,rail,board.node,panel.node]) child.inert = true;
         root.focus();
-        app.commitDrawing(result.drawing);
+        await app.commitDrawing(result.drawing);
         let storage = "";
         if (panel.keep) {
           try {

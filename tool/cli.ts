@@ -20,6 +20,9 @@ const help = `FluidDraw reads and writes local schematic files. Each command acc
   fluiddraw describe loop.fluid.json
   fluiddraw render loop.fluid.json --state "Drain mode" --theme dark --out drawing.svg
   fluiddraw diff old.fluid.json loop.fluid.json
+  fluiddraw revisions loop.fluid.json
+  fluiddraw save_revision loop.fluid.json [--label A] [--author "Sam"] [--changes "One change per line."]
+  fluiddraw compare loop.fluid.json A now
   fluiddraw edit loop.fluid.json operations.json
   fluiddraw types [drawing.fluid.json]
   fluiddraw format
@@ -44,9 +47,9 @@ async function main(args: string[]) {
   if (!args.length) throw new Usage(help);
   if (args.includes("--help") || args[0] === "help") { console.log(help); return 0; }
   const [cmd, ...rest] = args;
-  const flags = cmd === "render" ? ["state", "theme", "out"] : cmd === "new" ? ["title"] : [];
+  const flags = cmd === "render" ? ["state", "theme", "out"] : cmd === "new" ? ["title"] : cmd === "save_revision" ? ["label", "author", "changes"] : [];
   const {options, positional} = argumentsOf(rest, [...flags, "root"]);
-  const count = cmd === "edit" || cmd === "diff" ? 2 : cmd === "types" ? Math.min(1, positional.length) : ["format", "mcp"].includes(cmd!) ? 0 : 1;
+  const count = cmd === "compare" ? 3 : cmd === "edit" || cmd === "diff" ? 2 : cmd === "types" ? Math.min(1, positional.length) : ["format", "mcp"].includes(cmd!) ? 0 : 1;
   if (positional.length !== count) throw new Usage(`The ${cmd} command takes ${count} positional arguments.\n${help}`);
   const files = await Files.under(options.root), [path, other] = positional;
   const {root: _root, ...params} = options;
@@ -57,6 +60,9 @@ async function main(args: string[]) {
     case "check": output = await tools.check_schematic.call(files, {path}); break;
     case "render": output = await tools.render_schematic.call(files, {path, ...params}); break;
     case "diff": output = await tools.compare_schematics.call(files, {path, other}); break;
+    case "revisions": output = await tools.revisions.call(files, {path}); break;
+    case "save_revision": output = await tools.save_revision.call(files, {path, ...params, changes: params.changes?.split(/\r?\n/)}); break;
+    case "compare": output = await tools.compare.call(files, {path, from: other, to: positional[2]}); break;
     case "edit": {
       let bytes;
       if (other === "-") {

@@ -19,6 +19,7 @@
 
 import type { Angle, Document, End, Junction, Line, Part, PartType, TypeLibrary, StyleId, Vec } from "./model";
 import { isJunctionEnd, isPortEnd } from "./model";
+import type { Difference } from "./diff";
 import type { Json, JsonObject } from "./json";
 import { equalData, FORBIDDEN_NAMES, parseJson } from "./json";
 import type { Fluid, Naming } from "./names";
@@ -32,6 +33,7 @@ import type { State } from "./states";
 import { DEFAULT_STATE_NAME, MAX_STATE_NAME, newState } from "./states";
 import type { Field, ValueEntry, Values } from "./values";
 import { addMark, atmospherePsia, EXAMPLES, LINE_FIELDS, marksOf, PART_FIELDS, setAtmosphere, unitField, valueEntry } from "./values";
+import { checkRevisionBlocks, isRevision } from "./revision";
 import { DEFAULT_ATMOSPHERE_PSIA, readValue } from "./units";
 
 export type { Json, JsonObject } from "./json";
@@ -61,7 +63,7 @@ export interface Schematic {
   readonly fluids: readonly Fluid[];
   /** How the parts get their names. In the file it is `library.naming`. */
   readonly naming: Naming;
-  // Reserved for later steps. This version keeps what is in them.
+  /** Saved revision blocks and any earlier reserved entries. */
   readonly revisions: readonly Json[];
   readonly children: readonly Json[];
   /** Reserved records, field order and unknown library fields. Active definitions live in doc.library. */
@@ -106,6 +108,8 @@ export const fileFields = {
   Drawing: TOP, "Last identifiers": LAST_ID, Fluid: FLUID, Part: PART, Junction: JUNCTION, Line: LINE,
   "End alternatives": END, State: STATE, Library: Object.keys(defaultLibrary()), Naming: NAMING,
   "Value entry": ["value", "marks"] satisfies (keyof ValueEntry)[],
+  Revision: ["label", "date", "author", "changes", "content", "snapshot"],
+  "Revision snapshot": ["parts", "junctions", "lines", "states", "fluids", "children", "header"],
 };
 
 type Pair = readonly [name: string, text: string];
@@ -213,6 +217,24 @@ const stateText = (state: State): string => object([
 const rows = (entries: readonly string[]): string =>
   entries.length === 0 ? "[]" : `[\n${entries.map((entry) => `    ${entry}`).join(",\n")}\n  ]`;
 
+function revisionText(blocks: readonly Json[]): string {
+  if (!blocks.some(isRevision)) return rows(blocks.map(compact));
+  const text = blocks.map(block => {
+    if (!isRevision(block)) return compact(block);
+    return "{\n" + Object.entries(block).map(([key, value]) => {
+      const body = key === "content" && block.content.length
+        ? "[\n" + block.content.map(row => "        " + compact(row)).join(",\n") + "\n      ]" : compact(value);
+      return "      " + quote(key) + ": " + body;
+    }).join(",\n") + "\n    }";
+  });
+  // Put the separator on the new line so the previous block stays byte-for-byte identical.
+  return "[\n    " + text.map((block, i) => {
+    if (!i) return block;
+    const separator = !isRevision(blocks[i - 1]!) && !isRevision(blocks[i]!) ? ",\n    " : "\n    ,";
+    return separator + block;
+  }).join("") + "\n  ]";
+}
+
 /** The text of a schematic file. The same schematic always gives the same text. */
 export function write(file: Schematic): string {
   const { doc } = file;
@@ -234,12 +256,41 @@ export function write(file: Schematic): string {
     ["junctions", rows(doc.junctions.map(junctionText))],
     ["lines", rows(doc.lines.map(lineText))],
     ["states", rows(file.states.map(stateText))],
-    ["revisions", rows(file.revisions.map(compact))],
+    ["revisions", revisionText(file.revisions)],
     ["children", rows(file.children.map(compact))],
     ["library", libraryText(file.library, file.naming, doc.library)],
     ...unknown(file.more, TOP),
   ];
   return `{\n${fields.map(([name, text]) => `  ${quote(name)}: ${text}`).join(",\n")}\n}\n`;
+}
+
+/** The canonical file lines for one item in a comparison. */
+export function differenceLines(file: Schematic, change: Difference): string {
+  const {entity, id, field} = change;
+  function row<T extends {id: string}>(items: readonly T[], print: (item: T) => string) {
+    const found = items.find(item => item.id === id);
+    return found ? print(found) : "";
+  }
+  switch (entity) {
+    case "part": return row(file.doc.parts, partText);
+    case "line": return row(file.doc.lines, lineText);
+    case "junction": return row(file.doc.junctions, junctionText);
+    case "state": return row(file.states, stateText);
+    case "fluid": return row(file.fluids, fluidText);
+    case "type": return row(file.doc.library?.types ?? [], definitionText);
+    case "symbol": {
+      const symbol = file.doc.library?.symbols.find(s => s.type + "/" + s.style === id);
+      return symbol ? definitionText(symbol) : "";
+    }
+    case "drawing": {
+      const lines = write({...file, revisions: []}).split("\n");
+      const start = lines.findIndex(s => s.startsWith("  " + quote(field ?? "") + ":"));
+      if (start < 0) return "";
+      let end = start + 1;
+      while (end < lines.length && !lines[end]!.startsWith("}") && !/^  "/.test(lines[end]!)) end++;
+      return lines.slice(start, end).join("\n");
+    }
+  }
 }
 
 // ------------------------------------------------------------------ read
@@ -728,6 +779,8 @@ function readChecked(text: string, exactNumbers: boolean): ReadResult {
   }
 
   const revisions = listField(top, "revisions", [], problems);
+  const revisionProblem = checkRevisionBlocks(revisions);
+  if (revisionProblem) problems.push(revisionProblem);
   const children = listField(top, "children", [], problems);
   if (top["library"] !== undefined && !isObject(top["library"])) {
     problems.push(`"library" must be an object such as {"types": [], "symbols": [], "naming": {}}, but it is ${show(top["library"])}.`);

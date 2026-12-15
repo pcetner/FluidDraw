@@ -19,6 +19,8 @@ import type { View } from "./view";
 import type { DisplayChoice } from "../core/units";
 import type { CopyRun } from "./value-actions";
 import { joinMessage, splitMessage } from "../core/value-notes";
+import { confirmNames } from "./revision-actions";
+import type { AskRename, RevisionComparison } from "./revision-actions";
 import { savedDisplay } from "./value-actions";
 
 /** Marks drawn over the document while the pointer hovers or drags. */
@@ -47,7 +49,14 @@ export interface Compare {
 /** The drawing of a page that has not opened one yet. */
 const BLANK = newSchematic();
 
+type SavedDrawing = Drawing & Pick<Schematic, "revisions">;
+
 export class App {
+  revisionPanel = false;
+  pendingNames?: Promise<void>;
+  revisionCompare: RevisionComparison | null = null;
+  askRename: AskRename = (_question, answer) => answer(false);
+  readOnlyMessage(): void { this.message("The drawing is read-only while you compare revisions. Choose Done to edit it."); }
   displayUnits: DisplayChoice = savedDisplay();
   copy: CopyRun | null = null;
   /** The committed document. */
@@ -98,7 +107,7 @@ export class App {
 
   /** The open drawing as it was read. It holds the data that this step does not edit. */
   private base: Schematic = BLANK;
-  private history = new History<Drawing>({ doc: this.doc, states: this.states, style: this.style, fluids: this.fluids, naming: this.naming });
+  private history = new History<SavedDrawing>({ revisions: BLANK.revisions, doc: this.doc, states: this.states, style: this.style, fluids: this.fluids, naming: this.naming });
   private readonly watchers: (() => void)[] = [];
   private frame = 0;
   private readonly beforeFrame: (() => void)[] = [];
@@ -115,6 +124,8 @@ export class App {
     this.armed = null;
     this.loads++;
     this.base = file;
+    this.revisionPanel = false;
+    this.revisionCompare = null;
     this.title = file.title;
     // A file that `read` gave has a number for every part. A drawing that code made gets its numbers here.
     this.doc = settle(file.doc, file);
@@ -125,7 +136,7 @@ export class App {
     this.labels = [];
     this.stateId = defaultState(file.states).id;
     this.compare = null;
-    this.history = new History<Drawing>({ doc: this.doc, states: file.states, style: file.style, fluids: file.fluids, naming: file.naming });
+    this.history = new History<SavedDrawing>({ revisions: file.revisions, doc: this.doc, states: file.states, style: file.style, fluids: file.fluids, naming: file.naming });
     this.ids = idSource(file.lastId);
     this.selection = new Set();
     this.hover = null;
@@ -134,7 +145,7 @@ export class App {
 
   /** The open drawing as a file. */
   file(): Schematic {
-    return { ...this.base, title: this.title, lastId: { ...this.base.lastId, ...this.ids.last() }, doc: this.doc, states: this.states, style: this.style, fluids: this.fluids, naming: this.naming };
+    return { ...this.base, revisions: this.history.present.revisions, title: this.title, lastId: { ...this.base.lastId, ...this.ids.last() }, doc: this.doc, states: this.states, style: this.style, fluids: this.fluids, naming: this.naming };
   }
 
   /** What the names of the parts depend on: the fluids and the letters. */
@@ -159,7 +170,10 @@ export class App {
   }
 
   /** Run `fn` after every commit, undo and redo, after `changed`. */
-  watch(fn: () => void): void { this.watchers.push(fn); }
+  watch(fn: () => void): () => void {
+    this.watchers.push(fn);
+    return () => { const i = this.watchers.indexOf(fn); if (i >= 0) this.watchers.splice(i, 1); };
+  }
 
   /** The document on the screen. */
   get shown(): Document { return this.preview ?? this.doc; }
@@ -217,14 +231,33 @@ export class App {
   commitDrawing(
     next: Pick<Drawing, "doc" | "states"> & { readonly [K in "style" | "fluids" | "naming"]?: Drawing[K] | undefined },
     select?: Iterable<string>, amend?: Drawing,
-  ): void {
+  ): void | Promise<void> {
+    if (this.revisionCompare) { this.readOnlyMessage(); return; }
     this.cancelPending();
     const style = next.style ?? this.style, fluids = next.fluids ?? this.fluids, naming = next.naming ?? this.naming;
     const doc = settle(next.doc, { fluids, naming }, { doc: this.doc, names: this.names });
-    const states = followParts(next.states, this.doc.parts, doc.parts, doc);
+    const before = this.history.present;
+    const apply = (approved: Document) => {
+      if (this.history.present !== before || this.revisionCompare) return;
+      this.applyDrawing(approved, followParts(next.states, this.doc.parts, approved.parts, approved), style, fluids, naming, select, amend);
+    };
+    if (before.revisions.length && (doc !== this.doc || naming !== this.naming || fluids !== this.fluids)) {
+      try {
+        const pending = confirmNames(this.file(), doc, {fluids, naming}, this.askRename, apply);
+        if (pending) {
+          this.pendingNames = pending;
+          return pending.finally(() => { if (this.pendingNames === pending) this.pendingNames = undefined; });
+        }
+      }
+      catch (error) { this.message((error as Error).message); }
+    } else apply(doc);
+  }
+
+  private applyDrawing(doc: Document, states: readonly State[], style: StyleId, fluids: readonly Fluid[], naming: Naming,
+    select?: Iterable<string>, amend?: Drawing): void {
     if (doc !== this.doc || states !== this.states || style !== this.style || fluids !== this.fluids || naming !== this.naming) {
       this.copy = null;
-      const drawing: Drawing = { doc, states, style, fluids, naming };
+      const drawing: SavedDrawing = { doc, states, style, fluids, naming, revisions: this.history.present.revisions };
       if (amend && amend === this.history.present && this.history.canUndo) this.history.replace(drawing);
       else this.history.push(drawing);
       this.adopt();
@@ -233,8 +266,15 @@ export class App {
     this.select(select ?? this.selection);
   }
 
-  undo(): void { this.cancelPending(); if (this.history.undo()) { this.restore(); this.notify(); } }
-  redo(): void { this.cancelPending(); if (this.history.redo()) { this.restore(); this.notify(); } }
+  commitRevision(revisions: Schematic["revisions"]): void {
+    if (this.revisionCompare) { this.readOnlyMessage(); return; }
+    this.history.push({...this.history.present, revisions});
+    this.notify();
+    this.invalidate();
+  }
+
+  undo(): void { if (this.revisionCompare) { this.readOnlyMessage(); return; } this.cancelPending(); if (this.history.undo()) { this.restore(); this.notify(); } }
+  redo(): void { if (this.revisionCompare) { this.readOnlyMessage(); return; } this.cancelPending(); if (this.history.redo()) { this.restore(); this.notify(); } }
 
   private notify(): void {
     this.changed();

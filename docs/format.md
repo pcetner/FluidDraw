@@ -15,8 +15,10 @@ Save one JavaScript Object Notation (JSON) object as UTF-8 text in a file ending
 | Library | types, symbols, naming |
 | Naming | style, letters, area |
 | Value entry | value, marks |
+| Revision | label, date, author, changes, content, snapshot |
+| Revision snapshot | parts, junctions, lines, states, fluids, children, header |
 
-Use `"format":"fluiddraw"` and numeric `"version":1`. Give the drawing a title. The symbol style is `custom` (default), `iso1219` or `isa`. The four `lastId` counts record the highest numbers issued, including deleted items. The reader supplies omitted counts. Use empty arrays for reserved revisions and children. The library holds the drawing's own types and any replacement symbols. Naming style is `fluiddraw`, `isa` or `iso`. The letters object maps part types to replacement codes. The area digit is 0 through 9. Omit the part name to get a suggested name from its number, fluid and naming settings. Omit its number to allocate one.
+Use `"format":"fluiddraw"` and numeric `"version":1`. Give the drawing a title. The symbol style is `custom` (default), `iso1219` or `isa`. The four `lastId` counts record the highest numbers issued, including deleted items. The reader supplies omitted counts. Omit revisions or use an empty list for a drawing without saved revisions. Use an empty list for children. The library holds the drawing's own types and any replacement symbols. Naming style is `fluiddraw`, `isa` or `iso`. The letters object maps part types to replacement codes. The area digit is 0 through 9. Omit the part name to get a suggested name from its number, fluid and naming settings. Omit its number to allocate one.
 
 Each fluid has an identifier, display name and a naming prefix of one to three characters. The optional color is a three- or six-digit hexadecimal color starting with #. An omitted or empty fluid list supplies water and compressed air. Each line uses a fluid identifier. The fluid of a path passes through junctions and inline parts and stops at tank ports.
 
@@ -70,6 +72,12 @@ The first state is the default. Its set object maps **part identifiers** to posi
 Values keep their typed text and unit. Supply one string, an object such as `{"value":"15 psig","marks":["design"]}`, or an ordered array of entries. Omit empty fields. The standard marks are design, measured and approximate. Declare other marks in extraMarks. Material and makerModel are text.
 
 Size and length accept millimeters (mm), centimeters (cm), meters (m), inches (in) and feet (ft). Size also accepts nominal diameter (DN 25) and nominal pipe size (NPS 1). Length accepts feet and inches together. Fractions such as 1/2 in are valid. Pressure units are pounds per square inch (psi), bar, kilopascals (kPa), megapascals (MPa), pascals (Pa), inches of mercury (inHg) and millimeters of mercury (mmHg). Append g for gauge, a for absolute or d for a difference. Examples include psig and bar g. A bare pressure unit leaves the reference unspecified. Gauge-to-absolute conversions use atmosphericPressure, which defaults to 14.696 psia.
+
+**Revision history**
+
+The revisions array runs from oldest to newest. Each block has a unique text label, a timestamp with a time zone, optional author text, and an ordered list of change sentences. FluidDraw writes dates in Coordinated Universal Time. The word `now` refers to the working drawing. Earlier version 1 files open directly. The suggested label starts at the number of saved revisions plus one and skips labels already in use. Choosing **Keep the old name** stores that name on the part.
+
+Each block appends new records to `content`. Number these records from zero across all blocks, in file order. The integer `snapshot` points to a record that describes the complete copy. Its `header` points to all top-level fields except revisions and the six lists in the snapshot table. Each of the six list fields points to an ordered array of group numbers. Each group contains up to 32 numbers that point to original file entries. Empty lists have no groups. References use records already present when the revision was saved. Two identical copies share the same snapshot number. A changed part adds one part record. Older blocks keep their text.
 
 **A tank with a pressure gauge**
 

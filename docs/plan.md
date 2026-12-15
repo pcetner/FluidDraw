@@ -28,7 +28,7 @@ Each step is small enough for Peter to try in one sitting. After each step, Pete
 | 6. Fluids, line data, and units | Lines have a fluid, size, material, pressure rating, and length. Peter can copy data between lines and switch units. | The list of fluids, colors, and value checkboxes. |
 | 7. LLM access | Claude can create, check, describe, and edit a schematic file. | Are the checks useful, and is the result correct? |
 | 8. Symbol editor | Peter can draw or change a symbol, place its ports, and set its state colors. | Is the editor clear enough? |
-| 9. Revisions | Peter can save a revision and see the differences as colors on the page and as text. | Is saving a revision quick enough? |
+| 9. Revisions | Ready for review. Save a revision and compare its drawing and file text with another revision or the current drawing. | Is saving a revision quick enough? |
 | 10. Child schematics | Peter can put a filter skid inside a larger schematic, show the skid as a block or in full, and jump between distant parts. | Is moving between schematics clear? |
 | 11. Automatic layout | A file without positions receives a readable layout. | Which layouts look wrong? |
 | 12. Exchange with other tools | Export to DEXPI and to one simulation format. | Which simulation tool comes first, and is DEXPI import also needed? |
@@ -134,6 +134,8 @@ Opening a file with an empty fluid list restores Water and Compressed air. Earli
 - The warning list covers only schematics in the same browser. FluidDraw cannot see a file that was sent to another person, and the warning will say so.
 
 ### Revisions
+
+Use the revision button or Ctrl+Alt+S to save. For review, try editing the draft, keeping a name after a fluid change, and finding a removed valve at its old position. Check both themes and the narrow window.
 
 - A saved revision contains a number, a date, a list of changes, and a full copy of the schematic at that time. FluidDraw writes the first draft of the change list from the actual differences, and the user can edit the draft.
 - The visual comparison shows added parts in green, removed parts in red, and changed parts in amber. Moved parts are a separate option, so that a layout cleanup does not hide a real change.

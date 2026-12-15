@@ -70,6 +70,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     },
     retitle(text) {
       app.title = text;
+      app.invalidate();
       showTitle();
     },
     say(text) { chrome.notice(text, { ms: MESSAGE_MS }); },
@@ -92,6 +93,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     const clean = cleanTitle(text);
     if (clean !== "" && clean !== app.title) {
       app.title = clean;
+      app.invalidate();
       drawings.changed(app.file());
     }
     title.value = app.title;

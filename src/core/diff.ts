@@ -34,6 +34,14 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
   function compare<T extends {id: string}>(entity: Difference["entity"], a: readonly T[], b: readonly T[],
     name: (row: T, added: boolean) => string) {
     const prior = new Map(a.map((v) => [v.id, v])), current = new Set(b.map((v) => v.id));
+    // Insertions and deletions do not reorder the records that survived.
+    const shared = a.filter(row => current.has(row.id));
+    const order = new Map(a.map((row, i) => [row.id, i + 1]));
+    let i = 0;
+    b.forEach((row, at) => {
+      if (prior.has(row.id) && shared[i++]!.id !== row.id) list.push({entity, id:row.id, name:name(row, true),
+        kind:"moved", field:"order", before:order.get(row.id), after:at + 1});
+    });
     for (const row of a) if (!current.has(row.id)) list.push({entity, id: row.id, name: name(row, false), kind: "removed", before: row});
     for (const row of b) {
       const item = {entity, id: row.id, name: name(row, true)}, old = prior.get(row.id);
@@ -53,11 +61,6 @@ export function diff(before: Schematic, after: Schematic): Difference[] {
   compare("symbol", symbols(before), symbols(after), (s) => s.type + " symbol in " + s.style);
   compare("state", before.states, after.states, (s) => s.name);
   compare("fluid", before.fluids, after.fluids, (f) => f.name);
-  const oldOrder = before.states.filter((s) => after.states.some((t) => s.id === t.id));
-  after.states.filter((s) => oldOrder.some((t) => s.id === t.id)).forEach((s, index) => {
-    const was = oldOrder.findIndex((t) => t.id === s.id);
-    if (was !== index) list.push({entity: "state", id: s.id, name: s.name, kind: "moved", field: "order", before: was + 1, after: index + 1});
-  });
   function settings(file: Schematic) {
     return {...file.more, title: file.title, style: file.style, library: {types: [], symbols: [], ...file.library, naming: file.naming},
       extraMarks: file.doc.extraMarks, atmosphericPressure: file.doc.atmosphericPressure, children: file.children, revisions: file.revisions};

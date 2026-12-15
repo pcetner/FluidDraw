@@ -9,6 +9,9 @@ import type { Fluid } from "../core/names";
 import { findFluid, fluidColor } from "../core/names";
 import { lineRoute } from "../core/route";
 import { partType } from "../core/parts";
+import type { RevisionComparison } from "./revision-actions";
+import { partNames } from "../core/names";
+import { positionOf } from "../core/states";
 import type { Overlay } from "./app";
 import type { Label, LabelMemory, Wanted } from "../core/labels";
 import { estimateWidth, LINE_HEIGHT, nameSize, placeLabels, wantedNames } from "../core/labels";
@@ -27,6 +30,7 @@ export interface Layers {
 }
 
 export interface Scene {
+  revision?: RevisionComparison | null;
   readonly doc: Document;
   /** The symbol style of the drawing. */
   readonly style: StyleId;
@@ -116,7 +120,7 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
       nodes.set(part.id, node);
     }
     const names = classes("part", selection.has(part.id) && "selected", scene.hover === part.id && "hover", overlay.ghosts.includes(part.id) && "ghost-part",
-      shown && `role-${shown.role}`, differs.has(part.id) && "differs");
+      scene.revision?.colors.get(part.id), !scene.revision && shown && `role-${shown.role}`, differs.has(part.id) && "differs");
     if (names !== node.classes) { node.g.setAttribute("class", names); node.classes = names; }
     const transform = `translate(${part.at[0]} ${part.at[1]}) rotate(${part.angle})`;
     if (transform !== node.transform) { node.g.setAttribute("transform", transform); node.transform = transform; }
@@ -131,6 +135,30 @@ function renderParts(layer: SVGGElement, scene: Scene, differs: ReadonlySet<stri
   // Putting a node in again would stop its change of fill, so the layer changes only when the parts do.
   const same = layer.children.length === order.length && order.every((g, index) => layer.children[index] === g);
   if (!same) layer.replaceChildren(...order);
+}
+
+/** Removed items use the old library, endpoints and route obstacles. */
+function removedItems(view: RevisionComparison, selected: ReadonlySet<string>, px: number, namesVisible: boolean): SVGElement[] {
+  const old = view.before, nodes: SVGElement[] = [];
+  const names = partNames(old.doc, old);
+  for (const line of old.doc.lines) if (view.colors.get(line.id) === "removed") {
+    nodes.push(svg("polyline", {points: pointList(lineRoute(old.doc, line)), class: classes("line removed", selected.has(line.id) && "selected")}));
+  }
+  for (const part of old.doc.parts) if (view.colors.get(part.id) === "removed") {
+    const type = partType(part.type, old.doc), pos = positionOf(old.states, view.state || old.states[0]!.id, part, old.doc);
+    nodes.push(svg("g", {class:"part removed", transform:`translate(${part.at.join(" ")}) rotate(${part.angle})`},
+      [symbol(type, old.style, pos?.position, part.angle)]));
+    const b = partBounds(part, old.doc);
+    if (namesVisible) {
+      const label = svg("text", {class:"name-label removed", x:(b.x0 + b.x1)/2, y:b.y1 + 15 * px, "font-size":12 * px, "text-anchor":"middle"});
+      label.textContent = names.get(part.id) ?? "";
+      nodes.push(label);
+    }
+    if (selected.has(part.id)) nodes.push(svg("rect", {class:"halo", x:b.x0 - 4*px, y:b.y0 - 4*px, width:b.x1-b.x0+8*px, height:b.y1-b.y0+8*px}));
+  }
+  for (const joint of old.doc.junctions) if (view.colors.get(joint.id) === "removed")
+    nodes.push(svg("circle", {class:"junction removed", cx:joint.at[0], cy:joint.at[1], r:3}));
+  return nodes;
 }
 
 /** Draws the scene. Returns the texts beside the parts at their places: the names, and the changes of a comparison. */
@@ -153,7 +181,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
     if (route.length < 2) return [];
     const node = svg("polyline", {
       points: pointList(route),
-      class: classes("line", selection.has(line.id) && "selected", scene.hover === line.id && "hover", targetLines.has(line.id) && "target"),
+      class: classes("line", scene.revision?.colors.get(line.id), selection.has(line.id) && "selected", scene.hover === line.id && "hover", targetLines.has(line.id) && "target"),
     });
     const colour = fluidColour(findFluid(scene.fluids ?? [], line.fluid));
     if (colour) node.style.setProperty("--wire", colour);
@@ -165,9 +193,10 @@ export function render(layers: Layers, scene: Scene): Label[] {
   layers.world.classList.toggle("comparing", differences !== null);
   renderParts(layers.parts, scene, new Set(differences?.map((d) => d.part.id)));
 
-  const marks: SVGElement[] = [];
+  const marks: SVGElement[] = scene.revision ? removedItems(scene.revision, selection, px, !!scene.names) : [];
+  layers.world.classList.toggle("revision-view", !!scene.revision);
   // A dot at the corner of a part whose position is set in the state on the screen, and not in the Default State.
-  if (scene.position) {
+  if (scene.position && !scene.revision) {
     for (const part of doc.parts) {
       if (!scene.position(part)?.set) continue;
       const b = partBounds(part, doc);
@@ -198,7 +227,7 @@ export function render(layers: Layers, scene: Scene): Label[] {
     const node = svg("text", {
       x: (label.box.x0 + label.box.x1) / 2, y: (label.box.y0 + label.box.y1) / 2, dy: "0.36em", "text-anchor": "middle",
       "font-size": change ? changeFont : nameFont, "stroke-width": (change ? 4 : 3) * px,
-      class: change ? "differ-label" : classes("name-label", selection.has(label.part) && "selected", scene.hover === label.part && "hover", differing.has(label.part) && "differs"),
+      class: change ? "differ-label" : classes("name-label", scene.revision?.colors.get(label.part), selection.has(label.part) && "selected", scene.hover === label.part && "hover", differing.has(label.part) && "differs"),
     });
     node.textContent = label.text;
     marks.push(node);
@@ -208,19 +237,19 @@ export function render(layers: Layers, scene: Scene): Label[] {
     const solid = lines.length >= 3;
     const node = svg("circle", {
       cx: junction.at[0], cy: junction.at[1], r: solid ? JUNCTION_R : OPEN_JUNCTION_R * px,
-      class: classes("junction", !solid && "open", selection.has(junction.id) && "selected", scene.hover === junction.id && "hover"),
+      class: classes("junction", scene.revision?.colors.get(junction.id), !solid && "open", selection.has(junction.id) && "selected", scene.hover === junction.id && "hover"),
     });
     // A junction has the colour of the fluid of its lines.
     const colour = fluidColour(findFluid(scene.fluids ?? [], lines.find((line) => line.fluid !== undefined)?.fluid));
     if (colour) node.style.setProperty("--wire", colour);
     marks.push(node);
   }
-  for (const end of looseEnds(doc)) {
+  for (const end of scene.revision ? [] : looseEnds(doc)) {
     marks.push(svg("circle", { cx: end.at[0], cy: end.at[1], r: LOOSE_R * px, class: "loose" }));
   }
   // A port or loose end that lies on a line or port without a connection. Not shown where the
   // drag in progress will connect it on release.
-  for (const flaw of falseConnections(doc)) {
+  for (const flaw of scene.revision ? [] : falseConnections(doc)) {
     const willConnect = overlay.targets.some((t) => t[0] === flaw.at[0] && t[1] === flaw.at[1])
       || (flaw.line !== undefined && targetLines.has(flaw.line));
     if (!willConnect) marks.push(svg("circle", { cx: flaw.at[0], cy: flaw.at[1], r: FALSE_R * px, class: "false-ring" }));

@@ -16,6 +16,7 @@ import type { Layers } from "./render";
 import { render } from "./render";
 import { installSide } from "./side-ui";
 import { comparison, shownPosition } from "./state-actions";
+import { installRevisions } from "./revisions-ui";
 import { installStates } from "./states-ui";
 import { browserStore } from "./store";
 import { toScreen } from "./view";
@@ -41,14 +42,16 @@ const app = new App();
 const runner = new GestureRunner(app, stage);
 
 app.draw(() => {
+  const review = app.revisionCompare, shown = review?.after;
   app.labels = render(layers, {
-    doc: app.shown, style: app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
-    hover: app.hover, overlay: app.overlay, view: app.view,
-    position: (part) => shownPosition(app.states, app.stateId, part, app.shown),
+    revision: review,
+    doc: shown?.doc ?? app.shown, style: shown?.style ?? app.style, selection: app.copy ? new Set([...app.selection, ...app.copy.targets]) : app.selection,
+    hover: review ? null : app.hover, overlay: app.overlay, view: app.view,
+    position: (part) => shownPosition(shown?.states ?? app.states, review ? review.state || shown!.states[0]!.id : app.stateId, part, shown?.doc ?? app.shown),
     differences: comparison(app, app.shown.parts, app.shown)?.differences ?? null,
     // The names are those of the committed drawing, so no name changes in the middle of a drag.
-    names: app.showNames ? partNames(app.doc, app.names) : null,
-    fluids: app.fluids, drawing: app.loads,
+    names: app.showNames ? partNames(shown?.doc ?? app.doc, shown ?? app.names) : null,
+    fluids: review ? [] : app.fluids, drawing: app.loads,
   });
 });
 const chrome = installChrome(app, stage);
@@ -57,6 +60,7 @@ app.view = fitView(undefined, chrome.page.size(), chrome.page.room());
 const states = installStates(app, chrome);
 installSide(app, { page: chrome.page, tell: states.tell, notice: chrome.notice });
 const files = installFiles(app, runner, chrome, browserStore());
+installRevisions(app, chrome, files, runner);
 const menus = installMenus(app, stage, chrome, files, states);
 installCanvas(app, runner, stage, canvas, { partDoubleClick: (id) => states.switchPart(id), contextMenu: menus.context });
 installKeys(app, runner, { chrome, states, library, menus });

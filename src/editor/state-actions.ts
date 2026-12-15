@@ -362,7 +362,8 @@ export function card(app: App): Card | null {
  */
 export function startCompare(app: App): boolean {
   const first = defaultState(app.states), second = app.states[1];
-  if (!second) return false;
+  if (!second || app.revisionCompare) return false;
+  app.revisionPanel = false;
   app.compare = { from: first.id, before: app.compare?.before ?? app.stateId };
   if (app.stateId === first.id) app.showState(second.id);
   app.invalidate();

@@ -42,6 +42,12 @@ it("runs the command-line examples and returns the documented exit codes", async
   expect(await readFile(join(root, name))).toEqual(original);
   await writeFile(join(root, "ops.json"), JSON.stringify(loopOps));
   expect(cli(["edit", name, "ops.json"])).toMatchObject({code: 0, out: expect.stringContaining("WPU-001")});
+  expect(cli(["save_revision", name, "--label", "A", "--author", "Lee"]).out).toBe("Saved revision A.\nFirst revision.\n");
+  expect(cli(["revisions", name]).out).toMatch(/Revision A .*Lee/);
+  expect(cli(["compare", name, "A", "now"]).out).toBe("No changes.\n");
+  expect(cli(["edit", name, "-"], '[{"op":"set_title","title":"Review"}]').code).toBe(0);
+  expect(cli(["save_revision", name, "--changes", "Review copy."]).out).toContain("Review copy.");
+  expect(cli(["compare", name, "A", "2"]).out).toContain("from Initial to Review");
   expect(cli(["check", name])).toEqual({code: 0, out: "No problems found.\n", err: ""});
   expect(cli(["describe", name]).out).toContain("WBV-001 port a");
   expect(cli(["render", name, "--state", "missing"]).code).toBe(2);
@@ -179,12 +185,12 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect(init.result).toMatchObject({protocolVersion: "2025-11-25", capabilities: {tools: {}}});
     expect(init.result.instructions).toMatch(/list_part_types.*new_schematic.*one edit_schematic.*render_schematic.*check_schematic.*Open file/);
     // Some clients ask for the tools before they send the notification.
-    expect((await server.request("tools/list")).result.tools).toHaveLength(7);
+    expect((await server.request("tools/list")).result.tools).toHaveLength(10);
     server.send({jsonrpc: "2.0", method: "notifications/initialized"});
     const reply = await server.request("tools/list");
     expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThan(10000);
     const listing = reply.result.tools;
-    expect(listing).toHaveLength(7);
+    expect(listing).toHaveLength(10);
     const edit = listing.find((t: {name: string}) => t.name === "edit_schematic");
     expect(edit.inputSchema.properties.operations.items.oneOf).toHaveLength(20);
     const schemaText = JSON.stringify(edit.inputSchema);
@@ -200,6 +206,10 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect((await call("new_schematic", {})).isError).toBe(true);
     const changes = await call("edit_schematic", {operations: [...loopOps, {op: "rename_part", part: "p3", name: "<script>Tank</script>"},
       {op: "add_state", name: "Drain mode"}, {op: "set_position", state: "Drain mode", part: "p1", position: "stopped"}]});
+    expect((await call("save_revision", {label:"A", changes:["Approved."]})).content[0].text).toContain("Approved.");
+    expect((await call("revisions", {})).content[0].text).toContain("Revision A");
+    expect((await call("compare", {from:"A",to:"now"})).content[0].text).toBe("No changes.");
+    expect((await call("save_revision", {})).isError).toBe(true);
     const rows = changes.content[0].text.split("\n");
     expect(rows).toHaveLength(8);
     expect(rows).toContain("Part p1 WPU-001 (pump) at (0, 0)");
@@ -214,6 +224,10 @@ it("negotiates a legacy session and builds, checks, describes, compares and draw
     expect(parseSvg(svg)).toContain("<script>Tank</script>");
     const dest = (await call("render_schematic", {out: "loop.svg", state: "Drain mode", theme: "dark"})).content[0].text;
     expect(await readFile(dest, "utf8")).toBe(svg);
+    await call("edit_schematic", {operations:[{op:"delete",id:"p2"},{op:"set_position",part:"p1",state:"Drain mode",position:"running"}]});
+    expect((await call("compare", {from:"A",to:"now"})).content[0].text).toBe(
+      "Removed the ball valve WBV-001 between WPU-001 and <script>Tank</script>, and joined the pipe.\n" +
+      "Changed the position of WPU-001 in Drain mode from Stopped to Running.");
     expect((await call("edit_schematic", {operations: [{op: "turn_part", part: "p8", by: 90}]}))).toMatchObject({isError: true, content: [{type: "text", text: expect.stringContaining("Operation 1 failed.")}]});
     expect((await call("describe_schematic", {path: "../escape.fluid.json"})).isError).toBe(true);
   } finally { await server.end(); }
@@ -276,7 +290,7 @@ it("handles broken JSON, split messages, several requests per chunk and modern d
     expect((await server.request("server/discover", meta("2099-01-01"))).error).toMatchObject({code: -32022, data: {requested: "2099-01-01"}});
     const current = meta("2026-07-28");
     expect((await server.request("server/discover", current)).result).toMatchObject({supportedVersions: expect.arrayContaining(["2026-07-28"]), resultType: "complete"});
-    expect((await server.request("tools/list", current)).result.tools).toHaveLength(7);
+    expect((await server.request("tools/list", current)).result.tools).toHaveLength(10);
     expect((await server.request("tools/call", {...current, name: "check_schematic", arguments: {path: "../bad.fluid.json"}})).result.isError).toBe(true);
     expect((await server.request("initialize", {protocolVersion: "2025-03-26", capabilities: {}, clientInfo: {name: "test", version: "1"}})).result.protocolVersion).toBe("2025-03-26");
   } finally { await server.end(); }

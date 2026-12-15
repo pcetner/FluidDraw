@@ -226,6 +226,7 @@ export function mainMenu(host: MainHost): Entry[] {
 /** The keys and mouse actions, as the shortcuts window lists them. */
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["Copy line data", "Ctrl + Shift + C"],
+  ["Save a revision", "Ctrl + Alt + S"],
   ["Move a part", "Drag"],
   ["Draw a line", "Drag from a dot"],
   ["Connect two dots", "Click, then click"],

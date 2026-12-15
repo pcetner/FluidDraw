@@ -162,7 +162,7 @@ function hash(text: string): string {
 }
 
 const isEmpty = (file: Schematic): boolean =>
-  file.doc.parts.length + file.doc.junctions.length + file.doc.lines.length === 0;
+  file.doc.parts.length + file.doc.junctions.length + file.doc.lines.length + file.revisions.length === 0;
 
 export class Drawings {
   status: Status = "saved";

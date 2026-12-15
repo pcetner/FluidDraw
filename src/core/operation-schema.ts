@@ -34,7 +34,9 @@ const gap = optional({...number, json: {...number.json, minimum: 0}, read(v: unk
   return n >= 0 ? n : fail("Give the gap as zero or a positive number.");
 }});
 const relations = directions.map((key) => object({[key]: ref, gap}));
-const at = defined("placement", oneOf(point, ...relations));
+const relative = {type:"object", properties:{...Object.fromEntries(directions.map(key => [key, ref.json])), gap:gap.json},
+  oneOf:directions.map(key => ({required:[key]})), additionalProperties:false};
+const at = defined("placement", {...oneOf(point, ...relations), json:{oneOf:[point.json, relative]}});
 const portEnd = defined("port", object({part: ref, port: string}));
 const tee = defined("tee", object({line: ref, at: optional(point)}));
 const end = defined("end", oneOf(portEnd, object({junction: ref}), object({point}), tee));
@@ -53,10 +55,11 @@ export type Side = Input<typeof side>;
 const lineList = array(ref);
 
 function op<const N extends string, P extends Record<string, Schema<unknown>>>(name: N, props: P) {
-  const schema = object({op: choice([name]), ...props});
+  const schema = object({op: {...choice([name]), json:{const:name}}, ...props});
   // Every alternative describes an object. Close it once at the enclosing
   // oneOf after the matching alternative has evaluated its fields.
-  const {properties, required} = schema.json;
+  const {properties} = schema.json;
+  const required = (schema.json.required as string[]).filter(key => key !== "op");
   return {...schema, json: {properties, required}};
 }
 function placed<const N extends string, P extends Record<string, Schema<unknown>>>(name: N, props: P) {
@@ -102,7 +105,13 @@ const specs = {
   set_symbol: op("set_symbol", {...symbolKey, shapes}),
   restore_symbol: op("restore_symbol", symbolKey),
   add_part: {
-    json: {oneOf: [atPort.json, atTee.json, atPosition.json]},
+    json: {...op("add_part", part).json, oneOf: [
+      {properties:{at:at.json}, required:["at"]},
+      {properties:object(link).json.properties, oneOf:[
+        {properties:{from:portEnd.json}, required:["from"]},
+        {properties:{from:tee.json, side:side.json}, required:["from","side"]},
+      ]},
+    ]},
     read(value: unknown, where: string) {
       if (!record(value) || !("from" in value)) return atPosition.read(value, where);
       return record(value.from) && "line" in value.from ? atTee.read(value, where) : atPort.read(value, where);
@@ -130,7 +139,7 @@ export type Operation = Input<Spec[keyof Spec]>;
 export type Connection = Input<typeof end>;
 export type Placement = Input<typeof at>;
 export const operationSchema: Schema<Operation> = {
-  json: {type: "object", unevaluatedProperties: false, oneOf: Object.entries(specs).map(([key, s]) => {
+  json: {type: "object", required:["op"], unevaluatedProperties: false, oneOf: Object.entries(specs).map(([key, s]) => {
     // Both setters require op, a target, and at least one property to set.
     return key === "set_line" || key === "set_part" ? {...s.json, minProperties: 3} : s.json;
   })},

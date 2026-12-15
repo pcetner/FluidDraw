@@ -125,7 +125,8 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 #save-status[data-status="unsaved"]{color:var(--stop);font-weight:600}
 
 /* parts library */
-#library{left:10px;top:54px;width:212px;max-height:calc(100% - 64px);display:flex;flex-direction:column;z-index:10}
+body{--library-width:212px;--side-width:278px;--message-left:calc(var(--library-width) + 20px)}
+#library{left:10px;top:54px;width:var(--library-width);max-height:calc(100% - 64px);display:flex;flex-direction:column;z-index:10}
 #library header{display:flex;gap:4px;padding:8px 6px 6px 8px;align-items:center}
 #library .scroll{overflow-y:auto;padding:0 8px 8px;flex:1}
 #library h3{font-size:12px;font-weight:400;color:var(--ink-3);padding:10px 4px 2px}
@@ -146,7 +147,7 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 #library-show{left:10px;top:54px;z-index:10;border-color:var(--line)}
 
 /* right panel */
-#side{right:10px;top:54px;width:278px;max-height:calc(100% - 118px);display:flex;flex-direction:column;z-index:12}
+#side{right:10px;top:54px;width:min(var(--side-width),calc(100% - 20px));max-height:calc(100% - 118px);display:flex;flex-direction:column;z-index:12}
 #side>header{padding:13px 8px 12px 14px;display:flex;align-items:flex-start;gap:8px;border-bottom:1px solid var(--line)}
 #side>header h3{font-size:17px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 #side>header p{color:var(--ink-2);margin-top:1px}
@@ -156,6 +157,27 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 #side>header .name-field{display:block;font-size:15px;font-weight:600;margin:-4px 0 3px -9px;width:calc(100% + 9px)}
 #side>header p.note{color:var(--ink-3);margin-top:5px}
 #side>header p.note.problem{color:var(--ink);margin:0 0 5px}
+.revision-field{display:grid;gap:3px;margin-bottom:8px;color:var(--ink-2);font-size:12px}
+.revision-field .field{width:100%}
+.revision-field textarea.field{field-sizing:content;height:auto;min-height:calc(1lh + 2px);max-height:calc(12lh + 2px);
+  overflow-y:auto;resize:none;font:inherit;line-height:1.45}
+.revision-moves{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+.revision-notes{padding-left:18px;margin:6px 0 9px;overflow-wrap:anywhere}
+.revision-text .added{color:var(--go)}
+.revision-text .removed{color:var(--stop)}
+.revision-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.revision-changes li>button,.revision-changes li>span{height:auto;white-space:normal;text-align:left;padding:6px 2px;display:flex;gap:7px;align-items:baseline}
+.sw.change{background:var(--change)}
+.revision-view .part,.revision-view .line,.revision-view .junction{--revision-color:var(--ink)}
+.revision-view .added{--revision-color:var(--go)}
+.revision-view .removed{--revision-color:var(--stop);stroke-dasharray:5 4}
+.revision-view .changed{--revision-color:var(--change)}
+.revision-view .part{color:var(--revision-color)}
+.revision-view .part.removed :is(.fill-body,.fill-panel){fill:none}
+.revision-view .line{stroke:var(--revision-color)}
+.revision-view .junction{stroke:var(--revision-color);fill:var(--revision-color)}
+.revision-view .name-label{fill:var(--revision-color,var(--ink-2));stroke-dasharray:none}
+#states .revision-bar select{width:auto;min-width:0;max-width:140px}
 #side h4 .count{font-weight:400;font-size:12px;color:var(--ink-3)}
 #side .scroll{overflow-y:auto;flex:1}
 #side section{padding:12px 14px 13px;border-bottom:1px solid var(--line)}
@@ -214,14 +236,12 @@ kbd{font:inherit;font-size:12px;color:var(--ink-3)}
 #zoom-fit{padding:0 4px;min-width:46px;justify-content:center;font-variant-numeric:tabular-nums}
 
 /* messages: under the top bar, in the middle. The newest is on top. */
-#toasts{position:absolute;top:56px;left:50%;transform:translateX(-50%);z-index:25;display:flex;flex-direction:column;align-items:center;gap:6px;
-        width:max-content;max-width:min(680px,calc(100% - 20px));pointer-events:none}
-.toast{position:static;pointer-events:auto;display:flex;align-items:center;gap:8px;min-height:42px;padding:5px 14px;max-width:100%}
+#toasts{position:absolute;top:56px;left:var(--message-left);right:10px;z-index:25;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+.toast{position:static;pointer-events:auto;display:flex;align-items:center;gap:8px;min-height:42px;padding:5px 14px;max-width:min(680px,100%);overflow-wrap:anywhere}
 .toast.notice{padding:5px 6px 5px 14px}
-body:not(.bare) #side:not([hidden])~#toasts:has(#copy-message:not([hidden])){
-  left:var(--copy-left,232px);right:298px;transform:none;width:auto;max-width:none}
-body.no-library{--copy-left:104px}
-#copy-message{flex-wrap:wrap}
+body:not(.bare) #side:not([hidden])~#toasts{right:calc(var(--side-width) + 20px)}
+body.no-library{--message-left:104px}
+#copy-message,.toast.notice{flex-wrap:wrap}
 #copy-message>span{flex:1 1 130px}
 .toast.notice>span{margin-right:4px}
 .toast.warn{border-color:var(--stop)}
@@ -350,19 +370,17 @@ body.dropping #drop-hint{display:flex;position:absolute;inset:8px;top:52px;z-ind
 
 /* Ctrl+\ hides every bar and panel. Messages still show. */
 body.bare #top,body.bare #library,body.bare #library-show,body.bare #side,body.bare #states,body.bare #view{display:none !important}
-body.bare #toasts{top:12px}
+body.bare #toasts{top:12px;left:10px}
 
 /* a narrow window */
 @media (max-width:1000px){
   #save-status:not([data-status="unsaved"]){display:none}
 }
 @media (max-width:759px){
-  body:not(.no-library){--copy-left:94px}
-  #library{width:74px}
+  body{--library-width:74px}
   #library .tiles{grid-template-columns:1fr}
   #library header .field{display:none}
   #library header{justify-content:flex-end}
-  #side{width:min(278px,calc(100% - 20px))}
   #states{bottom:56px;max-width:calc(100% - 20px)}
   #library{max-height:calc(100% - 164px)}
   #side{max-height:calc(100% - 166px)}
@@ -373,8 +391,8 @@ body.bare #toasts{top:12px}
 }
 /* Stack the message above the panel when there is too little room beside it. */
 @media (max-width:580px){
-  body:not(.bare):has(#copy-message:not([hidden])){display:grid;grid-template-rows:54px auto minmax(0,1fr) 110px}
-  body:not(.bare) #side:not([hidden])~#toasts:has(#copy-message:not([hidden])){
-    position:relative;grid-row:2;inset:auto;margin:0 10px}
-  body:has(#copy-message:not([hidden])) #side{grid-row:3;top:6px;max-height:calc(100% - 6px)}
+  body:not(.bare):has(#side:not([hidden])):has(#toasts > :not([hidden])){display:grid;grid-template-rows:54px auto minmax(0,1fr) 110px}
+  body:not(.bare) #side:not([hidden])~#toasts:has(> :not([hidden])){
+    position:relative;grid-row:2;inset:auto;margin:0 10px 0 var(--message-left)}
+  body:has(#toasts > :not([hidden])) #side{grid-row:3;top:6px;max-height:calc(100% - 6px)}
 }

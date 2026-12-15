@@ -2,11 +2,12 @@
 // acts on the selection stops a pending connection first.
 
 import { deleteItems, turnParts } from "../core/edit";
+import { rectOf } from "../core/geometry";
 import type { LineJoin } from "../core/edit";
 import { documentBounds } from "../core/route";
 import type { App } from "./app";
 import type { Room, Size } from "./layout";
-import { centreView, fitView, zoomStep } from "./layout";
+import { centreView, fitView, SIDE_WIDTH, zoomStep } from "./layout";
 import { middleOf } from "./selection-actions";
 
 /** The window as the commands see it: its size, and the room that the bars and panels take. */
@@ -36,7 +37,11 @@ export function selectAll(app: App): void {
 
 /** Show the whole drawing in the part of the window that the bars and panels leave free. */
 export function fit(app: App, page: Page): void {
-  app.view = fitView(documentBounds(app.doc), page.size(), page.room());
+  const review = app.revisionCompare;
+  const newer = documentBounds(review?.after.doc ?? app.doc), older = review && documentBounds(review.before.doc);
+  const bounds = older && newer ? rectOf([[older.x0, older.y0], [older.x1, older.y1], [newer.x0, newer.y0], [newer.x1, newer.y1]]) : newer ?? older ?? undefined;
+  const room = page.room();
+  app.view = fitView(bounds, page.size(), review ? {...room, right:Math.max(room.right, SIDE_WIDTH + 20)} : room);
   app.invalidate();
 }
 
