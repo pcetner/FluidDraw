@@ -14,7 +14,7 @@
 
 import { instanceType } from "./part-geometry";
 import type { Instance } from "./part-geometry";
-import { instruments, fittings } from "./part-types/water-system";
+import { instruments, fittings, reverseOsmosisUnit } from "./part-types/water-system";
 import type { TypeContext, TypeLibrary, GroupId, PartSymbol, PartType, PartTypeId, Position, StyleId } from "./model";
 import { ballValve } from "./part-types/ball-valve";
 import { checkValve } from "./part-types/check-valve";
@@ -74,7 +74,7 @@ export const partTypes: readonly PartType[] = [
   pump, tank,
   ballValve, solenoidValve, checkValve, reliefValve,
   pressureGauge, temperatureGauge, flowMeter,
-  ...instruments, filter, ...fittings,
+  ...instruments, filter, reverseOsmosisUnit, ...fittings,
 ];
 
 const catalog = (list: readonly PartType[]) => ({ list, byId: new Map(list.map((t) => [t.type, t])) });

@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Document, End, PartTypeId } from "../src/core/model";
 import { addLine, moveSegment } from "../src/core/edit";
+import { partTypes } from "../src/core/parts";
 import { App } from "../src/editor/app";
 import { newPart } from "../src/editor/drag-parts";
 import { rowNote } from "../src/editor/drawings";
@@ -395,7 +396,7 @@ describe("the properties panel", () => {
 
 describe("the parts library and the list of drawings", () => {
   it("finds part types by a part of the name, in their groups", () => {
-    expect(findTypes("").flatMap((entry) => entry.types).length).toBe(20);
+    expect(findTypes("").flatMap((entry) => entry.types)).toEqual(partTypes);
     expect(findTypes("  VALVE ").map((entry) => [entry.group.name, entry.types.map((type) => type.name)])).toEqual([
       ["Valves", ["Ball valve", "Solenoid valve", "Check valve", "Relief valve"]],
     ]);

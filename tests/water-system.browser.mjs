@@ -55,6 +55,46 @@ for (const [width,height] of [[800,600],[1440,900]]) {
   }
 
   if (width === 1440) {
+    test("Drop a reverse osmosis tile on a pipe, slide it and delete it", async t => {
+      const pipe = {id:"main",from:{part:"left",port:"in"},to:{part:"right",port:"in"},fluid:"water"};
+      const {page,drag,side} = await sheet(t,[
+        {id:"left",type:"pipe-cap",at:[-180,0],angle:180},{id:"right",type:"pipe-cap",at:[180,0]}],[pipe]);
+      const tile = page.getByRole("group",{name:"Treatment"}).getByRole("button",{name:"Add a reverse osmosis unit"});
+      for (const query of ["RO","reverse osmosis","membrane"]) {
+        await page.locator("#library-search").fill(query);
+        await tile.waitFor();
+      }
+      assert.equal(await tile.locator("svg text").textContent(),"RO");
+      assert.equal(await tile.locator("svg polygon, svg polyline").count(),2);
+      const start = await tile.boundingBox();
+      await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+      await page.mouse.down();
+      await page.mouse.move(...await page.evaluate(() => window.fluiddraw.toScreen([0,0])),{steps:12});
+      await page.mouse.up();
+      await side.getByText(/Feed enters through RO in/).waitFor();
+      const drawing = () => page.evaluate(() => window.fluiddraw.document());
+      const unit = (await drawing()).parts.find(p => p.type === "reverse-osmosis-unit");
+      assert.deepEqual((await drawing()).lines.map(l => [l.from,l.to]),[
+        [pipe.from,{part:unit.id,port:"RO in"}],[{part:unit.id,port:"RO out"},pipe.to]]);
+      await drag([0,0],[50,0]);
+      assert.deepEqual((await drawing()).parts.find(p => p.id === unit.id).at,[50,0]);
+      await page.keyboard.press("Delete");
+      const healed = (await drawing()).lines;
+      assert.equal(healed.length,1);
+      assert.deepEqual([healed[0].id,healed[0].from,healed[0].to,healed[0].fluid],["main",pipe.from,pipe.to,"water"]);
+      await page.keyboard.press("Control+z");
+      await page.mouse.click(...await page.evaluate(() => window.fluiddraw.toScreen([50,0])));
+      await page.keyboard.press("]");
+      await side.getByRole("button",{name:/Mirror the part/}).click();
+      await page.waitForFunction(() => window.fluiddraw.document().parts.some(p => p.angle === 90 && p.mirrored));
+      const letters = page.locator("#parts .selected text");
+      const upright = await letters.evaluate(node => {
+        const {a,b,c,d} = node.getScreenCTM();
+        return a > 0 && d > 0 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6;
+      });
+      assert.ok(upright,"RO must read upright after a turn and mirror.");
+    });
+
     test("Select and move equipment, start a pipe and box-select inside the Skid frame", async t => {
       const {page,click,drag} = await sheet(t,[{id:"pump",type:"pump",at:[0,0]},
         {id:"valve",type:"ball-valve",at:[120,0]}],[],{drawingNotes:[

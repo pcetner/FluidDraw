@@ -11,7 +11,7 @@
 // Every function takes a document and returns a new document. No function
 // changes its input, and each returns its input when there is nothing to change.
 
-import { instruments, fittings } from "./part-types/water-system";
+import { instruments, fittings, reverseOsmosisUnit } from "./part-types/water-system";
 import { connectorPartners } from "./part-settings";
 import type { TypeContext, Document, End, Line, Part, PartType, PartTypeId } from "./model";
 import { builtInType, findLine, findPart, isJunctionEnd, isPortEnd } from "./model";
@@ -121,7 +121,7 @@ const hyphenForm = (prefix: string, area: number, number: number): string => `${
 const NOT_ISA = "Not from ISA-5.1";
 const ISO_OTHER = "The letter for all other equipment";
 
-const waterParts = [...instruments,...fittings];
+const waterParts = [...instruments,reverseOsmosisUnit,...fittings];
 const waterLetters = Object.fromEntries(waterParts.map(t => [t.type,t.letters!]));
 export const nameStyles: readonly NameStyle[] = [
   {
@@ -162,7 +162,7 @@ export const nameStyles: readonly NameStyle[] = [
       // Table 4.1: F is flow, I is indicate. Table A.3.1 allows FI.
       "flow-meter": "FI",
     },
-    notes: { ...Object.fromEntries([...fittings,instruments[0]!].map(t => [t.type,NOT_ISA])), "pump": NOT_ISA, "tank": NOT_ISA, "filter": NOT_ISA, "check-valve": NOT_ISA },
+    notes: { ...Object.fromEntries([...fittings,reverseOsmosisUnit,instruments[0]!].map(t => [t.type,NOT_ISA])), "pump": NOT_ISA, "tank": NOT_ISA, "filter": NOT_ISA, "check-valve": NOT_ISA },
     form: hyphenForm,
   },
   {

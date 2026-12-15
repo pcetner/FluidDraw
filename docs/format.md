@@ -43,6 +43,7 @@ Use `{"op":"layout"}` in an edit to tidy all parts and junctions. Use `{"op":"la
 | level-transmitter | process | none |
 | pressure-transducer | process | none |
 | filter | in, out | none |
+| reverse-osmosis-unit | RO in, RO out, Reject, Flush | none |
 | flexible-hose | in, out | none |
 | pipe-cap | in | none |
 | reducer | in, out | none |
@@ -51,6 +52,8 @@ Use `{"op":"layout"}` in an edit to tidy all parts and junctions. Use `{"op":"la
 | qd-coupling | in, out | connected, disconnected |
 
 ### Water system parts and notes
+
+The reverse osmosis unit fits in a pipe through `RO in` (feed) and `RO out` (permeate). All four ports share one fluid setting. Connect or cap `Reject` and `Flush` to clear their open-port warnings.
 
 Set the optional boolean `mirrored` to reflect a part across its local vertical axis before rotation. Text stays readable. The hose reel has an inlet at the hub and an outlet on its border.
 

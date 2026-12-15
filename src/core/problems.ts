@@ -62,7 +62,9 @@ export function problems(file: Schematic): Problem[] {
     if (builtin === "off-page-connector" && !paired)
       report("unpaired-connector", [info], part.connectorName ? `Connector "${part.connectorName}" has no partner with the same name.` : "Give this connector a name and a partner with the same name.");
     if (!paired && open.length === ports.length) report("isolated-part", [info], `${name} has no connections, so connect it or remove it.`);
-    else if (ports.length === 2 && open.length) report("open-port", [info], `Port ${open[0]!.name} on ${name} is open, so connect it if this path should continue.`);
+    else if (ports.length === 2 || builtin === "reverse-osmosis-unit") {
+      for (const port of open) report("open-port", [info], `Port ${port.name} on ${name} is open, so connect it if this path should continue.`);
+    }
     const a = partBounds(part, doc);
     for (const other of doc.parts.slice(0, index)) {
       const b = partBounds(other, doc);

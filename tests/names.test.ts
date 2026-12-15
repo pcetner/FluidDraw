@@ -92,7 +92,7 @@ describe("step 5: the suggested name", () => {
   it("has the default letters of the FluidDraw style for every part type", () => {
     expect(Object.fromEntries(partTypes.map((type) => [type.type, lettersOf(DEFAULT_NAMING, type.type)]))).toEqual({
       "pump": "PU", "tank": "TK", "ball-valve": "BV", "solenoid-valve": "SV", "check-valve": "CK", "relief-valve": "RV",
-      "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL",
+      "pressure-gauge": "PG", "temperature-gauge": "TG", "flow-meter": "FM", "filter": "FL", "reverse-osmosis-unit": "RO",
       "conductivity-sensor": "CE", "flow-sensor": "FE", "level-transmitter": "LT", "pressure-transducer": "PT", "flexible-hose": "FH", "pipe-cap": "PC", "reducer": "RD", "off-page-connector": "OP", "hose-reel": "HR", "qd-coupling": "QD",
     });
   });
@@ -503,7 +503,7 @@ describe("step 5: the settings of the names", () => {
     expect(appNames(app)).toEqual(["P-001", "HV-001", "HV-002", "PI-001"]);
     expect(nameSettings(app).rows.filter((r) => r.note !== "").map((r) => [r.type.type, r.note])).toEqual([
       ["pump", "Not from ISA-5.1"], ["tank", "Not from ISA-5.1"], ["check-valve", "Not from ISA-5.1"],
-      ...["conductivity-sensor","filter","flexible-hose","pipe-cap","reducer","off-page-connector","hose-reel","qd-coupling"]
+      ...["conductivity-sensor","filter","reverse-osmosis-unit","flexible-hose","pipe-cap","reducer","off-page-connector","hose-reel","qd-coupling"]
         .map(type => [type,"Not from ISA-5.1"]),
     ]);
     expect(chooseNameStyle(app, "iso")).toMatchObject({ names: 4 });

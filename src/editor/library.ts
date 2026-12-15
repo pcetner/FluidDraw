@@ -29,6 +29,7 @@ export interface LibraryGroup { readonly group: Group; readonly types: readonly 
  * with no such type is left out. An empty search gives every type.
  */
 const searchWords: Record<string, string> = {
+  "reverse-osmosis-unit": "membrane",
   "conductivity-sensor": "conductance water quality probe",
   "flow-sensor": "in-line flow element", "level-transmitter": "liquid level probe",
   "flexible-hose": "flex tubing", "pipe-cap": "plug end stop", "reducer": "pipe adapter sizes",

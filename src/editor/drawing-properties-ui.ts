@@ -86,6 +86,9 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
       if (next) showItem(app,page,next.id);
     }));
     else box.append(element("p","note","Give another off-page connector the same name to join the paths."));
+  } else if (builtin === "reverse-osmosis-unit") {
+    box.append(element("h4","","Ports"),element("p","note",
+      "Feed enters through RO in. Permeate leaves through RO out. In the original orientation, Reject is at the bottom left and Flush is at the bottom right."));
   } else if (builtin === "ball-valve") {
     box.append(select("Symbol size",[["normal","Normal"],["small","Small"],["smallest","Smallest"]],part.symbolSize ?? "normal",symbolSize => save({symbolSize})));
   } else if (builtin === "tank") {

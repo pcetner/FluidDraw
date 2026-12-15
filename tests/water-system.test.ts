@@ -24,6 +24,7 @@ import { outline } from "../src/core/shapes";
 import { renderSvg } from "../src/core/svg";
 import { inlineRun } from "../src/core/slide";
 import { part } from "./helpers";
+import { overlaps, throughBodies } from "./clear";
 import { add, connect, cross, edited, load, port } from "./access-fixtures";
 
 it.each([
@@ -162,6 +163,7 @@ it("documents the complete part table and the flow rules for connectors and coup
 it("publishes the tank, note and line fields with the same operation boundaries as the tool", () => {
   const validate = new Ajv2020({strict:false}).compile({...operationsInput,$defs:editDefinitions});
   for (const operation of [
+    add("reverse-osmosis-unit",0),connect("p1","RO out","p2","RO in"),
     {...add("tank",0),tank:defaultTank}, {op:"configure_part",part:"p1",tank:defaultTank},
     {op:"put_note",note:{id:"n1",kind:"text",at:[0,0],text:"Skid A",layer:"back"}},
     {op:"connect",from:{point:[0,0]},to:{point:[20,0]},size:"1 in"},
@@ -175,12 +177,39 @@ it("publishes the tank, note and line fields with the same operation boundaries 
 
 it("reopens the complete water library and checks the stacked tanks and both reducer sizes", () => {
   expect(problems(water)).toEqual([]);
+  expect(overlaps(water.doc)).toEqual([]);
+  expect(throughBodies(water.doc)).toEqual([]);
   expect(load(write(water))).toEqual(water);
   const {doc} = water;
   expect(lineRoute(doc,doc.lines[1]!)).toEqual([[0,-70],[0,-60]]);
   expect(doc.lines.filter(l => [l.from,l.to].some(e => "part" in e && e.part === "p7")).map(l => l.size?.[0]?.value)).toEqual(["2 in","1 in"]);
   expect(doc.parts.find(p => p.type === "hose-reel")!.at).toEqual(portPosition(doc.parts.find(p => p.type === "hose-reel")!,"in",doc));
   for (const style of styles) expect(renderSvg({...water,style:style.id})).toContain("Skid A");
+});
+
+it("joins all four reverse osmosis lines and warns for each open branch", () => {
+  const unit = water.doc.parts.find(p => p.type === "reverse-osmosis-unit")!;
+  const attached = water.doc.lines.filter(l => [l.from,l.to].some(e => "part" in e && e.part === unit.id));
+  expect(attached).toHaveLength(4);
+  expect(attached.map(l => l.fluid)).toEqual(Array(4).fill("water"));
+  const changed = setFluid(water.doc,attached[3]!.id,"air").doc;
+  for (const l of attached) expect(changed.lines.find(other => other.id === l.id)?.fluid).toBe("air");
+  const open = edited([{op:"delete",id:"l14"},{op:"delete",id:"l15"}],water);
+  expect(problems(open).filter(p => p.kind === "open-port").map(p => p.message))
+    .toEqual([expect.stringContaining("Port Reject "),expect.stringContaining("Port Flush ")]);
+});
+
+it("keeps the port positions and pipe connections when a turned and mirrored RO unit is reopened", () => {
+  const placed = edited([add("reverse-osmosis-unit",0,60),
+    {op:"connect",from:{point:[-160,0]},to:{point:[160,0]},fluid:"water"},
+    {op:"insert_part",part:"p1",line:"l1",at:[0,0]}]);
+  expect(placed.doc.lines.map(l => [l.from,l.to])).toEqual([
+    [{point:[-160,0]},port("p1","RO in")],[port("p1","RO out"),{point:[160,0]}]]);
+  const turned = edited([{op:"turn_part",part:"p1",by:90},{op:"configure_part",part:"p1",mirrored:true}],placed);
+  const saved = load(write(turned));
+  expect(saved.doc).toEqual(turned.doc);
+  expect(partPorts(saved.doc.parts[0]!,saved.doc).map(p => [p.name,p.at])).toEqual([
+    ["RO in",[0,40]],["RO out",[0,-40]],["Reject",[-20,30]],["Flush",[-20,-30]]]);
 });
 
 it.each([["conductivity-sensor","CE",1],["flow-sensor","FE",2],["level-transmitter","LT",1],["pressure-transducer","PT",1]] as const)(

@@ -24,7 +24,7 @@ describe("step 4: the list of part types, styles and groups", () => {
     expect(partTypes.map((type) => type.type)).toEqual([
       "pump", "tank", "ball-valve", "solenoid-valve", "check-valve", "relief-valve",
       "pressure-gauge", "temperature-gauge", "flow-meter", "conductivity-sensor", "flow-sensor", "level-transmitter", "pressure-transducer",
-      "filter", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "hose-reel", "qd-coupling",
+      "filter", "reverse-osmosis-unit", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "hose-reel", "qd-coupling",
     ]);
     for (const type of partTypes) expect(partType(type.type)).toBe(type);
     expect(new Set(partTypes.map((type) => type.name)).size).toBe(partTypes.length);
@@ -202,8 +202,14 @@ describe("step 4: the symbol of each part type in each style", () => {
     }
     // No symbol of a standard style claims that it follows the standard.
     expect(drawn.status).toBe("not checked against the standard");
-    expect(drawn.sources.length).toBeGreaterThanOrEqual(2);
-    if (type.letters) expect(drawn.shapes).not.toEqual(type.symbols.custom.shapes);
+    if (type.type === "reverse-osmosis-unit") {
+      expect(drawn.sources).toEqual([]);
+      expect(drawn.note).toContain("general rectangle");
+      expect(drawn.uses).toBe("custom");
+    } else {
+      expect(drawn.sources.length).toBeGreaterThanOrEqual(2);
+      if (type.letters) expect(drawn.shapes).not.toEqual(type.symbols.custom.shapes);
+    }
     expect(new Set(drawn.sources.map((source) => source.title)).size).toBe(drawn.sources.length);
     for (const source of drawn.sources) {
       expect(source.title.trim()).not.toBe("");
@@ -218,7 +224,7 @@ describe("step 4: the symbol of each part type in each style", () => {
   });
 
   it("says where the two standard styles share a drawing", () => {
-    const used = cases.filter(([, style, type]) => symbolOf(type, style).uses !== undefined).map(([id, style]) => `${id} ${style}`);
+    const used = cases.filter(([, style, type]) => symbolOf(type, style).uses === "isa").map(([id, style]) => `${id} ${style}`);
     const waterParts = ["conductivity-sensor", "flow-sensor", "level-transmitter", "pressure-transducer", "flexible-hose", "pipe-cap", "reducer", "off-page-connector", "hose-reel", "qd-coupling"];
     expect(used).toEqual(waterParts.map(id => id+" iso1219"));
   });

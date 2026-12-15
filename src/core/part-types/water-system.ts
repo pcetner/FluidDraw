@@ -49,6 +49,25 @@ export const instruments = [
   instrument("pressure-transducer", "Pressure transducer", "PT"),
 ];
 
+const roSymbol: PartSymbol = {
+  shapes: [box(-40, -20, 40, 20, "panel"), line([6, 20], [32, -20]), text([-15, 0], "RO", 20)],
+  status: "own design", sources: [],
+  note: "FluidDraw uses a general rectangle for the unit. The diagonal line represents the membrane.",
+};
+const roStandard: PartSymbol = { ...roSymbol, uses: "custom", status: "not checked against the standard" };
+
+export const reverseOsmosisUnit: PartType = {
+  type: "reverse-osmosis-unit", name: "Reverse osmosis unit", letters: "RO", group: "treatment",
+  bounds: { x0: -40, y0: -20, x1: 40, y1: 20 },
+  ports: [
+    { name: "RO in", at: [-40, 0], direction: [-1, 0] },
+    { name: "RO out", at: [40, 0], direction: [1, 0] },
+    { name: "Reject", at: [-30, 20], direction: [0, 1] },
+    { name: "Flush", at: [30, 20], direction: [0, 1] },
+  ],
+  symbols: { custom: roSymbol, isa: roStandard, iso1219: roStandard },
+};
+
 function fitting(type: keyof typeof fittingReferences, name: string, letters: string, shapes: Shape[], standard: Shape[], extra: Partial<PartType> = {}): PartType {
   return { type, name, letters, group: "fittings", ports: inlinePorts,
     bounds: { x0: -20, y0: -12, x1: 20, y1: 12 }, symbols: symbols(shapes,standard,fittingReferences[type]), ...extra };
