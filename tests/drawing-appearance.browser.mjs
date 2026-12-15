@@ -21,6 +21,89 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await server?.close(); });
 
+test("Type, choose, convert and undo a tank capacity and a pressure rating", async t => {
+  const page = await browser.newPage({viewport:{width:1200,height:900}});
+  page.setDefaultTimeout(7000);
+  t.after(() => page.close());
+  await open(page);
+  await page.locator("#file-input").setInputFiles({name:"units.fluid.json",mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({format:"fluiddraw",version:1,parts:[{id:"tank",type:"tank",at:[0,0]}],lines:[]}))});
+  await page.waitForFunction(() => window.fluiddraw.document().parts[0]?.id === "tank");
+  await page.mouse.click(...await page.evaluate(() => window.fluiddraw.toScreen([0,0])));
+  const side = page.locator("#side"), cap = side.getByRole("textbox",{name:"Capacity",exact:true});
+  const unit = side.getByRole("combobox",{name:"Unit for capacity"}), marks = page.locator("#marks text");
+  await side.getByLabel("Show the capacity on the drawing").check();
+  await cap.fill("5000 in^3");
+  assert.equal(await page.evaluate(() => window.fluiddraw.document().parts[0].tank.capacity),undefined);
+  await cap.press("Enter");
+  await marks.filter({hasText:/^5000 in³$/}).waitFor();
+  assert.equal(await cap.inputValue(),"5000");
+  assert.equal(await unit.inputValue(),"in³");
+  assert.deepEqual(await unit.locator("option").allTextContents(),["gal","L","m³","ft³","in³"]);
+  await unit.selectOption("L");
+  const convert = side.getByRole("button",{name:"Convert 5000 in³ to 81.935 L"});
+  await marks.filter({hasText:/^5000 L$/}).waitFor();
+  await mkdir(".sbtmp",{recursive:true});
+  for (const [theme,width] of [["Dark",212],["Light",320]]) {
+    if (await page.locator("html").getAttribute("data-theme") !== theme.toLowerCase()) {
+      await page.locator("#brand").click();
+      await page.getByRole("menuitem",{name:theme+" theme"}).click();
+    }
+    await side.evaluate((node,px) => node.style.width = px+"px",width);
+    const property = cap.locator("xpath=ancestor::div[contains(@class,'property-field')]");
+    await convert.scrollIntoViewIfNeeded();
+    assert.equal(await property.evaluate(el => el.scrollWidth <= el.clientWidth),true);
+    await property.screenshot({path:`.sbtmp/unit-control-${theme.toLowerCase()}.png`});
+  }
+  await convert.click();
+  await marks.filter({hasText:/^81\.935 L$/}).waitFor();
+  await page.locator("#undo").click();
+  await marks.filter({hasText:/^5000 L$/}).waitFor();
+  await page.locator("#undo").click();
+  await marks.filter({hasText:/^5000 in³$/}).waitFor();
+  await cap.fill("6 psi");
+  await cap.press("Enter");
+  await side.getByRole("status").filter({hasText:"“psi” is not a unit for capacity"}).waitFor();
+  assert.equal(await cap.getAttribute("aria-invalid"),"true");
+  assert.equal(await cap.inputValue(),"6 psi");
+  await marks.filter({hasText:/^5000 in³$/}).waitFor();
+  await cap.press("Escape");
+  assert.equal(await cap.inputValue(),"5000");
+  assert.equal(await unit.inputValue(),"in³");
+  await side.locator('[data-key="value pressureRating"]').click();
+  const rating = side.getByRole("textbox",{name:"Pressure rating, value 1"});
+  await rating.fill("-20 psig");
+  await rating.press("Enter");
+  await side.getByRole("status").filter({hasText:"vacuum"}).waitFor();
+  assert.equal(await page.evaluate(() => window.fluiddraw.document().parts[0].pressureRating),undefined);
+  await rating.fill("-14.7 psig");
+  await rating.press("Tab");
+  assert.equal(await rating.inputValue(),"-14.7");
+  const pressureUnit = side.getByRole("combobox",{name:"Unit for pressure rating, value 1"});
+  await pressureUnit.selectOption("psia");
+  assert.equal(await page.evaluate(() => window.fluiddraw.document().parts[0].pressureRating[0].value),"-14.7 psig");
+  await side.getByRole("button",{name:"Convert -14.7 psig to 0 psia"}).click();
+  await page.waitForFunction(() => window.fluiddraw.document().parts[0].pressureRating[0].value === "0 psia");
+  assert.equal(await rating.inputValue(),"0");
+  await rating.fill("");
+  await rating.press("Enter");
+  await page.waitForFunction(() => !window.fluiddraw.document().parts[0].pressureRating);
+  await rating.fill("003.0 psi");
+  await rating.press("Enter");
+  assert.equal(await pressureUnit.inputValue(),"psi");
+  assert.deepEqual(await pressureUnit.locator("option").allTextContents(),["psig","bar g","kPa g","psia","bar a","psi"]);
+  await side.locator('[data-key="value pressureRating"]').getByText("reference not stated").waitFor();
+  await pressureUnit.selectOption("barg");
+  assert.equal(await side.getByRole("button",{name:/^Convert /}).count(),0);
+  await side.getByRole("checkbox",{name:"Measured"}).check();
+  await side.getByRole("button",{name:"Add second value"}).click();
+  const second = side.getByRole("textbox",{name:"Pressure rating, value 2"});
+  await second.fill("2 kgf/cm2 absolute");
+  await second.press("Tab");
+  assert.deepEqual(await page.evaluate(() => window.fluiddraw.document().parts[0].pressureRating),
+    [{value:"003.0 bar g",marks:["measured"]},{value:"2 kgf/cm² a",marks:[]}]);
+});
+
 for (const [width,height] of [[800,600],[1440,900]]) test("Edit a tank and text box at "+width+" by "+height,async t => {
   const context = await browser.newContext({viewport:{width,height}});
   t.after(() => context.close());

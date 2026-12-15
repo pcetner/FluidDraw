@@ -70,7 +70,7 @@ describe("typed values in files", () => {
   });
   it.each([
     ["lines", "size", 0, "double quotes", "1 in"],
-    ["lines", "pressure", "40 m", "Choose a unit", "150 psig"],
+    ["lines", "pressure", "40 m", "“m” is not a unit for pressure", "150 psig"],
     ["lines", "length", [], "Enter a value", "3 ft"],
     ["lines", "material", " ", "Enter some text", "Stainless steel"],
     ["lines", "pressure", { value: "12 psig", marks: "design" }, "list of names", "150 psig"],

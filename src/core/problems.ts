@@ -13,7 +13,7 @@ import { falseConnections } from "./check";
 import { closedBoundary, opposingCheck } from "./outlet";
 import { label, lineInfo, partInfo } from "./references";
 import { atmospherePsia } from "./values";
-import { convertPressure, numericValue, readValue, unitsFor } from "./units";
+import { convertPressure, readValue, unitsFor } from "./units";
 import type { PressureUnit } from "./units";
 import { builtInType, findLine, findPart } from "./model";
 
@@ -31,7 +31,7 @@ function pressure(text: string, atmosphere: number) {
   if (!p.ok) return;
   const unit = p.value.unit as PressureUnit;
   if (unitsFor("pressure").find((u) => u.id === unit)?.reference === "not stated") return;
-  const n = numericValue(p.value.value);
+  const n = convertPressure(p.value.value, unit, unit, atmosphere);
   if (n.ok) return {unit, value: n.value};
 }
 

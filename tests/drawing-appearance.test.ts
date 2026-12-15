@@ -103,6 +103,18 @@ it("reads US volume grouping and converts volume independently of drawing size",
   expect(displayValue("capacity",readCapacity("5,000 gal"),"as typed")).toMatchObject({value:{text:"5,000 gal"}});
 });
 
+it("keeps an older tank's exact capacity text when reading, saving and changing its wall", () => {
+  const original = edited([add("tank",0)]);
+  for (const capacity of ["  05,000  gallons  ","250 ML","8.00 ft3","025"]) {
+    const raw = JSON.parse(write(original));
+    raw.parts[0].tank = {...legacyTank,capacity};
+    const opened = load(JSON.stringify(raw)), part = opened.doc.parts[0]!;
+    expect(JSON.parse(write(opened)).parts[0].tank.capacity).toBe(capacity);
+    const updated = configurePart(opened.doc,part,{tank:{...part.tank!,doubleWall:true}});
+    expect(updated.doc.parts[0]!.tank!.capacity).toBe(capacity);
+  }
+});
+
 it("fits capacity inside each vessel and keeps fallback labels clear of names, pipes and notes",() => {
   const size = nameSize(1), lineBox = (a: Vec,b: Vec) => grow(rectOf([a,b]),1);
   for (const shape of looks) for (const angle of turns) {

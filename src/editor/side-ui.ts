@@ -61,12 +61,15 @@ function fluidSwatch(colour: string | null): HTMLElement {
 export function installSide(app: App, host: SideHost): void {
   const side = byId("side");
   const values = valueSection(app);
+  const clearOffers = () => side.querySelectorAll(".unit-offer").forEach(offer => offer.remove());
+  side.addEventListener("input", clearOffers);
   let key = "";
   /** The selection that the panel last moved the drawing for, in a narrow window. */
   let cleared = "";
   // The message about the fluid of the lines has an Undo button. It goes away when Undo no longer takes that change back.
   let fluidSaid: { current(): boolean; close(): void } | null = null;
   app.watch(() => {
+    clearOffers();
     if (fluidSaid && !fluidSaid.current()) { fluidSaid.close(); fluidSaid = null; }
   });
 
@@ -407,6 +410,7 @@ export function installSide(app: App, host: SideHost): void {
     const compared = comparison(app);
     const model = compared ? null : panel(app);
     if (!compared && !model) {
+      clearOffers();
       values.close();
       // A button of the panel must not keep the focus when the panel goes away.
       focusIn(side)?.blur();

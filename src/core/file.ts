@@ -639,7 +639,7 @@ export function decodeDrawing(top: Json, childCopies?:ReadonlyMap<number,Schemat
       let geometry;
       const builtin = builtInType(type.type,settings);
       const shadowed = !builtin && partTypes.some(t => t.type === type.type);
-      try { geometry = readPartSettings(builtin, shadowed ? {mirrored:raw.mirrored} : raw); } catch (error) {
+      try { geometry = readPartSettings(builtin, shadowed ? {mirrored:raw.mirrored} : raw, true); } catch (error) {
         problems.push(place + ": " + (error as Error).message);
         continue;
       }

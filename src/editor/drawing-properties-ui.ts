@@ -11,6 +11,8 @@ import { duplicateNote, orderNote, replaceNote, textPositions } from "../core/no
 import { showItem } from "./actions";
 import type { Page } from "./actions";
 import type { App } from "./app";
+import { DEFAULT_ATMOSPHERE_PSIA, readCapacity, writeValue } from "../core/units";
+import { unitControl } from "./unit-control";
 import { button, element } from "./dom";
 
 /** Keep a live editor across redraws of the same item. In particular a number
@@ -20,6 +22,16 @@ export function keepPropertyControl(previous: HTMLElement, updated: HTMLElement)
   const details = updated.querySelector("details"), oldDetails = previous.querySelector("details");
   if (details && oldDetails) details.open = oldDetails.open;
   const active = document.activeElement;
+  const unit = previous.querySelector<HTMLElement>(".unit-control"), replacement = updated.querySelector<HTMLElement>(".unit-control");
+  const parent = replacement?.parentElement;
+  if (unit && replacement && parent && unit.dataset.saved === replacement.dataset.saved) {
+    const label = parent.querySelector("label");
+    if (label) label.htmlFor = unit.querySelector("input")!.id;
+    if (parent.moveBefore) parent.moveBefore(unit, replacement);
+    else parent.insertBefore(unit, replacement);
+    replacement.remove();
+  }
+  if (active?.closest(".unit-control")) return;
   if (active?.closest(".drawing-color")) return;
   if (!previous.contains(active) || !(active instanceof HTMLInputElement ||
       active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement)) return;
@@ -111,7 +123,7 @@ function tankChoices(current: () => TankGeometry, inherited: boolean, pick: (sha
 export function partProperties(app: App, page: Page, part: Part): HTMLElement[] {
   const box = element("section","drawing-properties");
   const current = () => findPart(app.doc,part.id);
-  box.dataset.owner = part.id;
+  box.dataset.owner = `${app.loads}/${part.id}`;
   function save(settings: PartSettings, renamed?: Record<string,string>) {
     try {
       const live = current();
@@ -119,7 +131,11 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
       const result = configurePart(app.doc,live,settings,renamed);
       app.commit(result.doc);
       if (result.message) app.message(result.message);
-    } catch (error) { app.message((error as Error).message); }
+    } catch (error) {
+      const reason = (error as Error).message;
+      app.message(reason);
+      return reason;
+    }
   }
   const builtin = builtInType(part.type,app.doc);
   if (builtin === "off-page-connector") {
@@ -150,13 +166,23 @@ export function partProperties(app: App, page: Page, part: Part): HTMLElement[] 
     const replacement = !!app.doc.library?.symbols.some(s => s.type === part.type && s.style === "custom");
     const chooseLook = (properties: Partial<TankGeometry>) => edit({...properties,...(replacement && {useLook:true})});
     const inherited = !usesTankLook(t,replacement);
+    const loads = app.loads;
+    const volume = unitControl("capacity", "Capacity", t.capacity ? readCapacity(t.capacity) : undefined, DEFAULT_ATMOSPHERE_PSIA, value => {
+      const live = current()?.tank?.capacity;
+      if (loads !== app.loads || volume.node.dataset.saved !== (live ? writeValue(readCapacity(live)) : "")) {
+        return "The capacity changed. Reopen the tank to edit it.";
+      }
+      return edit({capacity:value ? writeValue(value) : undefined});
+    });
+    const capacity = element("div", "property-field"), label = element("label", "lab", "Capacity");
+    label.htmlFor = volume.field.id;
+    capacity.append(label, volume.node);
     box.append(input("Width in grid steps",t.width,v => edit({width:Number(v)})),
       input("Height in grid steps",t.height,v => edit({height:Number(v)})),
       tankChoices(tank,inherited,shape => chooseLook({shape})),check("Double wall",!!t.doubleWall,doubleWall => chooseLook({doubleWall})),
       ...(app.style !== "custom" ? [element("p","note","These looks apply in the FluidDraw symbol style.")]
         : inherited ? [element("p","note","This tank uses the library symbol. Choose a look to change this tank.")] : []),
-      input("Capacity",t.capacity ?? "",v => edit({capacity:v.trim() || undefined})),
-      element("p","note","Use gal, L, m³, mL, or ft³. A number alone uses US gallons."),
+      capacity,
       check("Show the capacity on the drawing",!!t.showCapacity,showCapacity => edit({showCapacity})),
       select("Use",[["holds-water","Holds water"],["washed","Washed, no standing water"]],t.use,use => edit({use})));
     if (t.use === "washed") box.append(element("p","note","This tank ends a fluid path. It has no standing water."));

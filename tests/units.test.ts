@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_ATMOSPHERE_PSIA, convertPressure, displayValue, numericValue, readValue, unitsFor, writeValue,
+  DEFAULT_ATMOSPHERE_PSIA, convertPressure, convertValue, displayValue, numericValue, readValue, unitsFor, writeValue,
   type DisplayChoice, type PressureUnit, type UnitId, type UnitResult, type ValueKind,
 } from "../src/core/units";
 
@@ -11,11 +11,99 @@ function valueOf<T>(result: UnitResult<T>): T {
 
 function reasonOf(result: UnitResult<unknown>): string {
   if (result.ok) throw new Error("The value was accepted.");
-  expect(result.reason).toMatch(/^[A-Z][^.!?]*[.]$/);
+  expect(result.reason).toMatch(/^(?:[A-Z]|“).+\.$/);
   return result.reason;
 }
 
 type Example = readonly [ValueKind, string, string, UnitId, number];
+function conversion(kind: ValueKind, text: string, to: UnitId, atmosphere = DEFAULT_ATMOSPHERE_PSIA) {
+  const from = valueOf(readValue(text, kind, undefined, atmosphere));
+  return convertValue(kind, from, to, atmosphere);
+}
+
+describe("unit choices", () => {
+  it("matches the length and volume definitions at full working precision", () => {
+    const lengths = {"µm":.001, mm:1, cm:10, dm:100, m:1000, km:1e6, in:25.4, ft:304.8, yd:914.4, mi:1609344};
+    const volumes = {L:1, mL:.001, "µL":1e-6, cL:.01, dL:.1, hL:100, kL:1000, ML:1e6, gal:3.785411784,
+      "imp gal":4.54609, qt:.946352946, pt:.473176473, "fl oz":.0295735295625, cup:.2365882365,
+      bbl:158.987294928, "acre-ft":1233481.83754752, "µm³":1e-15, "mm³":1e-6, "cm³":.001, "dm³":1,
+      "m³":1000, "km³":1e12, "in³":.016387064, "ft³":28.316846592, "yd³":764.554857984, "mi³":4168181825440.579584};
+    for (const [kind, factors, base, other] of [["length",lengths,"mm","m"], ["capacity",volumes,"L","kL"]] as const) {
+      expect(unitsFor(kind).map(u => u.id).sort()).toEqual(Object.keys(factors).sort());
+      for (const [unit, factor] of Object.entries(factors)) {
+        const result = conversion(kind, "1.00000000000000 " + unit, unit === base ? other : base);
+        const expected = unit === base ? .001 : factor;
+        expect(Number(result?.value) / expected, unit).toBeCloseTo(1,13);
+      }
+    }
+  });
+
+  it("reads names, plurals, powers and pressure references without changing the typed number", () => {
+    for (const [kind, unit, names] of [
+      ["length","µm",["um","μm","microns","micrometres"]], ["size","mi",["mile","miles"]],
+      ["capacity","in³",["in^3","in3","in**3","cu in","cu. in.","cubic inches","in³"]],
+      ["capacity","ft³",["cubic feet","ft^3"]], ["capacity","gal",["gallons","gal.","US gal","U.S. gallons"]],
+      ["capacity","imp gal",["imperial gallons","UK gal"]], ["capacity","cup",["cup","cups"]],
+      ["capacity","fl oz",["fluid ounces","fl. oz."]], ["capacity","acre-ft",["acre-feet","acre foot"]],
+      ["capacity","mL",["millilitres","ml","mL"]], ["capacity","ML",["megaliters","ML"]],
+      ["capacity","µL",["µL","μl","ul","microlitres"]], ["pressure","barg",["bar(g)","barg","bar g","bar gauge","bar (gage)"]],
+      ["pressure","psig",["psi gauge","PSIG","psi(g)"]], ["pressure","inH2O",["inch of water","inches of water","inH₂O"]],
+      ["pressure","mmHga",["millimetres of mercury absolute","mmHg abs"]], ["pressure","kgf/cm²d",["kgf/cm2 diff","kgf/cm^2(d)"]],
+      ["pressure","mbar",["millibars","Millibars"]], ["pressure","MPa",["megapascals","N/mm²"]],
+    ] as const) {
+      for (const name of names) expect(valueOf(readValue("01.00 " + name, kind))).toEqual({value:"01.00", unit, marks:[]});
+    }
+  });
+
+  it("names units of the wrong dimension and refuses ambiguous prefixes", () => {
+    for (const [kind, unit] of [["capacity","psi"],["length","ml"],["size","Mm"],["size","ms"],["capacity","Ml"],
+      ["capacity","cu p"],["capacity","in^-3"],["pressure","mPa"],["pressure","mPa(g)"],["pressure","Mbar"],
+      ["pressure","MmH2O"],["pressure","kgf/cm^-2"]] as const) {
+      expect(reasonOf(readValue("5 " + unit, kind))).toContain(`“${unit}” is not a unit for ${kind}. Use a unit such as`);
+    }
+  });
+
+  it("rounds a conversion to the precision of its input plus one, with at least three figures", () => {
+    expect(conversion("capacity","5000 gal","L")?.value).toBe("18927");
+    expect(conversion("capacity","5000 in³","L")?.value).toBe("81.935");
+    expect(conversion("length","3 mm","cm")?.value).toBe("0.3");
+    expect(conversion("length","2 ft","m")?.value).toBe("0.61");
+    expect(conversion("length","0.1000000000000000000 ft","in")?.value).toBe("1.2");
+    expect(conversion("length",`2' 6"`,"in")?.value).toBe("30");
+    expect(conversion("size","DN 50","NPS")?.value).toBe("2");
+    expect(conversion("size","NPS 6/4","DN")?.value).toBe("40");
+    expect(conversion("size","NPS 1/3","DN")).toBeUndefined();
+    expect(conversion("size","DN 50","mm")).toBeUndefined();
+    expect(conversion("capacity","1e308 ML","µL")).toBeUndefined();
+    for (const target of ["bar","barg","psia"] as const) expect(conversion("pressure","1 psi",target)).toBeUndefined();
+    expect(conversion("pressure","1 psig","bar")).toBeUndefined();
+    expect(conversion("pressure","-2 bar d","psig")).toBeUndefined();
+    expect(conversion("pressure","-2 bar d","kPad")?.value).toBe("-200");
+  });
+
+  it("applies the vacuum limit at the precision typed and rechecks the converted number", () => {
+    for (const input of ["-14.7 psig","-14.70 psig","-14,7 psig","-147e-1 psig","-1.01 bar g","-14.696 psig"]) {
+      expect(conversion("pressure",input,"psia")?.value).toBe("0");
+    }
+    for (const input of ["-20 psig","-14.700 psig","-14.697 psig","-1.02 bar g","-0.001 psia"]) {
+      expect(readValue(input,"pressure").ok,input).toBe(false);
+    }
+    for (const {id,reference} of unitsFor("pressure")) if (reference === "gauge") {
+      const result = conversion("pressure","0 psia",id);
+      expect(result,id).toBeDefined();
+      expect(valueOf(readValue(writeValue(result!),"pressure")).unit).toBe(id);
+      expect(convertValue("pressure",result!,"psia")?.value,id).toBe("0");
+    }
+    expect(conversion("pressure","-11.8 psig","Paa",11.83)?.value).toBe("0");
+    expect(conversion("pressure","-10.56 psig","psia",10.555)?.value).toBe("0");
+    expect(conversion("pressure","-10.55 psig","psia",10.555)?.value).toBe("0.005");
+    const half = conversion("pressure","0 psia","psig",2.675)!;
+    expect(half.value).toBe("-2.68");
+    expect(convertValue("pressure",half,"psia",2.675)?.value).toBe("0");
+    expect(readValue("-11.84 psig","pressure",undefined,11.83).ok).toBe(false);
+  });
+});
+
 const examples: readonly Example[] = [
   ["pressure", "150 psig", "150", "psig", 150],
   ["pressureRating", " 10.3 bar g ", "10.3", "barg", 10.3],
@@ -95,18 +183,20 @@ describe("reading a value", () => {
     ] as const) expect(reasonOf(readValue(input, kind))).toContain("zero");
     for (const [kind, input] of [
       ["size", `5' 6"`], ["length", "DN 50"], ["length", "1 psi"], ["pressure", "1 in"], ["pressureRating", "2 ft"],
-      ["pressure", "1 mPa"], ["size", "1 yard"], ["length", `2' -6"`], ["length", `2' 6" m`],
+      ["pressure", "1 mPa"], ["size", "1 quart"], ["length", `2' -6"`], ["length", `2' 6" m`],
     ] as const) reasonOf(readValue(input, kind));
     expect(valueOf(readValue("0 mm", "size")).value).toBe("0");
   });
 });
 
 describe("unit lists and pressure references", () => {
-  const bases = ["psi", "bar", "kPa", "MPa", "Pa", "inHg", "mmHg"] as const;
+  const bases = ["psi","ksi","psf","bar","mbar","Pa","hPa","kPa","MPa","atm","torr","mmHg","inHg",
+    "mmH2O","cmH2O","inH2O","ftH2O","mH2O","kgf/cm²"] as const;
   const refs = [["", "not stated"], ["g", "gauge"], ["a", "absolute"], ["d", "difference"]] as const;
 
   it("lists all the length and size units with their labels and systems", () => {
-    const lengths = [["mm", "metric"], ["cm", "metric"], ["m", "metric"], ["in", "US"], ["ft", "US"]] as const;
+    const lengths = [["µm","metric"], ["mm","metric"], ["cm","metric"], ["dm","metric"], ["m","metric"], ["km","metric"],
+      ["in","US"], ["ft","US"], ["yd","US"], ["mi","US"]] as const;
     const listed = (kind: ValueKind) => unitsFor(kind).map(({ id, label, system }) => [id, label, system]);
     expect(listed("length")).toEqual(lengths.map(([id, system]) => [id, id, system]));
     expect(listed("size")).toEqual([...listed("length"), ["NPS", "NPS", "US"], ["DN", "DN", "metric"]]);
@@ -116,10 +206,10 @@ describe("unit lists and pressure references", () => {
     for (const [suffix, reference] of refs) {
       const id = `${base}${suffix}`;
       const label = base === "psi" || !suffix ? id : `${base} ${suffix}`;
-      const system = base === "inHg" || base === "psi" ? "US" : "metric";
+      const system = ["psi","ksi","psf","inHg","inH2O","ftH2O"].includes(base) ? "US" : "metric";
       for (const kind of ["pressure", "pressureRating"] as const) {
         const units = unitsFor(kind);
-        expect(units).toHaveLength(28);
+        expect(units).toHaveLength(bases.length * refs.length);
         expect(units.find((u) => u.id === id)).toMatchObject({ label, system, reference });
         for (const spelling of suffix ? [id, label, `${base} ${suffix}`, `${base}(${suffix})`] : [base]) {
           const v = valueOf(readValue(`2.00${spelling}`, kind));
@@ -133,9 +223,12 @@ describe("unit lists and pressure references", () => {
   it("uses the specified pressure factors without display rounding", () => {
     for (const [unit, pa] of [
       ["Pa", 1], ["kPa", 1000], ["MPa", 1000000], ["bar", 100000],
-      ["psi", 6894.757293168361], ["inHg", 3386.389], ["mmHg", 133.322387415],
+      ["psi", 6894.757293168361], ["inHg", 3386.388640341], ["mmHg", 133.322387415],
+      ["ksi", 6894757.29316836], ["psf", 47.8802589803358], ["mbar", 100], ["hPa", 100],
+      ["atm", 101325], ["torr", 133.32236842105263], ["mmH2O", 9.80665], ["cmH2O", 98.0665],
+      ["mH2O", 9806.65], ["inH2O", 249.08891], ["ftH2O", 2989.06692], ["kgf/cm²", 98066.5],
     ] as const) {
-      expect(valueOf(convertPressure(1, unit, "Pa"))).toBe(pa);
+      expect(valueOf(convertPressure(1, unit, "Pa")) / pa).toBeCloseTo(1, 14);
       expect(valueOf(convertPressure(pa, "Pa", unit))).toBeCloseTo(1, 14);
     }
     expect(valueOf(convertPressure(1, "bar", "psi"))).toBeCloseTo(14.5038, 4);
@@ -159,7 +252,7 @@ describe("unit lists and pressure references", () => {
       expect(valueOf(readValue("-14.696 psig", kind)).value).toBe("-14.696");
       expect(reasonOf(readValue("-14.697 psig", kind))).toContain("vacuum");
       expect(reasonOf(readValue("-0.001 kPa a", kind))).toContain("Absolute");
-      expect(reasonOf(readValue("-1 bar g", kind, undefined, 12))).toContain("vacuum");
+      expect(reasonOf(readValue("-1.0 bar g", kind, undefined, 12))).toContain("vacuum");
       expect(valueOf(readValue("-1 bar g", kind, undefined, 15)).unit).toBe("barg");
       expect(valueOf(readValue("-100 Pa d", kind)).unit).toBe("Pad");
       expect(valueOf(readValue("-100 psi", kind)).unit).toBe("psi");
@@ -271,7 +364,7 @@ describe("display and storage", () => {
     expect(writeValue(valueOf(readValue("150 psig", "pressure")))).toBe("150 psig");
     expect(writeValue(valueOf(readValue("1 1/2 in", "size")))).toBe("1 1/2 in");
     const vacuum = valueOf(readValue('-20 psig ["design"]', "pressure", undefined, 20));
-    expect(valueOf(displayValue("pressure", vacuum, "metric")).text).toBe("-1.38 bar g");
+    expect(valueOf(displayValue("pressure", vacuum, "metric", 20)).text).toBe("-1.38 bar g");
     expect(valueOf(readValue(writeValue(vacuum), "pressure", undefined, 20))).toEqual(vacuum);
     for (const suffix of ['["design"', "[1]", '["design"] text']) {
       expect(reasonOf(readValue(`1 in ${suffix}`, "size"))).toContain("marks");

@@ -582,7 +582,7 @@ for (const [width,height] of [[800,600],[1440,900]]) {
     assert.deepEqual(marks.map(m=>m[0]),["-32,0 -40,4 -40,-4","80,0 72,-4 72,4"]);
     const line=page.locator("#lines polyline.line");
     await click([20,40]);
-    assert.equal(marks[0][1],await line.evaluate(n=>getComputedStyle(n).stroke));
+    await page.waitForFunction(c=>getComputedStyle(document.querySelector("#lines polyline.line")).stroke===c,marks[0][1]);
     await drag([-40,0],[-60,20]);
     await page.waitForFunction(()=>window.fluiddraw.document().lines[0].from.point[0]===-60);
     assert.equal(await page.evaluate(()=>window.fluiddraw.document().lines[0].from.use),"supply");

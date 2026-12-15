@@ -1,17 +1,18 @@
-import { isFeetAndInches, unitsFor } from "../core/units";
-import type { UnitId } from "../core/units";
+import { writeValue } from "../core/units";
 import { LABELS, marksOf, unitField } from "../core/values";
 import type { App } from "./app";
 import { button, element } from "./dom";
 import type { Draft, ValueRow } from "./value-actions";
-import { draftFor, pickDraftUnit, saveDrafts, typeDraft, valueRows } from "./value-actions";
+import { draftFor, pressureOf, saveDrafts, valueRows } from "./value-actions";
+import { unitControl } from "./unit-control";
 
-/** One editor under its row. Drafts stay local until all entries pass validation. */
+/** Keep the open entry and its keyboard focus across its own edits. */
 export function valueSection(app: App) {
   const node = element("section"), list = element("ul", "rows");
   node.append(element("h4", "", "Values"), list);
   let cancel = (): void => {};
   let draftDrawing: App["drawing"] | undefined;
+  let draftSelection: App["selection"] | undefined;
   let last = "";
   let drawn: App["doc"] | undefined;
   let selection: App["selection"] | undefined;
@@ -21,8 +22,10 @@ export function valueSection(app: App) {
     const selected = app.selected(), key = row.key, label = LABELS[key];
     const box = element("div", "edit-box value-edit");
     const drafts = row.entries?.length ? row.entries.map((e, i) => draftFor(app.doc, key, e, i)) : [draftFor(app.doc, key)];
-    const original = app.drawing, loads = app.loads;
-    draftDrawing = original;
+    const loads = app.loads;
+    draftDrawing = app.drawing;
+    draftSelection = app.selection;
+    const controls: ReturnType<typeof unitControl>[] = [];
     const events = new AbortController();
     let dirty = false, rebuilding = false;
     const close = (): void => {
@@ -33,8 +36,8 @@ export function valueSection(app: App) {
       box.remove();
     };
     cancel = close;
-    function finish(focus: boolean): boolean {
-      if (dirty && original === app.drawing && loads === app.loads) {
+    function persist(): boolean {
+      if (dirty && draftDrawing === app.drawing && loads === app.loads) {
         const error = saveDrafts(app, selected, key, drafts);
         if (error) {
           const group = box.querySelectorAll(".value-entry")[error.index]!;
@@ -44,54 +47,68 @@ export function valueSection(app: App) {
           field.focus();
           return false;
         }
+        draftDrawing = app.drawing;
+        draftSelection = app.selection;
+        const entries = valueRows(app, selected).find(r => r.key === key)?.entries;
+        let index = 0;
+        for (const draft of drafts) {
+          const saved = draft.text.trim() ? entries?.[index] : undefined;
+          Object.assign(draft, draftFor(app.doc, key, saved, index), {marks:draft.marks});
+          if (saved) index++;
+        }
+        dirty = false;
       }
+      return true;
+    }
+    function validControls(): boolean {
+      for (const control of controls) if (!control.finish()) { control.field.focus(); return false; }
+      return true;
+    }
+    function finish(focus: boolean): boolean {
+      if (!validControls() || !persist()) return false;
       close();
       if (focus) opener.focus();
       return true;
     }
     function entry(draft: Draft, index: number): HTMLElement {
-      const group = element("div", "value-entry"), pair = element("div", "value-pair");
+      const group = element("div", "value-entry");
       group.setAttribute("role", "group");
       group.setAttribute("aria-label", `${label}, value ${index + 1}`);
-      const field = element("input", "field"), reason = element("p", "note problem");
-      field.setAttribute("aria-label", `${label}, value ${index + 1}`);
-      field.value = draft.text;
-      reason.id = `value-problem-${index}`;
-      field.setAttribute("aria-describedby", reason.id);
-      reason.setAttribute("role", "alert");
-      pair.append(field);
-      group.append(pair, reason);
-      const changed = (): void => { dirty = true; reason.textContent = ""; field.removeAttribute("aria-invalid"); };
-      field.addEventListener("input", () => { typeDraft(app.doc, key, draft, field.value); changed(); });
+      const name = `${label}, value ${index + 1}`, reason = element("p", "note problem");
       if (unitField(key)) {
-        const unit = element("select", "field");
-        unit.setAttribute("aria-label", `Unit for ${label.toLowerCase()}, value ${index + 1}`);
-        for (const u of unitsFor(key)) {
-          const option = element("option", "", u.label);
-          option.value = u.id;
-          unit.append(option);
-        }
-        const syncUnit = (): void => {
-          unit.value = draft.unit!;
-          unit.disabled = key === "length" && isFeetAndInches(draft.text);
-        };
-        syncUnit();
-        field.addEventListener("input", syncUnit);
-        unit.addEventListener("change", () => {
-          pickDraftUnit(app.doc, key, draft, unit.value as UnitId);
-          field.value = draft.text;
-          changed();
+        const initial = draft.text && draft.unit ? {value:draft.text, unit:draft.unit, marks:[]} : undefined;
+        const control = unitControl(key, name, initial, pressureOf(app.doc), value => {
+          draft.text = value ? writeValue(value) : "";
+          draft.unit = value?.unit;
+          dirty = true;
+          if (!persist()) return reason.textContent ?? undefined;
         });
-        pair.append(unit);
+        controls.push(control);
+        group.append(control.node);
+      } else {
+        const field = element("input", "field"), pair = element("div", "value-pair");
+        field.setAttribute("aria-label", name);
+        field.value = draft.text;
+        reason.id = `value-problem-${index}`;
+        field.setAttribute("aria-describedby", reason.id);
+        field.addEventListener("input", () => {
+          draft.text = field.value; dirty = true; reason.textContent = ""; field.removeAttribute("aria-invalid");
+        });
+        pair.append(field);
+        group.append(pair);
       }
+      reason.setAttribute("role", "alert");
+      group.append(reason);
       const checks = element("div", "value-marks");
       for (const mark of marksOf(app.doc)) {
         const check = element("label"), input = element("input");
         input.type = "checkbox";
         input.checked = draft.marks.includes(mark);
         input.addEventListener("change", () => {
+          if (!validControls()) { input.checked = draft.marks.includes(mark); return; }
           draft.marks = input.checked ? [...draft.marks, mark] : draft.marks.filter((m) => m !== mark);
-          changed();
+          dirty = true;
+          if (unitField(key)) persist();
         });
         check.append(input, app.doc.extraMarks?.includes(mark) ? mark : mark[0]!.toUpperCase() + mark.slice(1));
         checks.append(check);
@@ -101,19 +118,22 @@ export function valueSection(app: App) {
       const remove = button("link", "Remove value");
       remove.setAttribute("aria-label", `Remove ${label.toLowerCase()} value ${index + 1}`);
       remove.addEventListener("click", () => {
+        if (!validControls()) return;
         drafts.splice(index, 1);
         dirty = true;
-        if (drafts.length) fill(Math.min(index, drafts.length - 1)); else finish(true);
+        if (unitField(key)) persist();
+        if (drafts.length) fill(Math.min(index, drafts.length - 1)); else { controls.length = 0; finish(true); }
       });
       group.append(remove);
       return group;
     }
     function fill(index: number): void {
       rebuilding = true;
+      controls.length = 0;
       const add = button("link", drafts.length === 1 ? "Add second value" : "Add another value");
       add.addEventListener("click", () => {
+        if (!validControls()) return;
         drafts.push(draftFor(app.doc, key));
-        dirty = true;
         fill(drafts.length - 1);
       });
       box.replaceChildren(...drafts.map(entry), add);
@@ -155,7 +175,7 @@ export function valueSection(app: App) {
   }
 
   function update(): void {
-    if (draftDrawing && draftDrawing !== app.drawing) cancel();
+    if (draftDrawing && (draftDrawing !== app.drawing || draftSelection !== app.selection)) cancel();
     if (drawn === app.doc && selection === app.selection) return;
     drawn = app.doc;
     selection = app.selection;
@@ -163,7 +183,6 @@ export function valueSection(app: App) {
     const signature = JSON.stringify([app.loads, [...app.selection], rows, app.doc.extraMarks, app.doc.atmosphericPressure]);
     if (signature === last) return;
     last = signature;
-    cancel();
     node.hidden = !rows.length;
     // Keep the row buttons in place. Saving one row on pointerdown must let the next row receive its click.
     for (const [index, row] of rows.entries()) {
@@ -173,7 +192,7 @@ export function valueSection(app: App) {
       if (!opener) { opener = button(""); item.append(opener); }
       const b = opener;
       b.dataset.key = `value ${row.key}`;
-      b.setAttribute("aria-expanded", "false");
+      b.setAttribute("aria-expanded", String(!!item.querySelector(".value-edit")));
       const summary = element("span", "value-summary");
       if (!row.shown.length) summary.append(element("small", "muted", row.entries ? "Not set" : "Different values"));
       for (const value of row.shown) {

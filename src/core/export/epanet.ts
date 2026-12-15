@@ -6,13 +6,13 @@ import { openPorts, partNames, sharedPorts } from "../names";
 import { partType } from "../parts";
 import { stateRef } from "../references";
 import { positionOf } from "../states";
-import { numericValue, readValue, type UnitSystem } from "../units";
+import { millimetres, numericValue, readValue, unitsFor, type UnitSystem } from "../units";
 import type { ValueEntry } from "../values";
 import { exportView, hasDrawingNotes } from "./drawing";
 import { connectorKey, endpointKey, systemsOf, portKey } from "./network";
 
 export interface SimulationOptions {state?: string; system?: string; units?: UnitSystem}
-const scale: Readonly<Record<string, number>> = {mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8, DN: 1, NPS: 25.4};
+const scale: Readonly<Record<string, number>> = {...millimetres, DN: 1, NPS: millimetres.in};
 const plain = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").trim();
 const number = (n: number) => String(Number(n.toPrecision(12)));
 const valves = new Set(["ball-valve", "automated-ball-valve", "three-way-ball-valve", "solenoid-valve", "relief-valve", "pressure-reducing-valve", "qd-coupling"]);
@@ -40,7 +40,7 @@ function typedUnits(lines: Line[]): UnitSystem {
     const text = line[field]?.[0]?.value;
     if (text) {
       const result = readValue(text, field);
-      if (result.ok) return ["ft", "in", "NPS"].includes(result.value.unit) ? "US" : "metric";
+      if (result.ok) return unitsFor(field).find(u => u.id === result.value.unit)!.system;
     }
   }
   return "US";

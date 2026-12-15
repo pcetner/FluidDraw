@@ -5,13 +5,27 @@ export type UnitSystem = "metric" | "US";
 export type DisplayChoice = "as typed" | UnitSystem;
 export type PressureReference = "gauge" | "absolute" | "difference" | "not stated";
 
-const millimetres = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 } as const;
-const pascals = { psi: 6894.757293168361, bar: 100000, kPa: 1000, MPa: 1000000, Pa: 1, inHg: 3386.389, mmHg: 133.322387415 } as const;
+// NIST SP 811, appendix B. The international inch is exactly 25.4 mm.
+export const millimetres = { "µm": .001, mm: 1, cm: 10, dm: 100, m: 1000, km: 1e6, in: 25.4, ft: 304.8, yd: 914.4, mi: 1609344 } as const;
+// These definitions are exact before floating-point evaluation. One pound is 0.45359237 kg.
+// Both columns use conventional densities (1000 and 13595.1 kg/m³) and standard gravity.
+const gravity = 9.80665, psi = .45359237 * gravity / .0254 ** 2, mmHg = 13.5951 * gravity;
+const pascals = {
+  psi, ksi: 1000 * psi, psf: psi / 144, Pa: 1, hPa: 100, kPa: 1000, MPa: 1e6, mbar: 100, bar: 1e5,
+  atm: 101325, torr: 101325 / 760, mmHg, inHg: 25.4 * mmHg, mmH2O: gravity, cmH2O: 10 * gravity,
+  inH2O: 25.4 * gravity, ftH2O: 304.8 * gravity, mH2O: 1000 * gravity, "kgf/cm²": 10000 * gravity,
+} as const;
 const references = { "": "not stated", g: "gauge", a: "absolute", d: "difference" } as const;
 type LengthUnit = keyof typeof millimetres;
 type PressureBase = keyof typeof pascals;
 export type PressureUnit = `${PressureBase}${keyof typeof references}`;
-const litres = {gal:3.785411784, L:1, "m³":1000, mL:.001, "ft³":28.316846592} as const;
+// The US liquid gallon is exactly 231 cubic inches. The imperial gallon is exactly 4.54609 L.
+// Oil barrels contain 42 US gallons. An acre-foot contains 43560 international cubic feet.
+const gallon = 3.785411784;
+const cubes = Object.fromEntries(Object.entries(millimetres).map(([u, mm]) => [u + "³", (mm / 100) ** 3])) as Record<`${LengthUnit}³`, number>;
+const litres = { L: 1, mL: .001, "µL": 1e-6, cL: .01, dL: .1, hL: 100, kL: 1000, ML: 1e6,
+  gal: gallon, "imp gal": 4.54609, qt: gallon / 4, pt: gallon / 8, "fl oz": gallon / 128,
+  cup: gallon / 16, bbl: 42 * gallon, "acre-ft": 43560 * cubes["ft³"], ...cubes };
 type VolumeUnit = keyof typeof litres;
 export type UnitId = LengthUnit | PressureUnit | VolumeUnit | "DN" | "NPS";
 
@@ -36,18 +50,19 @@ const finite = (n: number) => Number.isFinite(n) ? good(n) : problem("Enter a fi
 
 export const DEFAULT_ATMOSPHERE_PSIA = 14.696;
 
+const usLength = (id: string) => ["in", "ft", "yd", "mi"].includes(id);
 const lengthUnits = (Object.keys(millimetres) as LengthUnit[]).map((id) => ({
-  id, label: id, system: id === "in" || id === "ft" ? "US" : "metric",
+  id, label: id, system: usLength(id) ? "US" : "metric",
 } as const));
 const sizeUnits = [...lengthUnits, { id: "NPS", label: "NPS", system: "US" }, { id: "DN", label: "DN", system: "metric" }] as const;
 const pressureUnits = (Object.keys(pascals) as PressureBase[]).flatMap((base) =>
   (Object.keys(references) as (keyof typeof references)[]).map((suffix) => ({
     id: `${base}${suffix}`, label: suffix && base !== "psi" ? `${base} ${suffix}` : `${base}${suffix}`,
-    system: base === "psi" || base === "inHg" ? "US" : "metric",
+    system: ["psi", "ksi", "psf", "inHg", "inH2O", "ftH2O"].includes(base) ? "US" : "metric",
     base, suffix, reference: references[suffix],
   } as const)));
 const volumeUnits = (Object.keys(litres) as VolumeUnit[]).map(id => ({id, label:id,
-  system:id === "gal" || id === "ft³" ? "US" : "metric"} as const));
+  system: (id.endsWith("³") ? usLength(id.slice(0,-1)) : ["gal","imp gal","qt","pt","fl oz","cup","bbl","acre-ft"].includes(id)) ? "US" : "metric"} as const));
 const allUnits = [...sizeUnits, ...pressureUnits, ...volumeUnits];
 const pressureUnit = (id: UnitId) => pressureUnits.find((unit) => unit.id === id);
 
@@ -56,6 +71,87 @@ export function unitsFor(kind: ValueKind): readonly Unit[] {
   if (kind === "size") return sizeUnits;
   if (kind === "length") return lengthUnits;
   return pressureUnits;
+}
+
+export const commonUnits: Record<ValueKind, readonly UnitId[]> = {
+  capacity: ["gal", "L", "m³", "ft³", "in³"], length: ["ft", "in", "m", "mm"],
+  size: ["in", "mm", "DN", "NPS"], pressure: ["psig", "barg", "kPag", "psia", "bara"],
+  pressureRating: ["psig", "barg", "kPag", "psia", "bara"],
+};
+
+const lengths: Record<LengthUnit, string[]> = {
+  "µm": ["um", "micrometer", "micron"], mm: ["millimeter"], cm: ["centimeter"], dm: ["decimeter"],
+  m: ["meter"], km: ["kilometer"], in: ['"', "inch", "inches"], ft: ["'", "foot", "feet"], yd: ["yard"], mi: ["mile"],
+};
+const volumes = {
+  L: ["liter"], mL: ["milliliter"], "µL": ["ul", "microliter"], cL: ["centiliter"], dL: ["deciliter"],
+  hL: ["hectoliter"], kL: ["kiloliter"], ML: ["megaliter"], "cm³": ["cc"],
+  gal: ["gallon", "us gal", "us gallon", "us liquid gallon"], "imp gal": ["imperial gal", "imperial gallon", "imp gallon", "uk gal", "uk gallon"],
+  qt: ["quart", "us quart"], pt: ["pint", "us pint"], "fl oz": ["fluid ounce", "fluid oz", "us fl oz", "us fluid ounce"],
+  cup: ["us cup"], bbl: ["barrel", "oil barrel"], "acre-ft": ["acre foot", "acre feet"],
+};
+const pressures: Record<PressureBase, string[]> = {
+  psi: ["lb/in2", "lbs/in2", "lbf/in2", "pound per square inch", "pounds per square inch", "pound-force per square inch", "pounds-force per square inch"],
+  ksi: ["kip per square inch", "kips per square inch", "kilopounds per square inch"],
+  psf: ["lb/ft2", "lbf/ft2", "pounds per square foot", "pound per square foot", "pound-force per square foot", "pounds-force per square foot"],
+  Pa: ["pascal"], hPa: ["hectopascal"], kPa: ["kilopascal"], MPa: ["megapascal", "N/mm2"], mbar: ["millibar"], bar: [],
+  atm: ["atmosphere", "standard atmosphere"], torr: [], mmHg: ["millimeters of mercury"], inHg: ["inches of mercury"],
+  mmH2O: ["millimeters of water"], cmH2O: ["centimeters of water"], inH2O: ["inches of water"],
+  ftH2O: ["feet of water"], mH2O: ["meters of water"],
+  "kgf/cm²": ["kg/cm2", "kgfcm2", "kilogram-force per square centimeter", "kilograms-force per square centimeter"],
+};
+function spelling(text: string): string {
+  return text.replace(/(?<=[a-z])-(?=[a-z])/gi, "").replace(/[.\s]/g, "").replace(/μ/g, "µ").replace(/(?:\*\*|\^)(?=[23])/g, "")
+    .replace(/²|₂/g, "2").replace(/³/g, "3").replace(/metre/gi, "meter").replace(/litre/gi, "liter").toLowerCase();
+}
+function aliases<U extends string>(entries: Partial<Record<U, string[]>>) {
+  const map = new Map<string, U>();
+  for (const id of Object.keys(entries) as U[]) {
+    for (const name of [id, ...entries[id]!]) {
+      const word = spelling(name);
+      map.set(word, id);
+      if (/(?:meter|micron|mile|yard|liter|gallon|quart|pint|ounce|cup|barrel|bar|pascal|atmosphere|torr|gal|bbl|qt|pt)$/i.test(name)) map.set(word + "s", id);
+      map.set(word.replace(/(meter)s(?=of)/, "$1").replace(/^inchesof/, "inchof").replace(/^feetof/, "footof"), id);
+    }
+  }
+  return map;
+}
+const lengthNames = aliases(lengths), volumeNames = aliases(volumes), pressureNames = aliases(pressures);
+function lengthName(text: string): LengthUnit | undefined {
+  return /^Mm\.?$/.test(text) ? undefined : lengthNames.get(spelling(text));
+}
+function volumeName(text: string): VolumeUnit | undefined {
+  const symbol = text.replace(/[.\s]/g, "");
+  if (/^ml$/i.test(symbol)) return symbol === "Ml" ? undefined : symbol === "ML" ? "ML" : "mL";
+  if (/^cups?\.?$/i.test(text)) return "cup";
+  const cube = /^(?:cubic|cu\.?)\s*(.+)$/i.exec(text) ?? /^(.+?)\s*(?:\^3|\*\*3|³|3)$/.exec(text);
+  if (!cube) return volumeNames.get(spelling(text));
+  const side = lengthName(cube[1]!.trim());
+  return side && `${side}³`;
+}
+function pressureName(text: string): PressureUnit | undefined {
+  const baseOf = (s: string) => {
+    const id = pressureNames.get(spelling(s));
+    const symbol = s.replace(/[.\s]/g, "").replace(/₂/g, "2");
+    if (id === "MPa" && /^mP/.test(symbol)) return;
+    if (id?.startsWith("m") && symbol.toLowerCase() === id.toLowerCase() && symbol.startsWith("M") &&
+        (symbol !== symbol.toUpperCase() || id !== "mmHg")) return;
+    return id;
+  };
+  const bare = baseOf(text);
+  if (bare) return bare;
+  const ref = /\s*(?:\(\s*(gauge|gage|absolute|abs|difference|differential|diff|[gad])\s*\)|(gauge|gage|absolute|abs|difference|differential|diff|[gad]))$/i.exec(text);
+  if (!ref) return;
+  const base = baseOf(text.slice(0,ref.index).trim());
+  const suffix = (ref[1] ?? ref[2])![0]!.toLowerCase() as "g" | "a" | "d";
+  return base && `${base}${suffix}`;
+}
+
+function unitName(kind: ValueKind, text: string): UnitId | undefined {
+  if (kind === "capacity") return volumeName(text);
+  if (kind === "size" && /^(DN|NPS)$/i.test(text)) return text.toUpperCase() as "DN" | "NPS";
+  if (kind === "length" || kind === "size") return lengthName(text);
+  return pressureName(text);
 }
 
 // ----------------------------------------------------------- typed numbers
@@ -103,10 +199,32 @@ function pressureIn(amount: number, from: PressureBase, to: PressureBase): numbe
   return pascals[from] < pascals[to] ? amount / (pascals[to] / pascals[from]) : amount * (pascals[from] / pascals[to]);
 }
 
+// Treat both sides of a rounded vacuum as zero absolute. A fraction has no decimal places to round to.
+function typedPressure(n: number, text: string, unit: PressureUnit, atmosphere: number): number {
+  const p = pressureUnit(unit)!;
+  if (p.reference !== "gauge" || n >= 0 || !decimal.test(text)) return n;
+  const limit = -pressureIn(atmosphere, "psi", p.base);
+  const [mantissa, exponent] = text.split(/[eE]/);
+  const places = (mantissa!.split(/[.,]/)[1]?.length ?? 0) - Number(exponent ?? 0);
+  if (!Number.isFinite(limit)) return n;
+  // Round the decimal digits directly, including halfway cases and scientific notation.
+  const [coefficient, power] = Math.abs(limit).toExponential().split("e");
+  const digits = coefficient!.replace(".", ""), keep = Number(power) + places + 1;
+  if (keep >= digits.length || keep < 0) return n;
+  const magnitude = BigInt(digits.slice(0,keep)) + (digits[keep]! >= "5" ? 1n : 0n);
+  const rounded = -Number(`${magnitude}e${-places}`);
+  return n === rounded ? limit : n;
+}
+
 /** Convert a pressure without rounding. The atmosphere is in absolute psi. */
 export function convertPressure(
-  amount: number, from: PressureUnit, to: PressureUnit, atmospherePsia = DEFAULT_ATMOSPHERE_PSIA,
+  amount: number | string, from: PressureUnit, to: PressureUnit, atmospherePsia = DEFAULT_ATMOSPHERE_PSIA,
 ): UnitResult<number> {
+  if (typeof amount === "string") {
+    const text = amount.trim(), n = scalar(text);
+    if (!n.ok) return n;
+    amount = typedPressure(n.value, text, from, atmospherePsia);
+  }
   if (!Number.isFinite(amount)) return problem("Enter a finite pressure.");
   const source = pressureUnit(from)!, target = pressureUnit(to)!;
   if (source.reference !== target.reference) {
@@ -126,6 +244,7 @@ export function convertPressure(
   if (gauge && amount < -atmosphere) return problem("This gauge pressure is below a perfect vacuum at the given atmospheric pressure.");
   const adjusted = source.reference === target.reference ? amount : gauge ? amount + atmosphere : amount - atmosphere;
   const converted = pressureIn(adjusted, source.base, target.base);
+  if (!Number.isFinite(converted)) return problem("The converted pressure is too large to calculate.");
   if (converted === 0 && adjusted !== 0) return problem("The converted pressure is too small to calculate.");
   if (target.reference === "gauge") {
     // Use the same vacuum limit that a reader of the target unit will use.
@@ -154,38 +273,39 @@ export function readValue(input: string, kind: ValueKind, currentUnit?: UnitId, 
   }
   if (!field) return problem("Enter a number.");
 
-  let text = field, id: string | undefined = currentUnit ?? (kind === "capacity" ? "gal" : undefined);
+  let text = field, name: string | undefined = currentUnit ?? (kind === "capacity" ? "gal" : undefined);
   const nominal = /^(DN|NPS)\s*/i.exec(field);
   const compound = feetAndInches.test(field);
   if (compound) {
     if (kind !== "length") return problem("Use feet and inches together only for a length.");
-    id = "ft";
+    name = "ft";
   } else if (nominal) {
-    id = nominal[1];
+    name = nominal[1];
     text = field.slice(nominal[0].length);
   } else {
-    const suffix = kind === "capacity" ? /(?:[a-z]+³?|(?:ft|m)3)$/i.exec(field)
-      : /(?<=[\d\s.,])(?:[A-Za-z]+(?:\s*\([gad]\)|\s+[gad])?|['"])$/.exec(field);
-    if (suffix) {
-      const label = suffix[0];
-      id = label === '"' ? "in" : label === "'" ? "ft" : label.replace(/[\s()]/g, "");
-      if (kind === "capacity") id = id.replace(/3$/, "³").replace(/^gallons?$/i,"gal");
-      text = field.slice(0, suffix.index).trimEnd();
+    const split = /^([+-]?(?:[\d.,]+(?:[eE][+-]?\d+)?)(?:(?:[ \t]+|-)\d+)?(?:\/\d+)?)\s*([^\d\s.,/+-].*)$/.exec(field);
+    if (split && !decimal.test(field)) {
+      text = split[1]!;
+      name = split[2]!;
     }
   }
   const number = kind === "capacity" ? capacityNumber(text) : compound ? numericValue(text) : scalar(text);
   if (!number.ok) return number;
-  // Small or capital letters make no difference, but mPa is a thousandth of a pascal and not MPa.
-  const unit = id?.startsWith("mPa") ? undefined : unitsFor(kind).find((u) => u.id.toLowerCase() === id?.toLowerCase());
-  if (!unit) return problem(`Choose a unit from the ${kind === "pressureRating" ? "pressure rating" : kind} list.`);
-  const pressure = pressureUnit(unit.id);
+  const id = name && unitName(kind, name);
+  const what = kind === "pressureRating" ? "pressure rating" : kind;
+  if (!id) {
+    const examples = kind === "capacity" ? "gal, in³, or bbl" : kind === "size" ? "in, mm, or DN"
+      : kind === "length" ? "ft, m, or mm" : "psig, bar, or inHg";
+    return problem(name ? `“${name}” is not a unit for ${what}. Use a unit such as ${examples}.` : `Enter a unit for ${what}, such as ${examples}.`);
+  }
+  const pressure = pressureUnit(id);
   if (pressure) {
-    const checked = convertPressure(number.value, pressure.id, pressure.id, atmospherePsia);
+    const checked = convertPressure(typedPressure(number.value, text, pressure.id, atmospherePsia), pressure.id, pressure.id, atmospherePsia);
     if (!checked.ok) return checked;
   } else if (number.value < 0) {
     return problem(`Enter a ${kind} of zero or more.`);
   }
-  return good({ value: text, unit: unit.id, marks });
+  return good({ value: text, unit: id, marks });
 }
 
 // Capacity uses American thousands separators. Other value fields still accept decimal commas.
@@ -237,7 +357,7 @@ function exactNominal(text: string, n: number): boolean {
   return digits(text) === digits(String(n));
 }
 
-function significantFigures(text: string, n: number): number {
+function significantFigures(text: string, n: number, forEdit = false): number {
   if (n === 0) return 3;
   const feet = feetAndInches.exec(text);
   const last = feet ? feet[3]!.trim() : text;
@@ -251,10 +371,63 @@ function significantFigures(text: string, n: number): number {
   if (ratio) count = 1 + Math.floor(magnitude + Math.log10(Number(ratio[4])));
   else if (feet) count = 1 + Math.floor(magnitude) + (decimals?.length ?? 0) - Number(exponent);
   else {
-    const digits = decimals === undefined ? mantissa.replace(/0+$/, "") : mantissa.replace(/[.,]/, "");
+    const digits = decimals === undefined && !forEdit ? mantissa.replace(/0+$/, "") : mantissa.replace(/[.,]/, "");
     count = digits.replace(/^[+-]?0*/, "").length;
   }
-  return Math.max(3, Math.min(21, count));
+  return Math.max(3, Math.min(15, count + (forEdit ? 1 : 0)));
+}
+
+function nominalText(source: UnitValue, n: number, target: UnitId): string | undefined {
+  if ((source.unit !== "DN" || target !== "NPS") && (source.unit !== "NPS" || target !== "DN")) return;
+  for (const [nps, dn] of nominalPairs) {
+    if (source.unit === "DN" && dn === n && exactNominal(source.value, n)) return nps;
+    const size = scalar(nps);
+    if (source.unit === "NPS" && size.ok && size.value === n && exactNominal(source.value, n)) return String(dn);
+  }
+}
+
+// A rounded integer such as -101000 Pa g loses the place of its last significant digit.
+// Scientific notation keeps a rounded vacuum readable even for large numbers in small units.
+function roundedPressure(text: string, n: number, digits: number, target: UnitId, atmosphere: number): string {
+  const p = pressureUnit(target);
+  if (p?.reference === "gauge" && n === -pressureIn(atmosphere, "psi", p.base) &&
+      typedPressure(Number(text), text, p.id, atmosphere) !== n) return Number(text).toExponential(digits - 1);
+  return text;
+}
+
+/** Compute the optional conversion button's value, including validation at the drawing's atmosphere. */
+export function convertValue(kind: ValueKind, source: UnitValue, target: UnitId, atmosphere = DEFAULT_ATMOSPHERE_PSIA): UnitValue | undefined {
+  const units = unitsFor(kind);
+  if (source.unit === target || !units.some(u => u.id === source.unit) || !units.some(u => u.id === target)) return;
+  const number = kind === "capacity" ? capacityNumber(source.value) : numericValue(source.value);
+  if (!number.ok) return;
+  const n = number.value;
+  let value: string;
+  if ([source.unit, target].some(id => id === "NPS" || id === "DN")) {
+    const text = nominalText(source, n, target);
+    if (!text) return;
+    value = text;
+  } else {
+    const pressure = pressureUnit(source.unit);
+    let out: number;
+    if (pressure) {
+      if (pressure.reference === "not stated" || pressureUnit(target)?.reference === "not stated") return;
+      const result = convertPressure(source.value, pressure.id, target as PressureUnit, atmosphere);
+      if (!result.ok) return;
+      out = result.value;
+    } else {
+      const factor = kind === "capacity" ? litres[source.unit as VolumeUnit] / litres[target as VolumeUnit]
+        : millimetres[source.unit as LengthUnit] / millimetres[target as LengthUnit];
+      out = n * factor;
+      if (n < 0 || (out === 0 && n !== 0) || !Number.isFinite(out)) return;
+    }
+    const text = kind === "capacity" ? source.value.replaceAll(",", "") : source.value;
+    const digits = significantFigures(text, n, true);
+    const rounded = new Intl.NumberFormat("en-US", {useGrouping:false, maximumSignificantDigits:digits}).format(out);
+    value = roundedPressure(String(Number(rounded)), out, digits, target, atmosphere);
+  }
+  const checked = readValue(value, kind, target, atmosphere);
+  return checked.ok ? { value, unit: target, marks: source.marks } : undefined;
 }
 
 export interface DisplayValue {
@@ -263,24 +436,19 @@ export interface DisplayValue {
   readonly converted: boolean;
 }
 
-export function displayValue(kind: ValueKind, value: UnitValue, choice: DisplayChoice): UnitResult<DisplayValue> {
+export function displayValue(kind: ValueKind, value: UnitValue, choice: DisplayChoice, atmosphere = DEFAULT_ATMOSPHERE_PSIA): UnitResult<DisplayValue> {
   const source = unitsFor(kind).find((unit) => unit.id === value.unit);
   if (!source) return problem("Choose a unit for this kind of value.");
   const original = good({ text: labelled(value.value, source), unit: source.id, converted: false });
-  if (choice === "as typed" || choice === source.system) return original;
+  if (choice === "as typed" || (choice === source.system && source.id !== "imp gal")) return original;
   const number = kind === "capacity" ? capacityNumber(value.value) : numericValue(value.value);
   if (!number.ok) return number;
   const n = number.value;
   const id = value.unit;
   if (id === "NPS" || id === "DN") {
-    const pair = nominalPairs.find(([nps, dn]) => {
-      if (id === "DN") return n === dn;
-      const size = scalar(nps);
-      return size.ok && size.value === n;
-    });
-    if (!pair || !exactNominal(value.value, n)) return original;
-    return id === "NPS" ? good({ text: `DN ${pair[1]}`, unit: "DN", converted: true })
-      : good({ text: `NPS ${pair[0]}`, unit: "NPS", converted: true });
+    const unit = id === "DN" ? "NPS" : "DN";
+    const text = nominalText(value, n, unit);
+    return text ? good({ text: `${unit} ${text}`, unit, converted: true }) : original;
   }
 
   let target: Unit, converted: number;
@@ -293,7 +461,9 @@ export function displayValue(kind: ValueKind, value: UnitValue, choice: DisplayC
   } else if (pressure) {
     const base = choice === "US" ? "psi" : Math.abs(n) < pascals.bar / pascals[pressure.base] ? "kPa" : "bar";
     target = pressureUnit(`${base}${pressure.suffix}`)!;
-    converted = pressureIn(n, pressure.base, base);
+    const result = convertPressure(value.value, pressure.id, target.id as PressureUnit, atmosphere);
+    if (!result.ok) return result;
+    converted = result.value;
   } else {
     const scale = millimetres[id as LengthUnit];
     const mm = n * scale;
@@ -305,6 +475,10 @@ export function displayValue(kind: ValueKind, value: UnitValue, choice: DisplayC
   if (!Number.isFinite(converted)) return problem("The converted number is too large to display.");
   if (converted === 0 && n !== 0) return problem("The converted number is too small to display.");
   const digits = kind === "capacity" ? value.value.replaceAll(",","") : value.value;
-  const rounded = new Intl.NumberFormat("en-US", { useGrouping: kind === "capacity", maximumSignificantDigits: significantFigures(digits, n) });
-  return good({ text: labelled(rounded.format(converted || 0), target), unit: target.id, converted: true });
+  const precision = significantFigures(digits, n);
+  const rounded = new Intl.NumberFormat("en-US", { useGrouping: kind === "capacity", maximumSignificantDigits: precision });
+  const text = roundedPressure(rounded.format(converted || 0), converted, precision, target.id, atmosphere);
+  const checked = readValue(text, kind, target.id, atmosphere);
+  if (!checked.ok) return checked;
+  return good({ text: labelled(text, target), unit: target.id, converted: true });
 }

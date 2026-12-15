@@ -24,7 +24,7 @@ export function deleteMark(app: App, mark: string): void {
   app.commit(removeMark(app.doc, mark));
 }
 
-const pressureOf = (doc: Document): number => {
+export const pressureOf = (doc: Document): number => {
   const result = atmospherePsia(doc.atmosphericPressure);
   return result.ok ? result.value : DEFAULT_ATMOSPHERE_PSIA;
 };
@@ -94,7 +94,7 @@ export function saveDrafts(app: App, selected: Selection, key: Field, drafts: re
   const indices: (number | undefined)[] = [];
   const allowed = marksOf(app.doc), pressure = pressureOf(app.doc);
   for (const [index, draft] of drafts.entries()) {
-    if (!draft.original && !draft.text.trim()) continue;
+    if (!draft.text.trim() && (!draft.original || unitField(key))) continue;
     const kept = draft.original && draft.text === draft.initialText && draft.unit === draft.initialUnit;
     const result = valueEntry(key, kept ? draft.original!.value : draft.text, draft.marks, allowed, pressure, kept ? undefined : draft.unit);
     if (!result.ok) return { index, reason: result.reason };

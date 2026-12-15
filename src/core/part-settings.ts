@@ -9,7 +9,7 @@ import { matchPorts } from "./port-renames";
 
 export type PartSettings = Pick<Part, "mirrored" | "tank" | "connectorName" | "symbolSize">;
 
-export function readPartSettings(type: string | undefined, raw: Record<string, unknown>): PartSettings {
+export function readPartSettings(type: string | undefined, raw: Record<string, unknown>, keepCapacityText = false): PartSettings {
   const { tank, symbolSize, connectorName, mirrored } = raw;
   const settings: { -readonly [K in keyof PartSettings]: PartSettings[K] } = {};
   if (mirrored !== undefined) {
@@ -19,8 +19,9 @@ export function readPartSettings(type: string | undefined, raw: Record<string, u
   if (tank !== undefined) {
     if (type !== "tank") throw new Error("Only a tank can have tank geometry.");
     const {useLook,doubleWall,capacity,showCapacity,...geometry} = tankSchema.read(tank, "the tank");
+    const volume = capacity === undefined ? undefined : readCapacity(capacity);
     settings.tank = {...geometry, ...(useLook !== undefined && {useLook}), ...(doubleWall !== undefined && {doubleWall}),
-      ...(capacity !== undefined && {capacity:writeValue(readCapacity(capacity))}), ...(showCapacity !== undefined && {showCapacity})};
+      ...(volume && {capacity:keepCapacityText ? capacity : writeValue(volume)}), ...(showCapacity !== undefined && {showCapacity})};
     checkTank(settings.tank);
   }
   if (symbolSize !== undefined) {
@@ -57,7 +58,7 @@ export function configurePart(doc: Document, part: Part, settings: PartSettings,
   });
   const pickLook = tank.useLook === undefined && (tank.shape !== previous.shape || tank.doubleWall !== previous.doubleWall)
     && doc.library?.symbols.some(s => s.type === part.type && s.style === "custom");
-  let updated = {...part,...readPartSettings(type,{...settings,tank:{...tank,...(pickLook && {useLook:true}),ports}})};
+  let updated = {...part,...readPartSettings(type,{...settings,tank:{...tank,...(pickLook && {useLook:true}),ports}},tank.capacity === previous.capacity)};
   const resized = tank.width !== previous.width || tank.height !== previous.height;
   if (!resized && !Object.keys(renamed).length && updated.mirrored === part.mirrored && equalData(ports,previous.ports)) {
     // Appearance and volume do not move endpoints or change hand-routed bends.

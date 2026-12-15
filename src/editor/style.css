@@ -231,9 +231,21 @@ body:has(.child-problems:not([hidden])){--problem-space:44px}
 .value-summary{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
 .value-display{display:flex;align-items:baseline;justify-content:space-between;gap:7px;flex-wrap:wrap}
 .value-edit{margin:2px 7px 8px}
-.value-pair{display:flex;gap:6px}
+.value-pair{display:flex;min-width:0}
 .value-pair .field{min-width:0}
-.value-pair select{max-width:86px}
+.unit-pair{align-items:stretch;border:1px solid var(--line);border-radius:7px;background:var(--well);overflow:hidden}
+.unit-pair:hover{border-color:var(--line-2)}
+.unit-pair:focus-within{border-color:var(--sand)}
+.unit-pair.invalid{border-color:var(--stop)}
+.unit-pair .field{height:28px;border:0;border-radius:0;background-color:transparent}
+.unit-pair input{flex:1}
+.unit-pair select.field{width:auto;flex:none;max-width:65%;border-left:1px solid var(--line);color:var(--ink);cursor:pointer}
+.unit-pair select option{color:var(--ink);background:var(--panel)}
+.unit-pair .field:focus-visible{outline:1px solid var(--sand);outline-offset:-2px}
+.unit-message:empty{display:none}
+.unit-message{margin-top:4px;overflow-wrap:anywhere}
+.unit-message .link{display:inline;white-space:normal;text-align:left;text-decoration:underline}
+.unit-pair.invalid+.unit-message{color:var(--stop)}
 .value-entry+.value-entry{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
 .value-entry .problem:empty{display:none}
 .value-marks{display:flex;flex-wrap:wrap;gap:2px 12px;margin:5px 0}

@@ -9,6 +9,7 @@ import { MAX_STATE_NAME } from "./states";
 import type { Shape, Vec } from "./model";
 import { readOwnType } from "./read-library";
 import { LINE_FIELDS, HOSE_FIELDS } from "./values";
+import { unitsFor } from "./units";
 import { array, boolean, choice, fail, nil, number, object, oneOf, optional, record, requiredText, string } from "./schema";
 import type { Input, Schema } from "./schema";
 
@@ -45,7 +46,9 @@ const tee = defined("tee", object({line: ref, at: optional(point)}));
 const endUse = defined("endUse", choice(["supply","drain"] as const));
 const changeUse = optional(oneOf(endUse, nil));
 const end = defined("end", oneOf(portEnd, object({junction: ref}), object({point, use: optional(endUse)}), tee));
-const entry = defined("entry", oneOf(string, object({value: string, marks: optional(array(string))})));
+const entryForms = oneOf(string, object({value: string, marks: optional(array(string))}));
+const entry = defined("entry", {...entryForms, json:{...entryForms.json,
+  description:`Length and size accept ${unitsFor("length").map(u => u.id).join(", ")}. Size also accepts DN and NPS. Pressure accepts ${unitsFor("pressure").filter(u => u.reference === "not stated").map(u => u.id).join(", ")}. Append g, a, or d for gauge, absolute, or difference. A bare unit leaves the reference unspecified.`}});
 const values = defined("value", oneOf(entry, array(entry), nil));
 export type PropertyInput = Input<typeof values>;
 function fields<const T extends string>(keys: readonly T[]) {

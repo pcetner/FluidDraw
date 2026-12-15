@@ -3,10 +3,12 @@ import { line, text, transformShape } from "./shapes";
 import { array, boolean, choice, number, object, optional, string } from "./schema";
 import { tankLooks, usesTankLook, vessel } from "./tank-looks";
 import { standardTank } from "./part-types/tank";
+import { unitsFor } from "./units";
 
 export const sides = ["top", "bottom", "left", "right"] as const;
 export const tankSchema = object({ width: number, height: number, shape: choice(Object.keys(tankLooks) as TankGeometry["shape"][]),
-  useLook:optional(boolean), doubleWall:optional(boolean), capacity:optional(string), showCapacity:optional(boolean),
+  useLook:optional(boolean), doubleWall:optional(boolean), capacity:optional({...string, json:{...string.json,
+    description:`Give a volume in ${unitsFor("capacity").map(u => u.id).join(", ")}. A bare number uses US gallons.`}}), showCapacity:optional(boolean),
   use: choice(["holds-water", "washed"]), ports: array(object({ name: string, side: choice(sides), place: number })) });
 export const defaultTank: TankGeometry = { width: 6, height: 8, shape: "vertical", use: "holds-water",
   ports: sides.map(side => ({ name: side, side, place: 0 })) };

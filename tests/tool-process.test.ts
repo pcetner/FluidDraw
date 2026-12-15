@@ -225,6 +225,29 @@ function mcp() {
   }};
 }
 
+it("shares the new line, part and tank units between the command line and the server", async () => {
+  const path = "unit-choices.fluid.json", server = mcp();
+  try {
+    expect(cli(["new",path]).code).toBe(0);
+    const ops = [...loopOps,
+      {op:"set_line",line:"l1",length:"4 yards",pressure:"1 inH2O g"},
+      {op:"set_part",part:"p2",size:"600 µm",pressureRating:"2 kgf/cm2 g"},
+      {op:"configure_part",part:"p3",tank:{width:6,height:8,shape:"vertical",use:"holds-water",
+        ports:[{name:"left",side:"left",place:2},{name:"right",side:"right",place:2}],capacity:"1 bbl",showCapacity:true}}];
+    const edit = cli(["edit",path,"-"],JSON.stringify(ops));
+    expect(edit.code,edit.err).toBe(0);
+    expect(cli(["render",path,"--units","metric"]).out).toContain("159 L");
+    const reply = await server.request("tools/call",{name:"edit_schematic",arguments:{path,operations:[
+      {op:"set_line",line:"l1",length:"1 mile",pressure:"25 torr absolute"},
+      {op:"set_part",part:"p2",size:"2 decimeters",pressureRating:"2 ksi g"}]},_meta:{
+      "io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}});
+    expect(reply.result.isError,JSON.stringify(reply.result)).not.toBe(true);
+    const saved = JSON.parse(await readFile(join(root,path),"utf8"));
+    expect(saved.lines.find((l: {id:string}) => l.id === "l1").pressure).toBe("25 torr absolute");
+    expect(saved.parts.find((p: {id:string}) => p.id === "p2").pressureRating).toBe("2 ksi g");
+  } finally { await server.end(); }
+});
+
 // Parse the image with the platform's XML parser. No Node package is needed.
 function parseSvg(text: string) {
   const windows = process.platform === "win32";
