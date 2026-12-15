@@ -29,12 +29,12 @@ Leave out a control until its function works. For example, do not show the revis
 
 1. **Sand has one meaning.** Sand marks what is selected, under the pointer, or ready to connect. The main button in a panel is light grey, not sand.
 2. **Green and red on a part show its position.** In the comparison of revisions, the position colors are off, because green and red then mean added and removed.
-2b. **A loose line end is amber, not red.** Peter decided this on 2026-12-15: red on the drawing means only closed or stopped. Use the color `--change` from mock.css (#d9a64a in the dark theme, #9a6a10 in the light theme).
-3. **Opening a panel does not move the drawing.** The one exception is a narrow window: the drawing moves so that the selected part stays visible.
-4. **Esc closes one thing at a time:** first a menu, then a window, then the open value, then the selection.
-5. **Symbols in the library have no boxes.** A box appears only under the pointer.
-6. **Labels use normal sentence case.** The design has no headings in capital letters.
-7. **Every control shows a visible result.** If an action changes something that is not on the screen, a message says what changed.
+3. **A loose line end is amber, not red.** Peter decided this on 2026-12-15: red on the drawing means only closed or stopped. Use the color `--change` from mock.css (#d9a64a in the dark theme, #9a6a10 in the light theme).
+4. **Opening a panel does not move the drawing.** The one exception is a narrow window: the drawing moves so that the selected part stays visible.
+5. **Esc closes one thing at a time:** first a menu, then a window, then the open value, then the selection.
+6. **Symbols in the library have no boxes.** A box appears only under the pointer.
+7. **Labels use normal sentence case.** The design has no headings in capital letters.
+8. **Every control shows a visible result.** If an action changes something that is not on the screen, a message says what changed.
 
 ## Not decided
 
