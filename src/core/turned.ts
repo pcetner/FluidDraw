@@ -27,7 +27,10 @@ function turned(doc: Document, angle: Angle): Document {
     // The automatic route depends on the direction, so keep the route that the drawing has.
     lines:doc.lines.map(l => ({...l,from:end(l.from),to:end(l.to),bends:lineRoute(doc,l).slice(1,-1).map(at)})),
     ...(doc.notes && {notes:doc.notes.map(n => {
-      const r = rectOf([at(n.at),at([n.at[0]+n.width,n.at[1]+n.height])]);
+      const from = at(n.at), to = at([n.at[0]+n.width,n.at[1]+n.height]);
+      // A line keeps its ends. Its width and height have a sign.
+      if (n.kind === "line") return {...n,at:from,width:to[0]-from[0],height:to[1]-from[1]};
+      const r = rectOf([from,to]);
       return {...n,at:[r.x0,r.y0] as const,width:r.x1-r.x0,height:r.y1-r.y0};
     })})};
 }
