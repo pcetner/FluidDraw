@@ -61,6 +61,8 @@ export function revealItem(app: App,id: string) {
   if (app.focus || !app.doc.sections?.some(s => s.collapsed)) return false;
   const layout = sectionLayout(app.doc), section = layout.sections.get(layout.owner.get(id)!);
   if (!section?.section.collapsed) return false;
-  collapseSections(app,false,section.section.id);
+  // A saved child is read-only. Show its section without changing the revision.
+  if (app.childPath.length) app.setFocus(section.section.id);
+  else collapseSections(app,false,section.section.id);
   return true;
 }

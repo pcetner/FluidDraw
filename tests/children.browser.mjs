@@ -56,6 +56,22 @@ async function shot(page,name) {
   const dir=process.env.FLUIDDRAW_REVIEW_DIR;
   if (dir) {await mkdir(dir,{recursive:true});await page.screenshot({path:join(dir,name+".png"),animations:"disabled"});}
 }
+test("Check a drawing without children and select a loose pipe",async t=>{
+  const page=await browser.newPage();t.after(()=>page.close());
+  await open(page);
+  const check=async()=>{await page.locator("#brand").click();await page.getByRole("menuitem",{name:"Check drawing"}).click();};
+  const dialog=page.getByRole("dialog",{name:"Drawing check"});
+  await check();
+  await dialog.getByText("No problems found.",{exact:true}).waitFor();
+  await page.keyboard.press("Escape");
+  await upload(page,"#file-input",JSON.stringify({format:"fluiddraw",version:1,title:"Loose pipe",
+    lines:[{id:"pipe",from:{point:[0,0]},to:{point:[100,0]}}]}),"Loose pipe");
+  assert.equal(await page.locator(".child-problems").isVisible(),false);
+  await check();
+  await dialog.getByRole("button",{name:/from end/}).click();
+  assert.equal(await dialog.isVisible(),false);
+  assert.deepEqual(await page.evaluate(()=>window.fluiddraw.selection()),["pipe"]);
+});
 for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navigate and overwrite a child at "+width+" by "+height,async t=>{
   const context=await browser.newContext({viewport:{width,height}});t.after(()=>context.close());
   const page=await context.newPage(), errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(7000);
@@ -75,7 +91,7 @@ for (const [width,height] of [[800,600],[1440,900]]) test("Insert, expand, navig
     });
     assert.equal(overlap,false);
     await issues.click();
-    await page.getByRole("dialog",{name:"Problems"}).getByRole("button",{name:"Close (Esc)"}).click();
+    await page.getByRole("dialog",{name:"Drawing check"}).getByRole("button",{name:"Close (Esc)"}).click();
   }
   await canvas.focus(); await page.keyboard.press("p");
   const tile=page.locator(".child-library").getByRole("button",{name:"Filter skid",exact:true});

@@ -1,4 +1,5 @@
 import { installFind } from "./find-ui";
+import { openCheck } from "./check-ui";
 import type { App } from "./app";
 import type { Chrome } from "./chrome";
 import type { Drawings } from "./drawings";
@@ -310,16 +311,7 @@ export function installChildren(app:App,chrome:Chrome,drawings:Drawings) {
     }
     connections.replaceChildren(...nodes);
   }
-  const issueButton=action("",()=>{
-    const list=element("div","child-results");
-    list.append(...issues.map(issue=>action(issue.message,()=>{
-      closeWindow();
-      if (issue.state) app.showState(issue.state);
-      const id=issue.items[0]?.id;
-      if (id) focusPath(app,page,id);
-    },"text")));
-    openWindow({title:"Problems",width:520,body:[list]});
-  },"btn float child-problems");
+  const issueButton=action("",()=>openCheck(app,page,issues),"btn float child-problems");
   document.body.append(issueButton);
   let issues:Problem[]=[], analyzed:App["drawing"]|undefined;
   let previous="", pathKey="", priorDoc=app.doc, cleared="";

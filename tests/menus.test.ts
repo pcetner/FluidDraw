@@ -5,8 +5,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Document, End, PartTypeId } from "../src/core/model";
 import { addLine, moveSegment } from "../src/core/edit";
 import { newNote } from "../src/core/notes";
+import type { Problem } from "../src/core/problems";
 import { partTypes } from "../src/core/parts";
 import { App } from "../src/editor/app";
+import { errorsFirst } from "../src/editor/check-ui";
 import { newPart } from "../src/editor/drag-parts";
 import { rowHistory, rowNote } from "../src/editor/drawings";
 import { findTypes } from "../src/editor/library";
@@ -242,19 +244,26 @@ describe("the main menu", () => {
   it("lists the commands that work, and names the other theme", () => {
     const calls: string[] = [];
     const host = (dark: boolean) => ({
-      newDrawing: () => calls.push("new"), openFile: () => calls.push("open"), settings: () => calls.push("settings"),
+      newDrawing: () => calls.push("new"), openFile: () => calls.push("open"), checkDrawing: () => calls.push("check"),
+      settings: () => calls.push("settings"),
       shortcuts: () => calls.push("shortcuts"), theme: () => calls.push("theme"), dark,
       names: () => calls.push("names"), namesShown: dark,
     });
     const menu = mainMenu(host(true));
-    expect(labels(menu)).toEqual(["New drawing", "Open file", "-", "Drawing settings", "Shortcuts", "Hide the part names", "Light theme"]);
+    expect(labels(menu)).toEqual(["New drawing", "Open file", "Check drawing", "-", "Drawing settings", "Shortcuts", "Hide the part names", "Light theme"]);
     expect(labels(mainMenu(host(false))).at(-2)).toBe("Show the part names");
     expect(labels(mainMenu(host(false))).at(-1)).toBe("Dark theme");
     for (const item of items(menu)) item.run!();
-    expect(calls).toEqual(["new", "open", "settings", "shortcuts", "names", "theme"]);
+    expect(calls).toEqual(["new", "open", "check", "settings", "shortcuts", "names", "theme"]);
     expect(find(menu, "shortcuts").keys).toBe("?");
   });
 
+  it("lists errors before warnings and keeps the drawing order within each group", () => {
+    const warning: Problem = { kind: "loose-end", severity: "warning", items: [], message: "Loose end" };
+    const error: Problem = { kind: "duplicate-name", severity: "error", items: [], message: "Duplicate name" };
+    const issues = [warning, error, {...warning, message: "Another loose end"}, {...error, message: "Another duplicate"}];
+    expect(errorsFirst(issues).map(p => p.message)).toEqual(["Duplicate name", "Another duplicate", "Loose end", "Another loose end"]);
+  });
 });
 
 describe("the position of a part in every state", () => {

@@ -5,6 +5,7 @@ import { openOptions, openShortcuts } from "./options-ui";
 // opens them at the right place.
 
 import { openSymbol } from "./open-symbol-ui";
+import { openCheck } from "./check-ui";
 import type { Part, Vec } from "../core/model";
 import { enterChild } from "./child-actions";
 import { isUse, displayChild } from "../core/child";
@@ -79,6 +80,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
         ...(app.doc.sections?.length && {sections:(collapsed: boolean) => collapseSections(app,collapsed)}),
         newDrawing: files.newDrawing,
         openFile: files.openFile,
+        checkDrawing: () => openCheck(app, chrome.page),
         tidy: () => tidyLayout(app,chrome),
         arrange: () => tidyLayout(app,chrome,undefined,"arrange"),
         settings: () => openSettings(app),

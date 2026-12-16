@@ -248,6 +248,7 @@ export interface MainHost {
   arrange?(): void;
   newDrawing(): void;
   openFile(): void;
+  checkDrawing(): void;
   settings(): void;
   shortcuts(): void;
   /** Change between the dark and the light colours. */
@@ -264,6 +265,7 @@ export function mainMenu(host: MainHost): Entry[] {
   return [
     { kind: "item", id: "new", label: "New drawing", icon: "file", run: () => host.newDrawing() },
     { kind: "item", id: "open", label: "Open file", icon: "open", keys: keyText("open"), run: () => host.openFile() },
+    { kind: "item", id: "check-drawing", label: "Check drawing", run: () => host.checkDrawing() },
     ...(host.sections ? [{kind:"item",id:"collapse-all",label:"Collapse all sub-schematics",run:() => host.sections!(true)},
       {kind:"item",id:"open-all",label:"Open all sub-schematics",run:() => host.sections!(false)}] as const : []),
     ...(host.tidy ? [{kind:"item", id:"tidy", label:"Tidy the layout", run:host.tidy} as const] : []),

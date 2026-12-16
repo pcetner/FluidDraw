@@ -7,6 +7,7 @@ import { read, write } from "../core/file";
 import type { Schematic } from "../core/file";
 import { childLink, findPart } from "../core/model";
 import type { Document, Vec } from "../core/model";
+import { fold } from "../core/section";
 import { checkChildAncestry, childState, contentCode, isUse, makeUse, parentPorts, sourceId, updateChild } from "../core/child";
 import type { Use } from "../core/child";
 import { partAtPath } from "../core/child-path";
@@ -69,16 +70,15 @@ export function openPath(app:App,page:Page,path:string[]) {
 }
 export function focusPath(app:App,page:Page,id:string) {
   const path=id.split("/");
-  let file=app.file(), inside=false;
-  for (const key of path.slice(0,-1)) {
+  let file=app.file();
+  for (const [i,key] of path.slice(0,-1).entries()) {
     const p=findPart(file.doc,key);
     if (!p || !isUse(p)) return;
-    if (p[childLink].display==="block") inside=true;
     file=p[childLink].copy;
+    // Only a visible part can be selected in place.
+    if (p[childLink].display==="block" || !findPart(fold(file.doc),path[i+1]!)) return openPath(app,page,path);
   }
-  if (inside || path.length>1 && !findPart(file.doc,path.at(-1)!)) {
-    openPath(app,page,path);
-  } else if (path.length>1) {
+  if (path.length>1) {
     const row=partAtPath(app.file(),id,app.stateId);
     if (!row) return;
     app.select([path[0]!]);
