@@ -29,16 +29,14 @@ export const lastChanceFilter: PartType = {
     custom: { status: "own design", sources: [], shapes: housing },
     isa: {
       status: "not checked against the standard", sources: [waterSources.piping, waterSources.fittings],
-      note: "The process piping stencil shows the Y-type strainer as a line with end bars and a capped diagonal branch. "
-        + "FluidDraw turns the branch toward the outlet and adds the two gauge taps. The stencil is a drawing guide.",
+      note: "Based on a piping stencil for a Y-type strainer. FluidDraw adds the two gauge taps.",
       shapes: [line([-30, 0], [30, 0]), line([-30, -8], [-30, 8]), line([30, -8], [30, 8]),
         line([0, 0], [18, 18]), line([22, 14], [14, 22]),
         line([-20, 0], [-20, -10]), line([20, 0], [20, -10])],
     },
     iso1219: {
       status: "not checked against the standard", uses: "custom", sources: [hydraulicsOnline, fluidPower.filter],
-      note: "The hydraulic guide shows a general filter on page 7. Neither source confirms a wye strainer "
-        + "with gauge taps. FluidDraw uses its own symbol.", shapes: housing,
+      note: "The sources have no wye strainer with gauge taps. This is a FluidDraw design.", shapes: housing,
     },
   },
 };

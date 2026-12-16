@@ -136,7 +136,7 @@ function endInfo(doc: Document, names: Names, which: "from" | "to", end: End): E
   }
   if (isJunctionEnd(end)) {
     const count = linesAt(doc, end).length;
-    return { which, text: "Junction", detail: `${count} lines meet`, part: null, loose: false };
+    return { which, text: "Junction", detail: count === 1 ? "1 line ends here" : `${count} lines meet`, part: null, loose: false };
   }
   if (end.parentPort) return {which,text:end.parentPort.name,detail:"Connection to the parent",part:null,loose:false};
   if (end.use) return {which,text:end.use === "supply" ? "Supply" : "Drain",detail:"Pipe end",part:null,loose:false};

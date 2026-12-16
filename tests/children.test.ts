@@ -10,7 +10,7 @@ import { affectedDrawings, alongLine, displayNames, findParts } from "../src/cor
 import { changeRows, fileDiff } from "../src/core/change-text";
 import { NEW_DRAWING_FLUIDS, connectedLines, setFluid, settle } from "../src/core/names";
 import { problems } from "../src/core/problems";
-import { duplicate, remove } from "../src/editor/state-actions";
+import { comparison, duplicate, remove, startCompare } from "../src/editor/state-actions";
 import { moveItems, setEnd } from "../src/core/edit";
 import { nets } from "../src/core/connect";
 import { closedBoundary } from "../src/core/outlet";
@@ -317,5 +317,10 @@ describe("child schematics",()=>{
       expect(problems(f).some(p=>p.kind==="child-content")).toBe(false);
       expect(nets(f.doc)).toContainEqual(["A.entry","A/v.a","pump.out"].sort());
     }
+  });
+  it("compares the states that the child schematics show",()=>{
+    globalThis.requestAnimationFrame ??= () => 1;
+    const app=new App(); app.load(system()); startCompare(app);
+    expect(comparison(app)!.differences.map(d=>d.text)).toContain("Filter skid A: Filtering → Isolated");
   });
 });

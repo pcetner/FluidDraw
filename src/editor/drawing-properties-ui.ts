@@ -3,7 +3,10 @@ import { levelOf, setLevel } from "../core/states";
 import { endLevel } from "../core/levels";
 import type { Level } from "../core/levels";
 import { builtInType, findPart } from "../core/model";
-import type { DrawingNote, Part, TankGeometry, TankPort } from "../core/model";
+import type { DrawingNote, Part, TankGeometry, TankPort, Vec } from "../core/model";
+import { fileCoordinate, layoutPoint } from "../core/file";
+import { sub } from "../core/geometry";
+import { moveItems } from "../core/edit";
 import { defaultTank, legacyTank, nextTankPort, sides } from "../core/part-geometry";
 import { tankLooks, usesTankLook } from "../core/tank-looks";
 import { controls, fields, partOptions } from "../core/part-types/fields";
@@ -20,6 +23,23 @@ import type { App } from "./app";
 import { DEFAULT_ATMOSPHERE_PSIA, readCapacity, writeValue } from "../core/units";
 import { unitControl } from "./unit-control";
 import { button, element } from "./dom";
+
+/** The exact location of a part. The pipes follow it, as they do in a drag. */
+export function locationFields(app: App, part: Part): HTMLElement {
+  const box = element("section","drawing-properties");
+  box.dataset.owner = `${app.loads}/${part.id}/location`;
+  const row = element("div","location-row");
+  for (const [axis,title] of [[0,"X"],[1,"Y"]] as const) row.append(input(title,part.at[axis],v => {
+    const live = findPart(app.editDoc,part.id);
+    if (!live) return;
+    if (v.trim() === "") { app.message("Enter a number."); return false; }
+    const n = fileCoordinate(Number(v)), at: Vec = axis === 0 ? [n,live.at[1]] : [live.at[0],n];
+    if (!layoutPoint(at)) { app.message("This location is outside the drawing limits."); return false; }
+    app.commit(moveItems(app.editDoc,{parts:[part.id],junctions:[],lines:[]},sub(at,live.at)));
+  }));
+  box.append(element("h4","","Location"),row);
+  return box;
+}
 
 /** Keep a live editor across redraws of the same item. In particular a number
  * input exposes no selection range, and a select may have its picker open. */
@@ -64,12 +84,13 @@ function field(title: string, node: HTMLElement): HTMLLabelElement {
   node.setAttribute("aria-label",title);
   return label;
 }
-function input(title: string, value: string | number, save: (v: string) => void) {
+function input(title: string, value: string | number, save: (v: string) => unknown) {
   const node = element("input","field");
   node.type = typeof value === "number" ? "number" : "text";
   if (node.type === "number") node.step = "any";
   node.defaultValue = String(value);
-  node.addEventListener("change",() => save(node.value));
+  // False means that the value was refused, so the field shows the saved one again.
+  node.addEventListener("change",() => { if (save(node.value) === false) node.value = String(value); });
   return field(title,node);
 }
 function select<T extends string>(title: string, entries: readonly (readonly [T,string])[], value: T, save: (v:T) => void) {

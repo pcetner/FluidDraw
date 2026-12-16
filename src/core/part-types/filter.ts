@@ -23,21 +23,20 @@ export const filter: PartType = {
     custom: {
       status: "own design",
       sources: [],
-      note: "The FluidDraw symbol is the same drawing as the symbol of fluid power.",
+      note: "Same as the fluid power symbol.",
       shapes: diamond,
     },
     iso1219: {
       status: "not checked against the standard",
       sources: [abdex, hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.filter],
-      note: "The sources agree.",
+      note: "A diamond with a dashed filter element.",
       shapes: diamond,
     },
     // A rectangle. The dashed line across the flow is the filter medium.
     isa: {
       status: "not checked against the standard",
       sources: [isaText, process.filter, process.filterOld],
-      note: "The symbol tables of ISA-5.1 have no symbol for a filter, because ISA-5.1 covers instruments and control valves. The ISO 10628-2 drawing on Wikimedia Commons has the flow from top to bottom. FluidDraw turns it, so that the flow goes "
-        + "from left to right. Another drawing has the dashed line from corner to corner, and one text names other forms.",
+      note: "ISA-5.1 has no filter symbol. This one follows ISO 10628-2, turned so that flow goes from left to right.",
       shapes: [
         box(-20, -12, 20, 12, "panel"),
         dashed([0, -12], [0, 12]), line([0, -20], [0, -12]),

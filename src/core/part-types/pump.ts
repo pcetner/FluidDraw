@@ -33,8 +33,7 @@ export const pump: PartType = {
     iso1219: {
       status: "not checked against the standard",
       sources: [abdex, hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.pump],
-      note: "The sources agree on the circle and the solid triangle. Some add a shaft or a case drain, which FluidDraw leaves out. "
-        + "The arrow that shows a running pump is from FluidDraw.",
+      note: "Drawn without a shaft or case drain. The arrow of a running pump is from FluidDraw.",
       shapes: [
         circle([0, 0], 20, "body"),
         polygon("ink", [20, 0], [9, -6.5], [9, 6.5]),
@@ -45,8 +44,7 @@ export const pump: PartType = {
     isa: {
       status: "not checked against the standard",
       sources: [isaText, process.pump, process.pumpOld],
-      note: "The symbol tables of ISA-5.1 have no symbol for a pump, because ISA-5.1 covers instruments and control valves. This is the general pump of the ISO 10628-2 drawings on Wikimedia Commons. Pump lists in the ISA style often show a "
-        + "circle with a discharge nozzle on top, which no opened source confirmed. The arrow that shows a running pump is from FluidDraw.",
+      note: "ISA-5.1 has no pump symbol. This one follows ISO 10628-2. The arrow of a running pump is from FluidDraw.",
       shapes: [
         circle([0, 0], 20, "body"),
         line([0, -20], [20, 0], [0, 20]),

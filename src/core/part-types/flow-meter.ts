@@ -30,7 +30,7 @@ export const flowMeter: PartType = {
     iso1219: {
       status: "not checked against the standard",
       sources: [abdex, hansaFlex, hydraulicsOnline, tubesInternational, fluidPower.flowMeter],
-      note: "The sources agree on the circle and the two arcs. They differ in the place of the ports.",
+      note: "The sources place the ports differently.",
       shapes: [
         ...stubs,
         circle([0, 0], R, "panel"),
@@ -42,8 +42,7 @@ export const flowMeter: PartType = {
     isa: {
       status: "not checked against the standard",
       sources: [isaText, wikipediaPid, projectMaterialsInstruments, process.instrument],
-      note: "ISA-5.1 gives the letters F for flow and I for indicate. The sources give the circle and the letters of an instrument. No opened source showed the symbol of a flow meter in a line, "
-        + "such as an orifice plate, so FluidDraw puts the instrument circle in the line.",
+      note: "The circle and letters follow ISA-5.1. FluidDraw places the circle in the line.",
       shapes: [
         line([-20, 0], [-14, 0]), line([14, 0], [20, 0]),
         circle([0, 0], 14, "panel"),

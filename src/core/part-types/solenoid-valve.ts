@@ -42,9 +42,7 @@ export const solenoidValve: PartType = {
     iso1219: {
       status: "not checked against the standard",
       sources: [abdex, tamesonSolenoid, hydraulicsOnline, hansaFlex, fluidPower.valve22],
-      note: "A standard drawing shows the valve at rest only, and the box next to the spring is the rest position. FluidDraw puts the "
-        + "flow path of the position now in the box at the ports, so the symbol does not show the normal position (NO or NC). "
-        + "The sources disagree on the side of the coil and of the spring.",
+      note: "The box at the ports shows the present position. The symbol does not show the normal position (NO or NC).",
       shapes: [
         line([-20, 0], [-10, 0]), line([10, 0], [20, 0]),
         box(-10, -30, 10, -10, "panel"),
@@ -60,9 +58,7 @@ export const solenoidValve: PartType = {
     isa: {
       status: "not checked against the standard",
       sources: [isaText, tamesonValves, tamesonSolenoid, projectMaterialsInstruments],
-      note: "The sources say in words that a solenoid valve is a valve body with a small actuator symbol on a stem. One source calls "
-        + "the actuator symbol a diamond. The text of ISA-5.1 confirms the letter S, and the box around the letter is from memory. "
-        + "The black centre of a closed valve is from FluidDraw.",
+      note: "The letter S follows ISA-5.1. The box around it was not confirmed. The black center of a closed valve is from FluidDraw.",
       shapes: [
         line([0, 0], [0, -16]),
         ...bowTie(),

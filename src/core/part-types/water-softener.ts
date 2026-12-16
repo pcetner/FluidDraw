@@ -12,7 +12,7 @@ const symbol: PartSymbol = {
     line([-15, 8], [-15, 18]), line([15, 8], [15, 18]), tank(-15), tank(15), box(-27, -8, 27, 8, "panel")],
 };
 const standard: PartSymbol = { ...symbol, uses: "custom", status: "not checked against the standard",
-  note: "FluidDraw uses its own design for this symbol." };
+  note: "A FluidDraw design." };
 
 export const waterSoftener: PartType = {
   type: "water-softener", name: "Water softener", letters: "SF", group: "treatment",

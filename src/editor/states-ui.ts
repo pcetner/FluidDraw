@@ -8,7 +8,7 @@ import { keyHint, options } from "./options";
 
 import { partType } from "../core/parts";
 import type { Drawing } from "../core/states";
-import { compareFlowRates, compareStates, findState } from "../core/states";
+import { compareFlowRates, compareStates, findState, MAX_STATE_NAME } from "../core/states";
 import { drawnLine } from "../core/crossings";
 import type { App } from "./app";
 import type { Chrome, Notice } from "./chrome";
@@ -25,8 +25,6 @@ import {
 import { pointList, svg, symbol } from "./symbol";
 
 const UNDO_MS = 15_000;
-/** The longest name that the name field takes. The file allows more. */
-const NAME_LENGTH = 60;
 
 /** What the keyboard, the drawing area and the panels do with states. */
 export interface StatesUi {
@@ -115,7 +113,7 @@ export function installStates(app: App, chrome: Chrome): StatesUi {
   function nameField(id: string, name: string): HTMLInputElement {
     const field = element("input", "field state-name");
     field.type = "text";
-    field.maxLength = NAME_LENGTH;
+    field.maxLength = MAX_STATE_NAME;
     field.spellcheck = false;
     field.autocomplete = "off";
     field.value = name;

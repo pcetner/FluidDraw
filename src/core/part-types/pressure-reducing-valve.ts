@@ -25,9 +25,7 @@ export const pressureReducingValve: PartType = {
     },
     iso1219: {
       status: "not checked against the standard", sources: [schmitter, hansaFlex],
-      note: "Both ISO 1219 guides show a direct-acting two-way valve. The arrow joins the ports in the normal position. "
-        + "Outlet pressure acts against the adjustable spring. The small tank symbol shows the spring chamber drain. "
-        + "The ISO 1219-1 drawing itself was not checked.",
+      note: "The arrow joins the ports in the normal position. Outlet pressure acts against the adjustable spring. The small tank symbol is the spring chamber drain.",
       shapes: [
         line([-20, 0], [-8, 0]), line([8, 0], [20, 0]),
         box(-8, -8, 8, 8, "panel"), ...arrow([-8, 0], [8, 0], 5, 4),
@@ -39,9 +37,7 @@ export const pressureReducingValve: PartType = {
     },
     isa: {
       status: "compared with ISA-5.1-2009", sources: [isaRegulator, isaRegulatorTag],
-      note: "Table 5.4.3, item 11 shows a pressure reducing regulator with an external tap. "
-        + "The sensing line joins the top of the diaphragm to the downstream pipe. The inlet arrow shows flow direction. "
-        + "The drawing was checked against the 2009 edition only.",
+      note: "Follows ISA-5.1-2009, table 5.4.3, item 11. The sensing line joins the diaphragm to the downstream pipe.",
       shapes: [...body, arrowHead([-11, 0], [1, 0], 4, 4), line([0, -17], [0, -23], [16, -23], [16, 0])],
     },
   },

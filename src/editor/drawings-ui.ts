@@ -237,7 +237,7 @@ export function installFiles(app: App, runner: GestureRunner, chrome: Chrome, st
     status.dataset.status = drawings.status;
     status.title = STATUS_HELP[drawings.status];
     if (drawings.status === "unsaved") {
-      notSaved ??= chrome.notice("This drawing is not saved. The browser did not store it: its storage can be full or switched off. Download the drawing to keep it.", {
+      notSaved ??= chrome.notice("Drawing not saved. Download a copy.", {
         ms: 0, warn: true, action: { label: "Download", run: () => { notSaved = null; void download().then(draw); } },
       });
     } else if (notSaved) {

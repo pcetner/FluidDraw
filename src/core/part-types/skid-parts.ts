@@ -5,7 +5,7 @@ import { pump } from "./pump";
 function symbols(shapes: Shape[]): PartType["symbols"] {
   const custom: PartSymbol = {shapes, status:"own design", sources:[]};
   const standard: PartSymbol = {...custom, uses:"custom", status:"not checked against the standard",
-    note:"FluidDraw uses its own design for this symbol."};
+    note:"A FluidDraw design."};
   return {custom, isa:standard, iso1219:standard};
 }
 

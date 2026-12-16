@@ -17,7 +17,8 @@ import { rateText } from "../core/flow-rates";
 import { DEFAULT_ATMOSPHERE_PSIA, parseFlowRate, readFlowRate, writeValue } from "../core/units";
 import { pageRates, rateUnits } from "./flow-actions";
 import { unitControl } from "./unit-control";
-import { keepPropertyControl, levelFields, noteProperties, partProperties } from "./drawing-properties-ui";
+import { keepPropertyControl, levelFields, locationFields, noteProperties, partProperties } from "./drawing-properties-ui";
+import { partLabel } from "../core/names";
 import { selectedUse } from "./child-actions";
 import { parentPortField } from "./child-ui";
 import { connectorPartners } from "../core/part-settings";
@@ -339,7 +340,7 @@ export function installSide(app: App, host: SideHost): void {
         })));
         if (builtInType(model.part.type,app.doc)==="off-page-connector") scroll.append(parentPortField(app,model.part.id,"connector",model.part.parentPort));
         scroll.append(...partProperties(app,host.page,model.part,values.node));
-        scroll.append(...nameSection());
+        scroll.append(...nameSection(), locationFields(app, model.part));
         if (hardware) scroll.append(hardware);
         scroll.append(links);
         const footer = foot(true), edit = button("text","Edit symbol");
@@ -452,7 +453,7 @@ export function installSide(app: App, host: SideHost): void {
       : count === 0 ? "No part changes" : `${count} ${count === 1 ? "part changes" : "parts change"}`;
     const scroll = element("div", "scroll");
     side.append(head(title, `${model.from.name} to ${model.to.name}`, "Stop the comparison (Esc)", () => { endCompare(app); }), scroll);
-    if (count === 0) { scroll.append(section(element("p", "second", "The two system states are the same."))); return; }
+    if (count === 0) { scroll.append(section(element("p", "second", "These states are the same."))); return; }
     if (model.rates.length) scroll.append(section(element("h4","","Flow rates"),rows(...model.rates.map(({line,from,to}) => {
       const node = button("","","Show this pipe in the middle of the drawing and select it");
       node.dataset.key = "change "+line;
@@ -466,7 +467,7 @@ export function installSide(app: App, host: SideHost): void {
       node.dataset.key = `change ${id}`;
       const end = element("span", "end");
       end.append(swatch(difference.from.role), difference.from.label, element("span", "muted", "to"), swatch(difference.to.role), difference.to.label);
-      node.append(element("span", "name", difference.text.slice(0, difference.text.indexOf(":"))), end);
+      node.append(element("span", "name", partLabel(app.doc, app.names, difference.part)), end);
       node.addEventListener("click", () => showItem(app, host.page, id));
       return node;
     }))));
@@ -515,7 +516,7 @@ export function installSide(app: App, host: SideHost): void {
     const sectionChanged = sectionDoc !== details;
     const next = JSON.stringify(compared
       ? ["compare", compared.from.name, compared.to.name, compared.rates, compared.differences.map((d) => [d.part.id, d.text])]
-      : [details ? model?.kind : model, details ? undefined : app.doc.sections, tankView, levels, nameChoices(app).find(c => c.current)?.id, options.get().bindings, model?.kind==="line" ? [model.line.from,model.line.to,pipeRate(model.line.id)] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.visibleLength,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
+      : [details ? model?.kind : model, details ? undefined : app.doc.sections, tankView, levels, nameChoices(app).find(c => c.current)?.id, options.get().bindings, model?.kind==="line" ? [model.line.from,model.line.to,pipeRate(model.line.id)] : model?.kind==="part" ? model.part.parentPort : undefined, ...(model?.kind === "part" ? [model.part.at,model.part.mirrored,model.part.tank,model.part.symbolSize,model.part.visibleLength,model.part.connectorName,connectorPartners(app.doc,model.part).map(p => p.id)] : []), [...app.selection], app.fluids, app.loads, app.state.name, app.states[0]!.name], (field, value) =>
         field === "parts" && Array.isArray(value) ? value.map((part: Part) => part.id)
         : (field === "part" || field === "line") && value && typeof value === "object" ? value.id : value);
     if (next !== key || sectionChanged) {

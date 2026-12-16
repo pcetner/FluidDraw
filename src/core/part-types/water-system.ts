@@ -11,19 +11,19 @@ const inlinePorts = [
 type Comparison = Pick<PartSymbol,"sources" | "note">;
 const instrumentReference: Comparison = {
   sources:[waterSources.instruments,process.instrument],
-  note:"Both drawings use a circle for a field instrument. The letters identify the measurement on this drawing.",
+  note:"A circle is a field instrument. The letters name the measurement.",
 };
 const fittingReferences = {
   "flexible-hose":{sources:[waterSources.piping,hydraulicsOnline],
-    note:"The piping stencil shows a curved hose between end bars. Page 4 of the hydraulic chart distinguishes a flexible working line."},
+    note:"A curved hose between end bars."},
   "pipe-cap":{sources:[waterSources.piping,hydraulicsOnline],
-    note:"The piping stencil shows a cap with a rounded end. Page 5 of the hydraulic chart shows a plugged port. The bar closes the pipe end."},
+    note:"The bar closes the pipe end."},
   reducer:{sources:[waterSources.piping,waterSources.reducer],
-    note:"The concentric reducer stencil tapers symmetrically. DEXPI specifies different nominal sizes at the two ends."},
+    note:"A concentric reducer with a different size at each end."},
   "off-page-connector":{sources:[waterSources.offPage,waterSources.connector],
-    note:"The flowchart stencil uses a five-sided off-page arrow. DEXPI describes the pipe continuation and its reference. FluidDraw pairs the arrows by name."},
+    note:"Two arrows with the same name are connected."},
   "qd-coupling":{sources:[waterSources.fittings,hydraulicsOnline],
-    note:"The fitting stencil draws two coupling halves. Page 5 of the hydraulic chart distinguishes a coupling that closes when separated. FluidDraw shows the two positions with a gap and a color change."},
+    note:"Two coupling halves. A gap and a color change show that they are apart."},
 } satisfies Record<string,Comparison>;
 
 function symbols(shapes: Shape[], standardShapes: Shape[], reference: Comparison): PartType["symbols"] {
@@ -63,7 +63,7 @@ const roSymbol: PartSymbol = {
     {...line([-40,-30],[-1,-10.5]), dash:[5,4.5]}, {...line([80,30],[41,10.5]), dash:[5,4.5]},
     text([20,0], "RO", 20)],
   status: "own design", sources: [],
-  note: "FluidDraw uses a general rectangle for the unit. The dashed diagonal represents the membrane.",
+  note: "A general rectangle. The dashed diagonal is the membrane.",
 };
 const roStandard: PartSymbol = { ...roSymbol, uses: "custom", status: "not checked against the standard" };
 
@@ -90,11 +90,11 @@ const reelSymbol: PartSymbol = {
     box(-9, -9, 9, 6, "panel"), line([-9, -4], [9, -4]), line([-9, 1], [9, 1]),
     box(-12, -13, -9, 8, "ink"), box(9, -13, 12, 8, "ink"), line([12, -8], [17, 0], [20, 0])],
   status: "own design", sources: [],
-  note: "FluidDraw shows the hose wraps between two flanges on a stand. The hose leaves the reel on the right.",
+  note: "The hose leaves the reel on the right.",
 };
 const reelReference: PartSymbol = { ...reelSymbol, uses: "custom", status: "not checked against the standard",
   sources: [waterSources.drum, waterSources.reel],
-  note: "The sources show reel equipment. FluidDraw uses its own side view in this style." };
+  note: "A FluidDraw design." };
 const hoseReel: PartType = {
   type: "hose-reel", name: "Hose reel", letters: "HR", group: "fittings",
   bounds: { x0: -14, y0: -16, x1: 20, y1: 14 },

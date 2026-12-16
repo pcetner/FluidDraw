@@ -356,6 +356,8 @@ describe("the properties panel", () => {
     ]);
     app.select(["j1"]);
     expect(panel(app)).toMatchObject({ kind: "junction", title: "Junction", sub: "4 lines meet here" });
+    app.commit({ ...app.doc, lines: app.doc.lines.filter((l) => l.id === "l1" || l.id === "l2") });
+    expect(lineEnds(app.doc, app.names, app.doc.lines[1]!)[1]).toMatchObject({ text: "Junction", detail: "1 line ends here" });
   });
 
   it("shows one line: its two ends, and whether the route is automatic", () => {

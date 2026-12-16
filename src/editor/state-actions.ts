@@ -3,6 +3,8 @@
 // the markup of the page, so the page can change its look and tests can run
 // every command.
 
+import { childState, isUse } from "../core/child";
+import { childLink } from "../core/model";
 import type { TypeContext, Part, PartTypeId, Position, Role } from "../core/model";
 import { offersNormal } from "../core/part-types/fields";
 import { setNormal } from "../core/edit";
@@ -425,7 +427,8 @@ export function comparison(app: App, parts: readonly Part[] = app.editDoc.parts,
   return {
     from, to,
     rates: compareFlowRates(app.states,from.id,to.id).filter(r => !app.focus || app.canvasDoc.lines.some(l => l.id === r.line)),
-    differences: compareStates(app.states, from.id, to.id, parts, doc).map((change) => {
+    differences: [...childChanges(parts, from.id, to.id, (part) => partLabel(app.doc, app.names, part)),
+      ...compareStates(app.states, from.id, to.id, parts, doc).map((change) => {
       const part = byId.get(change.part)!;
       const label = `${word(doc, part.type, change.from)} → ${word(doc, part.type, change.to)}`;
       const side = (id: string): Difference["from"] => {
@@ -434,6 +437,17 @@ export function comparison(app: App, parts: readonly Part[] = app.editDoc.parts,
       };
       const from = side(change.from), to = side(change.to);
       return { part, label, text: `${partLabel(app.doc, app.names, part)}: ${label}`, change: change.level && label.includes(" to ") ? label : `${from.label} to ${to.label.toLowerCase()}`, from, to };
-    }),
+    })],
   };
+}
+
+/** The child schematics that show another state of their own drawing. */
+function childChanges(parts: readonly Part[], from: string, to: string, name: (part: Part) => string): Difference[] {
+  return parts.filter(isUse).flatMap((use) => {
+    const before = childState(use, from), after = childState(use, to);
+    if (before === after) return [];
+    const side = (id: string): Difference["from"] => ({ label: use[childLink].copy.states.find((s) => s.id === id)?.name ?? id, role: null });
+    const a = side(before), b = side(after), label = `${a.label} → ${b.label}`;
+    return [{ part: use, label, text: `${name(use)}: ${label}`, change: `${a.label} to ${b.label}`, from: a, to: b }];
+  });
 }

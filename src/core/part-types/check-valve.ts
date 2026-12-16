@@ -33,7 +33,7 @@ export const checkValve: PartType = {
     iso1219: {
       status: "not checked against the standard",
       sources: [abdex, tubesInternational, hydraulicsOnline, hansaFlex, fluidPower.checkValve],
-      note: "The sources agree on the ball and the seat. One source draws the mirror image. FluidDraw draws the valve without a spring.",
+      note: "Drawn without a spring.",
       shapes: [
         line([-20, 0], [-10, 0]), line([7, 0], [20, 0]),
         line([0, -10], [-10, 0], [0, 10]),
@@ -43,8 +43,7 @@ export const checkValve: PartType = {
     isa: {
       status: "not checked against the standard",
       sources: [isaText, projectMaterialsCommon, process.checkValve],
-      note: "The symbol tables of ISA-5.1 name no check valve. The other sources disagree. One text says a triangle with a line. The ISO 10628-2 drawing on Wikimedia Commons is a valve body "
-        + "with a small black dot at one corner. FluidDraw draws the simpler form.",
+      note: "ISA-5.1 has no check valve symbol, and other sources disagree. FluidDraw uses the simplest form.",
       shapes: arrowAndBar,
     },
   },

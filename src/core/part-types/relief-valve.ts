@@ -41,9 +41,7 @@ export const reliefValve: PartType = {
     iso1219: {
       status: "not checked against the standard",
       sources: [abdex, hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.reliefValve],
-      note: "The sources agree on the box, the arrow beside the ports, the spring and the dashed pilot line. They differ in the direction "
-        + "of the ports and in the side of the pilot line. FluidDraw leaves out the arrow across the spring that marks an adjustable valve. "
-        + "The arrow that joins the ports of an open valve is from FluidDraw.",
+      note: "Drawn without the arrow that marks an adjustable valve. The arrow of an open valve is from FluidDraw.",
       shapes: [
         line([-20, 0], [-10, 0]), line([10, 0], [20, 0]),
         dashed([-15, 0], [-15, 16], [0, 16], [0, 10]),
@@ -57,10 +55,7 @@ export const reliefValve: PartType = {
     isa: {
       status: "not checked against the standard",
       sources: [isaText, process.safetyValve, process.safetyValveAngle, projectMaterialsCommon],
-      note: "ISA-5.1 says in words that a pressure safety valve is an angle valve with a spring, a weight or a pilot. Most sources draw that angle body: the inlet from below and the outlet to the side. The ISO 10628-2 "
-        + "drawings on Wikimedia Commons have that form and a form with the ports in one line. FluidDraw draws the form with the ports in one "
-        + "line, so that the ports are the same in every style. It leaves out a thick bar of the drawings, whose meaning no source gave. "
-        + "The hollow dot of an open valve is from FluidDraw.",
+      note: "Most sources draw an angle valve. FluidDraw keeps the ports in one line, so that they match the other styles. The hollow dot of an open valve is from FluidDraw.",
       shapes: [
         spring([0, -4], [0, -22], 4, 5),
         ...bowTie(),

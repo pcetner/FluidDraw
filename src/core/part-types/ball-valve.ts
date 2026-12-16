@@ -29,8 +29,7 @@ export const ballValve: PartType = {
     iso1219: {
       status: "not checked against the standard",
       sources: [abdex, tubesInternational, hydraulicsOnline, machineDesign, fluidPower.stopValve],
-      note: "The public charts of fluid power symbols show one shut-off valve, and no ball valve of its own. Three sources draw a closed "
-        + "valve with black triangles. FluidDraw keeps the triangles for the color of the position and adds a black centre.",
+      note: "Fluid power charts have one symbol for all shut-off valves. The black center of a closed valve is from FluidDraw.",
       shapes: [
         ...bowTie(),
         ...only(["closed"], circle([0, 0], 4, "ink")),
@@ -40,8 +39,7 @@ export const ballValve: PartType = {
     isa: {
       status: "not checked against the standard",
       sources: [isaText, process.ballValve, projectMaterialsCommon],
-      note: "ISA-5.1 names a symbol for a ball valve. The other sources disagree on the ball: one drawing has a hollow ball, and one text says a filled ball. "
-        + "FluidDraw uses the fill for the position.",
+      note: "Sources disagree on a hollow or filled ball. FluidDraw fills the ball when the valve is closed.",
       shapes: [
         ...bowTie(),
         { kind: "circle", centre: [0, 0], radius: 7, fill: "panel", fillIn: { closed: "ink" } },

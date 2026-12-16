@@ -18,15 +18,13 @@ export const automatedBallValve: PartType = {
     },
     isa: {
       status: "compared with ISA-5.1-2009", sources: [isaActuator, process.ballValve],
-      note: "Table 5.4.2, item 1 shows the generic actuator as a dome on a stem. "
-        + "The valve body and its position colors follow the FluidDraw ISA ball valve.",
+      note: "The actuator follows ISA-5.1, table 5.4.2, item 1. The valve body and colors are from FluidDraw.",
       shapes: [line([0, 0], [0, -16]), { kind: "path", start: [-10, -16], closed: true,
         steps: [{ to: [10, -16], radius: 10, clockwise: true }], fill: "panel" }, ...ballValve.symbols.isa.shapes],
     },
     iso1219: {
       status: "not checked against the standard", sources: ballValve.symbols.iso1219.sources,
-      note: "Page 7 of the hydraulic guide shows the isolation valve. Page 18 distinguishes actuators by drive type. "
-        + "This part has no specified drive. The empty square is the FluidDraw actuator.",
+      note: "The valve follows the hydraulic guide. The empty square is the FluidDraw actuator, because the drive type is not specified.",
       shapes: [...square, ...ballValve.symbols.iso1219.shapes],
     },
   },

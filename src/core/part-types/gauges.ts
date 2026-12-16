@@ -6,8 +6,7 @@ import { aiche, fluidPower, hansaFlex, hydraulicsOnline, isaText, process, proje
 const bounds: Rect = { x0: -14, y0: -14, x1: 14, y1: 20 };
 const ports: readonly Port[] = [{ name: "process", at: [0, 20], direction: [0, 1] }];
 const dial: readonly Shape[] = [line([0, 14], [0, 20]), circle([0, 0], 14, "panel")];
-const bubbleNote = "ISA-5.1 gives the letters P for pressure, T for temperature and I for indicate. The sources give the circle of an instrument at the place of the measurement and its letters. "
-  + "No source draws a dial of its own for this instrument.";
+const bubbleNote = "The circle and letters follow ISA-5.1: P for pressure, T for temperature, I for indicate.";
 
 export const pressureGauge: PartType = {
   type: "pressure-gauge",
@@ -26,7 +25,7 @@ export const pressureGauge: PartType = {
     iso1219: {
       status: "not checked against the standard",
       sources: [hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.manometer],
-      note: "The sources agree. One source ends the stem with a dot and a bar, which FluidDraw leaves out.",
+      note: "Drawn without the dot and bar that some sources put on the stem.",
       shapes: [...dial, ...arrow([7, 7], [-8, -8])],
     },
     // An instrument circle with the letters PI: pressure, indicator.
@@ -56,7 +55,7 @@ export const temperatureGauge: PartType = {
     iso1219: {
       status: "not checked against the standard",
       sources: [hydraulicsOnline, hansaFlex, tubesInternational, fluidPower.thermometer],
-      note: "The sources agree. One source ends the stem with a dot and a bar, which FluidDraw leaves out.",
+      note: "Drawn without the dot and bar that some sources put on the stem.",
       shapes: [...dial, line([0, -10], [0, 6]), circle([0, 6], 2.8, "ink")],
     },
     // An instrument circle with the letters TI: temperature, indicator.
