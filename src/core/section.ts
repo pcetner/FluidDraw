@@ -66,7 +66,7 @@ function crossing(route: Vec[], r: Rect, reverse: boolean): Pick<Boundary,"side"
 }
 
 const up20 = (n: number) => Math.ceil(n / 20) * 20;
-export const portSpacing = (span: number,count: number) => count < 2 ? span : Math.max(20,Math.floor((span-20)/(20*count))*20);
+const portSpacing = (span: number,count: number) => count < 2 ? span : Math.max(20,Math.floor((span-20)/(20*count))*20);
 function sizeBox(section: Section, r: Rect, center: Vec, boundary: Boundary[]) {
   const sides = {top:[],bottom:[],left:[],right:[]} as Record<Side,Boundary[]>;
   for (const b of boundary) sides[b.side].push(b);
