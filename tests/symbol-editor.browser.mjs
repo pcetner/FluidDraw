@@ -397,3 +397,30 @@ for (const [width,height] of [[800,600],[1440,900]]) test(`Draw, save, and inser
   else assert.match(await field("Name").inputValue(),/Pump copy/);
   assert.deepEqual(errors,[]);
 });
+
+test("A diverter drawn by the user sends the flow to another outlet in each position",async t=>{
+  const page = await drawingPage(t);
+  const library = {symbols:[],types:[{id:"diverter",name:"Diverter",group:"valves",letters:"DV",bounds:{x0:-30,y0:-20,x1:30,y1:20},
+    ports:[{name:"in",at:[-30,0],direction:[-1,0]},{name:"upper",at:[30,-10],direction:[1,0]},{name:"lower",at:[30,10],direction:[1,0]}],
+    positions:[{id:"up",name:"Up",role:"go"},{id:"down",name:"Down",role:"go"}],
+    shapes:[{kind:"polygon",points:[[-30,-20],[30,-20],[30,20],[-30,20]],fill:"body"}]}]};
+  const file = {format:"fluiddraw",version:1,title:"Diverter",library,parts:[{id:"d",type:"diverter",at:[0,0]}],lines:[
+    {id:"feed",from:{point:[-200,0],use:"supply"},to:{part:"d",port:"in"},fluid:"water"},
+    {id:"top",from:{part:"d",port:"upper"},to:{point:[200,-100],use:"drain"},fluid:"water"},
+    {id:"bottom",from:{part:"d",port:"lower"},to:{point:[200,100],use:"drain"},fluid:"water"}]};
+  await page.locator("#file-input").setInputFiles({name:"diverter.fluid.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(file))});
+  await page.waitForFunction(()=>window.fluiddraw.document().parts.length===1 && window.fluiddraw.document().lines.length===3);
+  await page.locator('[data-part-id="d"]').click({force:true});
+  await page.locator('#side [data-key="edit-symbol"]').click();
+  const editor = page.getByRole("region",{name:"Symbol properties"}).or(page.locator('[aria-label="Symbol properties"]')).first();
+  for (const [position,closed] of [["Up","in to lower"],["Down","in to upper"]]) {
+    await editor.locator('[data-key="position-'+position.toLowerCase()+'"]').click();
+    await editor.getByLabel("Set the flow paths of this position").check();
+    await editor.getByLabel(closed,{exact:true}).uncheck();
+  }
+  await screenshot(page,"position-flow-paths");
+  await page.keyboard.press("Control+s");
+  await page.waitForFunction(()=>window.fluiddraw.document().library.types[0].positions[1].paths);
+  const paths = await page.evaluate(()=>window.fluiddraw.document().library.types[0].positions.map(p=>p.paths.find(x=>x.length>1)));
+  assert.deepEqual(paths,[["in","upper"],["in","lower"]]);
+});

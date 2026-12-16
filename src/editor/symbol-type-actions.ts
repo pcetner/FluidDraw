@@ -104,10 +104,28 @@ export function changePort(t: OwnType, index: number, change: Partial<Port>): Ow
 }
 
 export function connectInside(t: OwnType, name: string, other: string, connect: boolean): OwnType {
-  const paths = (t.paths ?? [t.ports.map(p => p.name)]).map(p => [...p]);
+  return { ...t, paths: joinPorts(t.paths ?? [t.ports.map(p => p.name)], name, other, connect) };
+}
+
+type Paths = NonNullable<OwnType["paths"]>;
+function joinPorts(paths: Paths, name: string, other: string, connect: boolean): Paths {
   const a = paths.find(p => p.includes(name)) ?? [name], b = paths.find(p => p.includes(other)) ?? [other];
-  if (connect) return { ...t, paths: [...paths.filter(p => p !== a && p !== b), [...new Set([...a, ...b])]] };
-  return { ...t, paths: paths.map(p => p === a ? p.filter(n => n !== other) : p).filter(p => p.length > 0) };
+  if (connect) return [...paths.filter(p => p !== a && p !== b), [...new Set([...a, ...b])]];
+  return paths.map(p => p === a ? p.filter(n => n !== other) : p).filter(p => p.length > 0);
+}
+
+/** Give a position its own flow paths, which start as those of the type. Without them, it follows the type. */
+export function ownPaths(t: OwnType, id: string, own: boolean): OwnType {
+  return { ...t, positions: t.positions!.map(p => {
+    if (p.id !== id) return p;
+    const { paths, ...rest } = p;
+    return own ? { ...rest, paths: paths ?? t.paths ?? [t.ports.map(p => p.name)] } : rest;
+  }) };
+}
+
+/** Connect two ports in one position only, or close the path between them. */
+export function connectInPosition(t: OwnType, id: string, name: string, other: string, connect: boolean): OwnType {
+  return { ...t, positions: t.positions!.map(p => p.id === id ? { ...p, paths: joinPorts(p.paths ?? [], name, other, connect) } : p) };
 }
 
 export function resizeBody(t: OwnType, width: number, height: number): OwnType {

@@ -12,7 +12,7 @@ import { border, portSides, sideOf } from "./symbol-geometry-actions";
 import type { Side } from "./symbol-geometry-actions";
 import { onePort, oneShape } from "./symbol-tool-actions";
 import type { SymbolTools } from "./symbol-tool-actions";
-import { addPosition, changePort, changePosition, connectInside, patchShape, renamePort, resizeBody, setFill, showShapeIn, startPositions } from "./symbol-type-actions";
+import { addPosition, changePort, changePosition, connectInPosition, connectInside, ownPaths, patchShape, renamePort, resizeBody, setFill, showShapeIn, startPositions } from "./symbol-type-actions";
 import type { Cause, Finding } from "./symbol-type-actions";
 
 const fills = [["none","No fill"],["panel","Page color"],["body","Color of the position"],["ink","Solid"],["go","Green (open)"],["stop","Red (closed)"]] as const;
@@ -239,13 +239,24 @@ export function symbolPanel(edit: SymbolTools, drawing: Drawing, refresh: (field
       const current = () => edit.type.positions!.find(q=>q.id===p.id)!;
       const update = (data: Partial<Position>) => changePosition(edit.type,p.id,{ ...current(),...data });
       group.append(field("Position name",p.name,v => update({name:v})),
-        select("Meaning",meanings,p.role,v => change(update({role:v as Role}),false)),
+        select("Meaning",meanings,p.role,v =>
+          change(v === "stop" ? ownPaths(update({role:v}),p.id,false) : update({role:v as Role}))),
         check("Allow as a normal position",p.normal !== undefined,on => {
           const next = { ...current() };
           if (on) next.normal = next.name.slice(0,24); else delete next.normal;
           change(changePosition(edit.type,p.id,next));
         }));
       if (p.normal !== undefined) group.append(field("Normal position label",p.normal,v => update({normal:v})));
+      // A stopped position has no flow, so it has no paths to choose.
+      if (p.role !== "stop" && t.ports.length > 1) {
+        group.append(check("Set the flow paths of this position",p.paths !== undefined,on => change(ownPaths(edit.type,p.id,on))));
+        if (p.paths) for (const [i,a] of t.ports.entries()) for (const [j,b] of t.ports.entries()) if (i < j) {
+          const row = check(a.name + " to " + b.name,p.paths.some(path => path.includes(a.name) && path.includes(b.name)),on =>
+            change(connectInPosition(edit.type,p.id,edit.type.ports[i]!.name,edit.type.ports[j]!.name,on)));
+          row.querySelector("input")!.dataset.key = `flow-${i}-${j}`;
+          group.append(row);
+        }
+      }
       group.append(action("Move earlier",() => change(changePosition(edit.type,p.id,current(),-1)),p===list[0]),
         action("Move later",() => change(changePosition(edit.type,p.id,current(),1)),p===list.at(-1)),
         action("Delete position",() => change(changePosition(edit.type,p.id,null))));

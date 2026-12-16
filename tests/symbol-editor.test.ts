@@ -8,7 +8,7 @@ import { SymbolTools, onePort, oneShape } from "../src/editor/symbol-tool-action
 import type { SymbolClipboard } from "../src/editor/symbol-tool-actions";
 import { symbolShortcut, toolKeys } from "../src/editor/symbol-key-actions";
 import { panBy, toPage, toScreen, zoomAt } from "../src/editor/view";
-import { addPosition, changePosition, connectInside, nextPortName, renamePort, resizeBody, setFill, showShapeIn, startDraft, startPositions, symbolChecks } from "../src/editor/symbol-type-actions";
+import { addPosition, changePosition, connectInPosition, connectInside, nextPortName, ownPaths, renamePort, resizeBody, setFill, showShapeIn, startDraft, startPositions, symbolChecks } from "../src/editor/symbol-type-actions";
 
 const drawing = newSchematic(), draft = startDraft(drawing,"new");
 const rectangle: Shape = {kind:"polygon",points:[[-12,-8],[12,-8],[12,8],[-12,8]],fill:"panel"};
@@ -249,6 +249,20 @@ describe("port paths, positions and checks",() => {
     expect(()=>renamePort(t,3,"hot out")).toThrow(/already uses/);
     t=renamePort(t,3,"return"); expect(t.paths?.[1]).toEqual(["cold in","return"]);
     e.change(t); e.picked=onePort(2); e.remove(); expect(e.type.paths?.[1]).toEqual(["return"]);
+  });
+  it("sends the flow to another outlet in each position",() => {
+    const e = tools(); e.choose("port");
+    for (const p of [[-30,0],[30,-10],[30,10]] as Vec[]) click(e,p);
+    let t = e.type;
+    for (const [i,n] of ["in","left","right"].entries()) t=renamePort(t,i,n);
+    t=startPositions(t,"Other positions");
+    const [a,b] = t.positions!.map(p=>p.id) as [string,string];
+    t=ownPaths(ownPaths(t,a,true),b,true);
+    expect(t.positions!.map(p=>p.paths)).toEqual([[["in","left","right"]],[["in","left","right"]]]);
+    t=connectInPosition(t,a,"in","right",false); t=connectInPosition(t,b,"in","left",false);
+    expect(t.positions![0]!.paths![0]).toEqual(["in","left"]); expect(t.positions![1]!.paths![0]).toEqual(["in","right"]);
+    expect(t.paths).toBeUndefined();
+    t=ownPaths(t,a,false); expect(t.positions![0]).not.toHaveProperty("paths");
   });
   it("preserves geometry when shrinking and selects the offending shape or port",() => {
     const e = tools(); e.choose("port"); click(e,[30,0]);
