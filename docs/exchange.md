@@ -83,7 +83,7 @@ DEXPI 2.0.1 lists no class specific to a pressure reducing regulator. FluidDraw 
 | Line | One `PipingNetworkSegment` per drawn line, with a `Pipe` in DEXPI or a `CenterLine` in Proteus. End references identify the item and port. A loose end has coordinates and no item reference. A three-way junction is a pipe tee. |
 | Fluid | The segment's `FluidCode` contains the drawing's fluid name. Networks group connected lines of the same fluid. |
 | Off-page connection | The exact connector name and a reference to its partner in the same drawing or child use. Groups larger than two refer to the next connector in drawing order. The source and target follow the stored line direction. |
-| Symbols | Rotated, mirrored and resized outlines, text and tag positions. Proteus stores local outlines in a shape catalogue. The current format groups diagram graphics with references to the plant objects. |
+| Symbols | Rotated, mirrored and resized outlines, text and tag positions. Proteus stores local outlines in a shape catalog. The current format groups diagram graphics with references to the plant objects. |
 | State | Symbols show the selected state. Attached properties record the position and the hardware normal position when present. |
 
 Page units represent schematic millimeters. The vertical axis points up in the exported diagram. Circles and arcs use short straight segments. Filled shapes and dashed outlines use the drawing's symbol style and the light-theme colors for the selected state. Pipes use their fluid colors. Manually routed lines use their bends. Automatic routes can differ from the editor's obstacle-avoiding routes. Diagram distances do not supply physical pipe lengths.

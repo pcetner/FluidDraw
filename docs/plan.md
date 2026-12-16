@@ -117,7 +117,7 @@ flowchart LR
 
 ### Fluids
 
-Each schematic has its own list of fluids. New drawings start with Water, Compressed air, Nitrogen, Hydraulic oil and Glycol mix. Each fluid has a name, a letter for part names and a line colour. Setting the fluid on a line also sets the fluid on connected lines in the same path. A fluid can be deleted when no line uses it.
+Each schematic has its own list of fluids. New drawings start with Water, Compressed air, Nitrogen, Hydraulic oil and Glycol mix. Each fluid has a name, a letter for part names and a line color. Setting the fluid on a line also sets the fluid on connected lines in the same path. A fluid can be deleted when no line uses it.
 
 Opening a file with an empty fluid list restores Water and Compressed air. Earlier versions wrote an empty list for these two fluids. The page keeps at least one fluid in each drawing, so it does not write an empty list.
 
@@ -209,7 +209,7 @@ A line can have `size`, `material`, `pressure`, `pressureRating` and `length`. A
 - We will draw every symbol ourselves as simple shapes. ISO and ISA sell the standards as copyrighted documents, so the repository will not contain pages or pictures copied from them.
 - A correct symbol check needs the published standards. Peter could have access to them through a school or an employer. Without access, I will compare each symbol with at least two public sources and mark the symbol "not checked against the standard".
 - Peter supplied the text of ISA-5.1-2009, without its drawings, and a supplier chart of ISO 1219 symbols. The symbols were compared with both on 2026-12-14. The drawings of ISA-5.1 and the text of ISO 1219-1 are still missing, so the status of the symbols stays "not checked against the standard".
-- In the FluidDraw style, Peter chose a sideways "z" for the check valve, and a valve with a squiggly line through its centre for the relief valve. The dot of the check valve is at the inlet.
+- In the FluidDraw style, Peter chose a sideways "z" for the check valve, and a valve with a squiggly line through its center for the relief valve. The dot of the check valve is at the inlet.
 - For the pressure reducing valve, the 2009 ISA drawing shows the diaphragm and external outlet tap in Table 5.4.3, item 11. Section A.9.3(b) gives the tag PCV. The ISO-style symbol follows the two-way direct-acting valve in the Schmitter and HANSA-FLEX guides. The ISO standard itself was not checked. The custom symbol adds a spring above the diaphragm. [ISA drawing](https://learncontrolsystems.com/ISA_Standard_5-1_2009.pdf#page=53) · [Schmitter, page 17](https://schmitter-hydraulik.de/wp-content/uploads/2026/01/HydraulicComponents_012016_en.pdf#page=17) · [HANSA-FLEX](https://www.hansa-flex.be/PDF_folder/Technical_info/Poster_Hydraulic-Symbols_2022_EN.pdf)
 - The wye strainer (type `last-chance-filter`) has two optional gauge taps. The process style uses the capped branch and end bars from the Y-type strainer stencil. The hydraulic guide shows a general filter, so the ISO style uses the FluidDraw wye housing. [Process piping stencil](https://app.diagrams.net/stencils/pid/piping.xml) · [Hydraulic guide, page 7](https://hydraulicsonline.com/wp-content/uploads/2024/03/HYDRAULICS-ONLINE-EBOOK-HYDRAULIC-SYMBOLS.pdf#page=7)
 - The AODD pump, automated three-way ball valve, water softener, orifice, and muffler use FluidDraw designs in all three styles. The open path through the three-way valve changes shape with the position.

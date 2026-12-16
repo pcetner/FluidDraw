@@ -27,7 +27,7 @@ Leave out a control until its function works. For example, do not show the revis
 
 ## Rules
 
-1. **Sand has one meaning.** Sand marks what is selected, under the pointer, or ready to connect. The main button in a panel is light grey, not sand.
+1. **Sand has one meaning.** Sand marks what is selected, under the pointer, or ready to connect. The main button in a panel is light gray, not sand.
 2. **Green and red on a part show its position.** In the comparison of revisions, the position colors are off, because green and red then mean added and removed.
 3. **Red is a true red, and a loose line end is amber.** Peter decided this on 2026-12-15: red on the drawing means only closed or stopped, and the old red looked orange. The colors are in mock.css.
 

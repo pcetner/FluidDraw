@@ -6,7 +6,7 @@ This list leaves out the parts that later steps build: Find, revisions, units, p
 
 ## Fix first
 
-1. **The Download button in the Export menu has no visible label.** Open the Export menu with the mouse. The button is a plain light bar in the dark theme and a plain black bar in the light theme. The label has the same color as the button: `.menu button[role=menuitem]` sets the color `--ink`, and it wins over `.btn.main`. The same rules also turn the button dark grey when the pointer or the keyboard focus is on it. Keep the colors of `.btn.main` in every case.
+1. **The Download button in the Export menu has no visible label.** Open the Export menu with the mouse. The button is a plain light bar in the dark theme and a plain black bar in the light theme. The label has the same color as the button: `.menu button[role=menuitem]` sets the color `--ink`, and it wins over `.btn.main`. The same rules also turn the button dark gray when the pointer or the keyboard focus is on it. Keep the colors of `.btn.main` in every case.
 
 ## Fix when the file is open
 

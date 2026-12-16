@@ -33,7 +33,7 @@ export const tamesonSolenoid: Source = {
   url: "https://tameson.com/pages/solenoid-valve-symbols",
 };
 /** Pages 588 to 593 of the catalogue. */
-export const abdex: Source = { title: "Abdex: Hydraulic and pneumatic symbols (catalogue, pages 588 to 593)" };
+export const abdex: Source = { title: "Abdex: Hydraulic and pneumatic symbols (catalog, pages 588 to 593)" };
 export const fluidPower = {
   pump: commons("Symbol Hydro pump", "8/86/Symbol_Hydro_pump.svg"),
   stopValve: commons("Symbol Stop valve", "f/ff/Symbol_Stop_valve.svg"),
