@@ -1,6 +1,6 @@
 import { childState } from "../core/child";
 import { flowOf, type FlowResult } from "../core/flow";
-import { flowRates, type FlowRates } from "../core/flow-rates";
+import { flowRates, hasFlowRates, type FlowRates } from "../core/flow-rates";
 import { portWays, type PortWays } from "../core/section-ports";
 import { options } from "./options";
 import type { DisplayChoice } from "../core/units";
@@ -60,7 +60,7 @@ export function pageRates(file: Schematic, stateId: string) {
     const rates = new Map<string,PageRates>();
     let largest = 0;
     for (const state of states) {
-      if (!state.flows && !states[0]?.flows) continue;
+      if (!hasFlowRates(file,state.id)) continue;
       const result = flowRates(file,state.id,flowOf(file,state.id));
       for (const rate of Object.values(result.rates)) largest = Math.max(largest,rate);
       rates.set(state.id,{...result,largest:0});

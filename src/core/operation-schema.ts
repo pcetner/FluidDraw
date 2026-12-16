@@ -60,7 +60,9 @@ const tee = defined("tee", object({line: ref, at: optional(point)}));
 const endUse = defined("endUse", choice(["supply","drain"] as const));
 const changeUse = optional(oneOf(endUse, nil));
 const end = defined("end", oneOf(portEnd, object({junction: ref}), object({point, use: optional(endUse)}), tee));
-const entryForms = oneOf(string, object({value: string, marks: optional(array(string))}));
+// A list of ids or short texts. One shared definition keeps the tool list small.
+const textList = defined("list",array(string));
+const entryForms = oneOf(string, object({value: string, marks: optional(textList)}));
 const entry = defined("entry", {...entryForms, json:{...entryForms.json,
   description:`Length and size accept ${unitsFor("length").map(u => u.id).join(", ")}. Size also accepts DN and NPS. Pressure accepts ${unitsFor("pressure").filter(u => u.reference === "not stated").map(u => u.id).join(", ")}. Append g, a, or d for gauge, absolute, or difference. A bare unit leaves the reference unspecified.`}});
 const values = defined("value", oneOf(entry, array(entry), nil));
@@ -94,7 +96,7 @@ const link = {port: optional(string), gap, line: optional({...object(lineFields)
   json: {type: "object", ...pipeProperties, unevaluatedProperties: false}})};
 const side = choice(["above", "below", "left", "right"] as const);
 export type Side = Input<typeof side>;
-const lineList = array(ref);
+const lineList = textList;
 
 function op<const N extends string, P extends Record<string, Schema<unknown>>>(name: N, props: P) {
   const schema = object({op: {...choice([name]), json:{const:name}}, ...props});
@@ -160,13 +162,13 @@ const turnBy = choice([90,-90]);
 const turnPart = {...oneOf(op("turn_part", {part:ref, by:turnBy}), op("turn_part", {part:ref, angle})),
   json:{...op("turn_part",{part:ref, by:optional(turnBy), angle:optional(angle)}).json,
     minProperties:3,maxProperties:3}};
-const extraMembers = optional({...array(string),json:{type:"array",items:string.json,uniqueItems:true,
-  description:"Identifiers of notes, junctions and pipes with loose ends that belong to this section beyond its inferred members."}});
+// Notes, junctions and loose pipes outside the outline. The tool list has a size limit, so docs/format.md describes them.
+const extraMembers = optional(textList);
 const specs = {
-  make_section: op("make_section",{id:optional(string),name:optional(string),members:optional(array(ref)),extraMembers,outline:optional(ref),collapsed:optional(boolean)}),
-  set_section: op("set_section",{section:ref,name:optional(string),members:optional(array(ref)),extraMembers,collapsed:optional(boolean),portNames:optional(renamedPorts)}),
+  make_section: op("make_section",{id:optional(string),name:optional(string),members:optional(textList),extraMembers,outline:optional(ref),collapsed:optional(boolean)}),
+  set_section: op("set_section",{section:ref,name:optional(string),members:optional(textList),extraMembers,collapsed:optional(boolean),portNames:optional(renamedPorts)}),
   remove_section: op("remove_section",{section:ref}),
-  layout: op("layout", {parts: optional(array(ref)), mode: optional(choice(["tidy","arrange"]))}),
+  layout: op("layout", {parts: optional(textList), mode: optional(choice(["tidy","arrange"]))}),
   put_note: op("put_note",{note}),
   add_type: op("add_type", {type: typeDefinition}),
   change_type: op("change_type", {type: typeDefinition,renamedPorts:optional(renamedPorts)}),

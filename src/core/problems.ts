@@ -1,6 +1,7 @@
 import { isLiquidPump } from "./part-types/pump";
 import { optionalGaugePort } from "./part-types/last-chance-filter";
 import { isUse } from "./child";
+import { partAtPath } from "./child-path";
 import { childProblems } from "./child-problems";
 import { connectorPartners } from "./part-settings";
 import type { Schematic } from "./file";
@@ -16,7 +17,7 @@ import { outlineBoxes } from "./outlines";
 import { partType } from "./parts";
 import { flowRateOf, positionOf } from "./states";
 import { flowOf } from "./flow";
-import { flowRates, rateText } from "./flow-rates";
+import { flowRates, hasFlowRates, rateText } from "./flow-rates";
 import { falseConnections } from "./check";
 import { closedBoundary, opposingCheck } from "./outlet";
 import { label, lineInfo, partInfo } from "./references";
@@ -45,14 +46,21 @@ function pressure(text: string, atmosphere: number) {
   if (n.ok) return {unit, value: n.value};
 }
 
+/** The part or the junction with this ID. An ID such as "A/v" is part "v" in the child drawing "A", and "A/@port/in" is a port of that child. */
+function flowPlace(file: Schematic, id: string): {id: string; name: string} {
+  const keys = id.split("/"), port = keys.findIndex(k => k.startsWith("@")), path = port < 0 ? id : keys.slice(0,port).join("/");
+  const part = partAtPath(file,path);
+  if (part) return {id:path,name:part.fullName};
+  return {id,name:"junction "+keys.at(-1)!};
+}
+
 export function problems(file: Schematic): Problem[] {
   const result = file.doc.parts.some(isUse) ? childProblems(file,inspect) : inspect(file,true,true);
   for (const state of file.states) {
-    if (!state.flows && !file.states[0]?.flows) continue;
+    if (!hasFlowRates(file,state.id)) continue;
     const flow = flowOf(file,state.id);
     for (const {id,incoming,outgoing,unit} of flowRates(file,state.id,flow).conflicts) {
-      const part = findPart(file.doc,id);
-      const item = part ? partInfo(file,part) : {id,name:"junction "+id};
+      const item = flowPlace(file,id);
       result.push({kind:"flow-conflict",severity:"warning",state:state.id,items:[item],
         message:`In ${state.name}, the flow into ${item.name} is ${rateText(incoming,unit)} and the flow out is ${rateText(outgoing,unit)}.`});
     }

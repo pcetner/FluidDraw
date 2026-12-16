@@ -4,7 +4,7 @@ import { portWays } from "./section-ports";
 import { drawNote, drawingTextWidth } from "./notes";
 import { childLink } from "./model";
 import { flowOf, type FlowResult } from "./flow";
-import { flowRates } from "./flow-rates";
+import { flowRates, hasFlowRates } from "./flow-rates";
 import { partStreams } from "./part-flow";
 import { flowLabels } from "./flow-labels";
 import { drawnLine } from "./crossings";
@@ -16,6 +16,7 @@ import type { Angle, Document, Part, Vec } from "./model";
 import { parentEnds } from "./child-geometry";
 import { endTriangle, partBounds, rectOf, grow, rotate, turn } from "./geometry";
 import { lineRoute } from "./route";
+import { turnedDocument } from "./turned";
 import { findFluid, fluidColor, partFluid, partNames } from "./names";
 import { partType, findPosition, symbolOf } from "./parts";
 import { fillOf, isDrawn } from "./shapes";
@@ -86,10 +87,11 @@ export function joinedEndMarks(doc:Document, use:Use): string[] {
 export function childDetails(use: Use, state: string, theme: "light" | "dark", view: ChildView): string {
   const link = use[childLink], copy = link.copy, type = childType(use);
   const color = palette(theme), size = nameSize(view.scale ?? 1,view.labelFactor);
+  const total = turn(use.angle,view.angle ?? 0);
   function title(text: string, y: number, bold: boolean) {
-    const at: Vec = link.display === "block" ? rotate([0,y],turn(0,-use.angle)) : [(type.bounds.x0+type.bounds.x1)/2,y];
+    const at: Vec = link.display === "block" ? rotate([0,y],turn(0,-total)) : [(type.bounds.x0+type.bounds.x1)/2,y];
     return element("text", {x:at[0], y:at[1], dy:"0.36em", "text-anchor":"middle", "font-size":size,
-      "font-weight":bold ? 600 : 400, fill:color(bold ? "ink" : "ink-2"), stroke:"none", transform:upright(at,use.angle)},escape(text));
+      "font-weight":bold ? 600 : 400, fill:color(bold ? "ink" : "ink-2"), stroke:"none", transform:upright(at,total)},escape(text));
   }
   const spacing = 18*(view.labelFactor ?? 1);
   if (link.display === "block") return [title(use.name!, -spacing,true), title(copy.title,0,false),
@@ -103,7 +105,7 @@ export function childDetails(use: Use, state: string, theme: "light" | "dark", v
       fill:"none", stroke, "stroke-width":2, ...(view.flow && p.line && flowLine(view.flow.lines[view.path+p.line],color("control")))});
   });
   return pipes.join("") + element("g", {transform:"translate("+(-origin[0])+" "+(-origin[1])+")","data-child":use.id},
-    renderSvg(copy,childState(use,state),theme,view.units,{...view,angle:turn(use.angle,view.angle ?? 0)})) + title(use.name!,type.bounds.y0+size,true);
+    renderSvg(copy,childState(use,state),theme,view.units,{...view,angle:total})) + title(use.name!,type.bounds.y0+size,true);
 }
 
 export function symbolElements(file: Schematic, part: Part, pos: string | undefined, color: ReturnType<typeof palette>, angle: Angle = part.angle,
@@ -143,7 +145,8 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
   }
   const names = new Map(partNames(file.doc,file)), size = nameSize(inside?.scale ?? 1,inside?.labelFactor);
   for (const p of doc.parts) if (isUse(p)) names.delete(p.id);
-  const wanted = wantedNames(doc, inside?.showNames===false ? null : names, size, drawingTextWidth);
+  const sight = inside?.angle ?? 0, facing = turnedDocument(doc,sight);
+  const wanted = wantedNames(facing, inside?.showNames===false ? null : names, size, drawingTextWidth);
   for (const part of doc.parts) {
     const b = partBounds(part, doc), type = partType(part, doc);
     points.push([b.x0, b.y0], [b.x1, b.y1]);
@@ -167,14 +170,17 @@ export function renderSvg(file: Schematic, stateName = file.states[0]!.id, theme
     nodes.push(element("g", {"data-part-path":path,transform: `translate(${part.at.join(" ")}) rotate(${part.angle})`, stroke: color("ink"), "stroke-width": 1.8}, shapes.join("")));
     if ((placed?.set || levelEntry(state.levels,part.id) !== undefined || info && info.section.members.some(id => Object.hasOwn(state.set,id) || levelEntry(state.levels,id) !== undefined)) && state !== file.states[0]) marks.push(dot(markPlace(doc,part), MARK_R, color("ink-2"), color("paper"), 1.5));
   }
-  const places = stateMarks(doc,file.states), labels = drawingLabels(doc,wanted,file.style,size,units,undefined,undefined,places);
-  const rates = !inside && (state.flows || file.states[0]?.flows)
+  // The dots turn with the child drawing.
+  const places = stateMarks(doc,file.states).map(r => rectOf([rotate([r.x0,r.y0],sight),rotate([r.x1,r.y1],sight)]));
+  const labels = drawingLabels(facing,wanted,file.style,size,units,undefined,undefined,places);
+  const rates = !inside && hasFlowRates(file,state.id)
     ? flowRates(file,state.id,flow ?? flowOf(file,state.id)) : undefined;
   const pipes = rates ? flowLabels(doc,rates.entered,labels,size,units,undefined,file.style,places).map(l => ({...l,kind:"rate",y:(l.box.y0+l.box.y1)/2})) : [];
   const rows = labels.flatMap(l => labelRows(l).map(row => ({...row,box:l.box,kind:l.kind})));
   for (const {text, box, kind, y} of [...rows,...pipes]) {
     points.push([box.x0, box.y0], [box.x1, box.y1]);
-    marks.push(element("text", {x: (box.x0+box.x1)/2, y, dy: "0.36em", "text-anchor": "middle",
+    const at = rotate([(box.x0+box.x1)/2,y],turn(0,-sight));
+    marks.push(element("text", {x: at[0], y: at[1], dy: "0.36em", ...(sight && {transform: upright(at,sight)}), "text-anchor": "middle",
       ...(kind === "capacity" && {textLength:box.x1-box.x0,lengthAdjust:"spacingAndGlyphs"}),
       "font-size": size, fill: color("ink-2"), stroke: color("paper"), "stroke-width": 3, "paint-order": "stroke"}, escape(text)));
   }
