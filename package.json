@@ -2,16 +2,20 @@
   "name": "fluiddraw",
   "version": "0.0.0",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "bin": {"fluiddraw": "build/fluiddraw.js"},
   "exports": "./build/fluiddraw.js",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:site": "tsc --noEmit && vite build --config vite.site.config.ts",
     "build:tool": "tsc -p tsconfig.tool.json && vite build --config vite.tool.config.ts",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "contrast": "node --test tests/contrast.browser.mjs",
+    "test:release": "vitest run --testTimeout=60000 -t \"^(?!.*(under|within) ([0-9]+ ms|one second|two seconds|the time limits|budget)).*$\"",
+    "test:site": "node --test tests/site.browser.mjs",
     "test:browser": "node --test --test-concurrency=1 tests/*.browser.mjs"
   },
   "devDependencies": {

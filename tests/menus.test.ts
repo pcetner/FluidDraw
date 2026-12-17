@@ -247,14 +247,14 @@ describe("the main menu", () => {
       newDrawing: () => calls.push("new"), openFile: () => calls.push("open"), checkDrawing: () => calls.push("check"),
       settings: () => calls.push("settings"),
       shortcuts: () => calls.push("shortcuts"), theme: () => calls.push("theme"), dark,
-      names: () => calls.push("names"), namesShown: dark,
+      names: () => calls.push("names"), namesShown: dark, about: () => calls.push("about"),
     });
     const menu = mainMenu(host(true));
-    expect(labels(menu)).toEqual(["New drawing", "Open file", "Check drawing", "-", "Drawing settings", "Shortcuts", "Hide the part names", "Light theme"]);
-    expect(labels(mainMenu(host(false))).at(-2)).toBe("Show the part names");
-    expect(labels(mainMenu(host(false))).at(-1)).toBe("Dark theme");
+    expect(labels(menu)).toEqual(["New drawing", "Open file", "Check drawing", "-", "Drawing settings", "Shortcuts", "Hide the part names", "Light theme", "-", "About and license"]);
+    expect(labels(mainMenu(host(false))).at(-4)).toBe("Show the part names");
+    expect(labels(mainMenu(host(false))).at(-3)).toBe("Dark theme");
     for (const item of items(menu)) item.run!();
-    expect(calls).toEqual(["new", "open", "check", "settings", "shortcuts", "names", "theme"]);
+    expect(calls).toEqual(["new", "open", "check", "settings", "shortcuts", "names", "theme", "about"]);
     expect(find(menu, "shortcuts").keys).toBe("?");
   });
 

@@ -1,6 +1,12 @@
 # FluidDraw
 
-FluidDraw will be a browser tool and a code library for drawing fluid system schematics, with parts such as pumps, valves, gauges, and filters. FluidDraw is a sister project to [ThermoDraw](https://github.com/pcetner/ThermoDraw).
+FluidDraw is a browser tool and a code library for drawing fluid system schematics, with parts such as pumps, valves, gauges, and filters. FluidDraw is a sister project to [ThermoDraw](https://github.com/pcetner/ThermoDraw).
+
+**[Open FluidDraw](https://pcetner.github.io/FluidDraw/editor/)**. There is nothing to install and no account.
+
+Your drawings stay in your browser on your device. FluidDraw does not upload them. If you clear the browser data, they are deleted, so export a copy of each drawing that you want to keep.
+
+FluidDraw is free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Commercial use needs a [separate license](COMMERCIAL-LICENSE.md). The bundled fonts have their own license, listed in [NOTICE](NOTICE).
 
 Step 7 adds a command-line tool and program access to drawing files. The page has 29 built-in parts in three symbol styles. The symbol sheet (`symbols.html`) shows the three drawings for each part and records which sources were checked. A drawing can have several named states, such as "Drain mode", and the page shows which valves and pumps change between two states. Each part has a name such as WBV-001, which FluidDraw suggests from the fluid of the line, the letters of the part type and a number. You can type another name, and the settings have the letters, the number range and the fluids. The browser saves each drawing, and you can download a drawing as a text file and open the file again. Open [the water system example](examples/library-parts.fluid.json) to try stacked tanks, instruments, linked connectors, hose fittings, and an air-operated double diaphragm pump with a three-way supply and vent valve, an orifice, and a muffler.
 

@@ -5,6 +5,7 @@ import { openOptions, openShortcuts } from "./options-ui";
 // opens them at the right place.
 
 import { openSymbol } from "./open-symbol-ui";
+import { openAbout } from "./about-ui";
 import { openCheck } from "./check-ui";
 import type { Part, Vec } from "../core/model";
 import { enterChild } from "./child-actions";
@@ -89,6 +90,7 @@ export function installMenus(app: App, stage: HTMLElement, chrome: Chrome, files
         dark: chrome.dark(),
         names: chrome.toggleNames,
         namesShown: app.showNames,
+        about: openAbout,
       })),
     });
   });

@@ -23,6 +23,6 @@ This file records the answers that Peter gave on 2026-12-13. The plan must satis
 | Storage | Files stay on the user's computer, in the browser cache, with download and import. A downloaded file contains all library and custom part data. |
 | Access | FluidDraw runs mainly in the browser. Programs can use FluidDraw as a library, a documented file format, a command-line tool, and an MCP server. Direct use by an LLM is important. |
 | Language | Any language is acceptable, with a slight preference for Rust or for reuse of ThermoDraw code. |
-| Repository | The repository is private for now. |
+| Repository | The source code and the web page are public. FluidDraw is free for noncommercial use, and commercial use needs a separate license (Peter, 2026-12-16). |
 | ThermoDraw | FluidDraw keeps the drag and connect behavior and the visual style of ThermoDraw. |
 | Way of working | Peter leads the direction. Work arrives in small steps that Peter can try and change, not as one large finished project. |

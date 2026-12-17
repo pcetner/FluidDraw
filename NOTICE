@@ -1,0 +1,18 @@
+FluidDraw
+Copyright (c) 2026 Peter Cetner
+
+FluidDraw is licensed under the PolyForm Noncommercial License 1.0.0. The full
+text is in LICENSE.md. Commercial use needs a separate license, described in
+COMMERCIAL-LICENSE.md.
+
+Bundled fonts: SIL Open Font License 1.1
+
+  src/fonts/thermodraw-sans-400.woff2
+  src/fonts/thermodraw-sans-600.woff2
+
+These files are subsets of IBM Plex Sans, renamed as the license requires:
+
+  Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex"
+
+The full font license is in src/fonts/OFL.txt. It applies to the font files
+only, and the FluidDraw license does not apply to them.

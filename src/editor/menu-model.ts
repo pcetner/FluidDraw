@@ -259,6 +259,8 @@ export interface MainHost {
   names(): void;
   /** True while the drawing shows the names of the parts. */
   readonly namesShown: boolean;
+  /** Show the license and where the drawings are stored. */
+  about(): void;
 }
 
 export function mainMenu(host: MainHost): Entry[] {
@@ -279,5 +281,7 @@ export function mainMenu(host: MainHost): Entry[] {
       run: () => host.names(),
     },
     { kind: "item", id: "theme", label: host.dark ? "Light theme" : "Dark theme", icon: "theme", run: () => host.theme() },
+    separator,
+    { kind: "item", id: "about", label: "About and license", run: () => host.about() },
   ];
 }
